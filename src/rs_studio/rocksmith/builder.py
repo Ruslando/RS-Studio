@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
+from .. import __version__
 from . import bnk, chart, checker, dds, font, manifest, psarc, sng, wem
 from .messages import ExportError, warning
 from .tones import custom_tone
@@ -1036,7 +1037,7 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
             (f"audio/windows/song_{low}_preview.bnk", prev_bnk),
             (f"audio/windows/{prev_file_id}.wem", preview_wem),
             ("toolkit.version",
-             b"Toolkit version: rs-studio rocksmith-export\n"
+             f"Toolkit version: RS Studio v{__version__}\n".encode()
              + f"Package Author: {_package_author(spec)}\n".encode()
              + f"Package Version: {version}\n".encode()
              # "Remastered", as DLC Builder and the Toolkit write it: CustomsForge
@@ -1055,5 +1056,10 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
             project_files.update(build_project(
                 project_arrangements, dlc_key=key, showlights=showlights, cover_dds=art[256],
                 main_wem=main_wem, preview_wem=preview_wem, main_volume=volume,
-                preview_volume=preview_volume, version=version, author=_package_author(spec)))
+                preview_volume=preview_volume, version=version, author=_package_author(spec),
+                audio_length=song_length,
+                # In the main audio's time: the clip is cut from the audio before the lead-in.
+                preview_start=lead + preview_window(spec, song_length - lead, first_note)[0],
+                ignored_issues=[c for c in (spec.get("rocksmith") or {}).get("ignoredIssues") or []
+                                if c in checker.ISSUES]))
         return psarc.build_psarc(entries), warnings, package_filename(spec)

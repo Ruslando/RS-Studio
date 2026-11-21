@@ -162,7 +162,9 @@ def _instrumental(xml_name: str, attrs: dict) -> dict:
 
 def project_files(arrangements: list, *, dlc_key: str, showlights: bytes, cover_dds: bytes,
                   main_wem: bytes, preview_wem: bytes, main_volume: float, preview_volume: float,
-                  version: int, author: str) -> dict[str, bytes]:
+                  version: int, author: str, audio_length: float | None = None,
+                  preview_start: float | None = None,
+                  ignored_issues: tuple | list = ()) -> dict[str, bytes]:
     """The files of DLC Builder's project folder, by name.
 
     arrangements: (file name as in the package, e.g. "lead2", shipped SNG, manifest attributes).
@@ -200,8 +202,13 @@ def project_files(arrangements: list, *, dlc_key: str, showlights: bytes, cover_
     project["AlbumArtFile"] = "cover.dds"
     # The volume as the sound bank stores it (float32), rounded to a tenth.
     project["AudioFile"] = {"Path": f"{low}.wem", "Volume": round(_f32(main_volume), 1)}
+    if audio_length is not None:
+        project["AudioFileLength"] = audio_length   # seconds, as TimeSpan.TotalSeconds
     project["AudioPreviewFile"] = {"Path": f"{low}_preview.wem", "Volume": round(_f32(preview_volume), 1)}
-    project["IgnoredIssues"] = []
+    if preview_start is not None:
+        project["AudioPreviewStartTime"] = preview_start
+    # PitchShift stays unset: it is DLC Builder's whole-semitone pitch-shifted build, not our cents shift.
+    project["IgnoredIssues"] = sorted(set(ignored_issues))   # a Set<string>, so sorted
     project["Arrangements"] = arrangements_dto
     project["Tones"] = list(tones.values())
 
