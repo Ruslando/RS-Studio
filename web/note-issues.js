@@ -6,12 +6,13 @@
 // An issue: { id, kind, tone: "error" | "warning" | "note", title, help, time, notes }.
 
 import { chordWarnings, SHAPE_WARNINGS } from "./chord-warnings.js";
-import { chordColumns, outOfFretboardRange, placementFault, placementLimits, handAnchorsInForce, shapeGripFault } from "./voicing-core.js";
+import { chordColumns, outOfFretboardRange, placementFault, placementLimits, handAnchorsInForce, needsFret, shapeGripFault } from "./voicing-core.js";
 import { SHAPE_KINDS, shapeGroups } from "./shapes.js";
 import { bendCurve } from "./bend.js";
 import { handAnchorAt } from "./hand-anchor-state.js";
 import { OVERLAP_EPS } from "./constants.js";
 import { paintMemo } from "./paint-memo.js";
+import { S } from "./store.js";
 
 export const ISSUE_TEXT = {
   outOfRange: ["Note is outside the fret range", "No string can play this pitch within the selected fret range. Change the pitch, tuning, or fret range."],
@@ -83,7 +84,18 @@ export function gpOnlyTechniques(n) {
 
 // Same-pitch notes that overlap in time, as clusters of two or more, earliest first.
 // Diagnostics allow unisons on separate strings; the visual count includes them.
+const clusterCache = new WeakMap();
 export function stackClusters(notes, separateStrings = true) {
+  const nums = noteNumbers(notes), hit = clusterCache.get(notes)?.[separateStrings ? 1 : 0];
+  if (hit && sameNotes(hit.notes, notes) && sameNumbers(hit.nums, nums)) return hit.clusters;
+  const clusters = findStackClusters(notes, separateStrings);
+  const both = clusterCache.get(notes) || [];
+  both[separateStrings ? 1 : 0] = { notes: notes.slice(), nums, clusters };
+  clusterCache.set(notes, both);
+  return clusters;
+}
+
+function findStackClusters(notes, separateStrings) {
   const byPitch = new Map();
   for (const n of notes) (byPitch.get(n.pitch) || byPitch.set(n.pitch, []).get(n.pitch)).push(n);
   const out = [];
@@ -157,8 +169,65 @@ export function gridLine(time, grid) {
   return next != null && Math.abs(next - time) < Math.abs(line - time) ? next : line;
 }
 
+// A layer's issues change only when its notes, hand positions, tuning, grid or the
+// voicing revision do, yet every frame asked again (a scroll or a hover repaints the
+// same notes). Edits bump the revision; the gestures that move notes without
+// bumping it are caught by comparing the numbers the checks read, exactly.
+const issueCache = new WeakMap();
+const NOTE_FIELDS = 7;
+const texts = new Map();
+const internText = (text) => texts.get(text) ?? (texts.set(text, texts.size), texts.size - 1);
+function noteNumbers(notes) {
+  const nums = new Float64Array(notes.length * NOTE_FIELDS);
+  notes.forEach((n, i) => {
+    const at = i * NOTE_FIELDS;
+    nums[at] = n.start; nums[at + 1] = n.end; nums[at + 2] = n.pitch;
+    nums[at + 3] = n.pos?.string ?? -1; nums[at + 4] = n.pos?.fret ?? -1;
+    // Every technique the checks read, so an in-place edit of one never serves a stale list.
+    const fx = n.fx;
+    nums[at + 5] = (n.slide?.startsWith("pick") ? 1 : 0) | (fx?.ghost ? 2 : 0) | (fx?.staccato ? 4 : 0) | (fx?.letRing ? 8 : 0)
+      | (fx?.vibrato ? 16 : 0) | (fx?.dead ? 32 : 0) | (n.trill ? 64 : 0) | (n.grace ? 128 : 0) | (n.whammy ? 256 : 0)
+      | (n.ornament ? 512 : 0) | (n.preciseLength === true ? 1024 : 0);
+    nums[at + 6] = internText(`${n.slide}|${n.harmonic}|${n.slap}|${n.shapeId}|${n.shapeKind}`);
+  });
+  return nums;
+}
+function sameNumbers(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;   // NaN misses: recomputed, never stale
+  return true;
+}
+function sameNotes(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// The grip test reads only pitches, positions and whether a technique needs a fret,
+// so a shape that is unchanged (most of them, on any edit) is not searched again.
+const gripFaultCache = new Map();
+function cachedGripFault(members, tuning, maxFret) {
+  const key = JSON.stringify([tuning, maxFret, members.map((n) => [n.pitch, n.pos?.string, n.pos?.fret, needsFret(n)])]);
+  if (!gripFaultCache.has(key)) {
+    gripFaultCache.set(key, shapeGripFault(members, tuning, maxFret));
+    if (gripFaultCache.size > 512) gripFaultCache.delete(gripFaultCache.keys().next().value);
+  }
+  return gripFaultCache.get(key);
+}
+
 export const laneIssues = paintMemo(function laneIssues(lane, tuning, maxFret, revision = 0, grid = null) {
   if (!lane?.notes?.length) return [];
+  // Gestures that edit a note's effects in place never bump the revision.
+  if (S.drag?.mode === "bendPoint" || S.drag?.mode === "effectStart") return computeLaneIssues(lane, tuning, maxFret, revision, grid);
+  const key = JSON.stringify([revision, tuning, maxFret, grid, lane.handHolds || null]);
+  const nums = noteNumbers(lane.notes), hit = issueCache.get(lane);
+  if (hit && hit.key === key && sameNotes(hit.notes, lane.notes) && sameNumbers(hit.nums, nums)) return hit.issues;
+  const issues = computeLaneIssues(lane, tuning, maxFret, revision, grid);
+  issueCache.set(lane, { key, notes: lane.notes.slice(), nums, issues });
+  return issues;
+});
+
+function computeLaneIssues(lane, tuning, maxFret, revision, grid) {
   const out = [];
   const outside = (n) => outOfFretboardRange(n.pitch, tuning, maxFret);
   const byBeat = new Map();
@@ -205,9 +274,9 @@ export const laneIssues = paintMemo(function laneIssues(lane, tuning, maxFret, r
   }
   for (const notes of stackClusters(lane.notes)) out.push(issue("stack", "warning", ISSUE_TEXT.stack, notes));
   for (const members of shapeGroups(lane.notes).values()) {
-    const fault = shapeGripFault(members, tuning, maxFret);
+    const fault = cachedGripFault(members, tuning, maxFret);
     if (fault) out.push({ ...issue("shapeGrip", "warning", ISSUE_TEXT.shapeGrip, members),
       title: `${SHAPE_KINDS[members[0].shapeKind]} notes are not one grip`, help: because(ISSUE_TEXT.shapeGrip, fault) });
   }
   return out.sort((a, b) => a.time - b.time);
-});
+}

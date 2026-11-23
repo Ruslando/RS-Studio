@@ -68,4 +68,29 @@ const [grip] = laneIssues({ notes: [note(0, 1, 33, shape({ pos: { string: 2, fre
 assert.equal(grip.kind, 'shapeGrip');
 assert.match(grip.help, /both on the A string/);
 assert.deepEqual(kinds([note(0, 1, 33, shape({ pos: { string: 2, fret: 0 } })), note(1, 2, 38, shape({ pos: { string: 1, fret: 0 } }))]), [], 'one grip: fine');
+{
+  // Issues are cached per layer: an in-place move (a drag never bumps the revision) must show at once.
+  const moving = note(1, 2, 40), lane = { notes: [moving] };
+  assert.deepEqual(laneIssues(lane, BASS, 20, 0, grid), [], 'on the grid');
+  assert.equal(laneIssues(lane, BASS, 20, 0, grid), laneIssues(lane, BASS, 20, 0, grid), 'unchanged layer reuses its answer');
+  moving.start = 1.25; moving.end = 2.25;
+  assert.deepEqual(laneIssues(lane, BASS, 20, 0, grid).map((i) => i.kind), ['offGrid'], 'moved in place: flagged');
+  lane.notes = [{ ...moving, start: 1, end: 2 }];
+  assert.deepEqual(laneIssues(lane, BASS, 20, 0, grid), [], 'replaced notes: recomputed');
+  lane.handHolds = [{ t: 0, fret: 1 }]; lane.notes = [note(0, 1, 48, { pos: { string: 0, fret: 5 } })];
+  assert.deepEqual(laneIssues(lane, BASS, 20).map((i) => i.kind), ['handStretch']);
+  lane.handHolds = [{ t: 0, fret: 4 }];
+  assert.deepEqual(laneIssues(lane, BASS, 20).map((i) => i.kind), [], 'a moved hand position clears it');
+  const stack = [note(0, 2, 40), note(1, 3, 40)];
+  assert.equal(stackClusters(stack).length, 1);
+  stack[1].start = 2.5;
+  assert.equal(stackClusters(stack).length, 0, 'stack clusters follow an in-place move');
+  // A technique toggled in place (no revision bump) shows and clears at once.
+  const played = note(0, 1, 40), fxLane = { notes: [played] };
+  assert.deepEqual(laneIssues(fxLane, BASS, 20, 0, grid), []);
+  played.whammy = true;
+  assert.deepEqual(laneIssues(fxLane, BASS, 20, 0, grid).map((i) => i.kind), ['whammy'], 'whammy set in place');
+  played.whammy = false; played.fx = { ghost: true };
+  assert.deepEqual(laneIssues(fxLane, BASS, 20, 0, grid).map((i) => i.kind), ['ghost'], 'ghost set in place');
+}
 console.log('note issues passed');
