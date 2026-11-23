@@ -4345,6 +4345,61 @@ class EndToEndTests(unittest.TestCase):
             self.assertGreater(labels_at(size, 10), 0, f"{size} px labels show on a 10 px row")
             self.assertEqual(labels_at(size, 6), 0, f"and not on a row too short for any label ({size} px)")
 
+    def test_effect_tags_are_spelled_out_per_note_and_do_not_move_with_the_view(self):
+        """Effects are tagged outside the note, so a name never hides for them; each note names its own."""
+        self.open_reference_project()
+        result = self.page.evaluate("""async () => {
+            const {S} = await import('/store.js'), {PX_PER_SEC} = await import('/constants.js');
+            const geometry = await import('/geometry.js'), tags = await import('/effect-tag-paint.js');
+            S.zoomX = 6; S.pxPerSec = PX_PER_SEC * S.zoomX; geometry.layout();
+            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0], base = lane.notes[0];
+            lane.notes = [0, .25, .5, .75, 1].map((t, i) => ({ ...base, id: "fx" + i, start: 10 + t, end: 10.25 + t,
+              fx: i < 3 ? { palmMute: true } : i === 3 ? { accent: true } : undefined }));
+            S.voicingRevision++;
+            const scroll = document.querySelector('#scroll');
+            const ctx = document.querySelector('#stage').getContext('2d'), original = ctx.fillText;
+            const paint = (left, top, width) => {
+                scroll.scrollLeft = geometry.xOf(10) - left; scroll.scrollTop = top;
+                const seen = [];
+                ctx.fillText = function(text, x, y) { seen.push([text, Math.round(x), Math.round(y)]); return original.call(this, text, x, y); };
+                try { tags.drawEffectTags(scroll.scrollLeft, scroll.scrollLeft + width); } finally { ctx.fillText = original; }
+                return seen;
+            };
+            const top = geometry.yOf(base.pitch) - scroll.clientHeight / 2;
+            const first = paint(40, top, scroll.clientWidth), scrolled = paint(30, top - 25, scroll.clientWidth - 200);
+            S.zoomX = .4; S.pxPerSec = PX_PER_SEC * S.zoomX; geometry.layout();   // too tight for the words
+            const narrowTop = geometry.yOf(base.pitch) - scroll.clientHeight / 2;
+            return { first, scrolled, narrow: paint(40, narrowTop, scroll.clientWidth) };
+        }""")
+        self.assertEqual(sorted(text for text, _, _ in result["first"]), ["Accent", "Palm mute", "Palm mute", "Palm mute"],
+                         "every note carries its own tag, spelled out")
+        self.assertEqual(sorted(text for text, _, _ in result["narrow"]), ["Acc.", "PM", "PM", "PM"],
+                         "where the words do not fit before the next note they shrink to their short forms")
+        self.assertTrue(result["scrolled"], "the smaller view still shows a tag")
+        for tag in result["scrolled"]:
+            self.assertIn(tag, result["first"], "scrolling or a smaller view leaves every tag where it is")
+
+    def test_effect_tags_of_close_notes_share_a_row(self):
+        """At a low zoom two dead notes a few pixels apart each get an X straight under their note."""
+        self.open_reference_project()
+        rows = self.page.evaluate("""async () => {
+            const {S} = await import('/store.js'), {PX_PER_SEC} = await import('/constants.js');
+            const geometry = await import('/geometry.js'), tags = await import('/effect-tag-paint.js');
+            S.zoomX = .4; S.pxPerSec = PX_PER_SEC * S.zoomX; geometry.layout();
+            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0], base = lane.notes[0];
+            lane.notes = [0, .2, .4].map((t, i) => ({ ...base, id: 'dead' + i, start: 10 + t, end: 10.1 + t, fx: i < 2 ? { dead: true } : undefined }));
+            S.voicingRevision++;
+            const scroll = document.querySelector('#scroll');
+            scroll.scrollLeft = geometry.xOf(10) - 40;
+            scroll.scrollTop = geometry.yOf(base.pitch) - scroll.clientHeight / 2;
+            const ctx = document.querySelector('#stage').getContext('2d'), original = ctx.fillText, seen = [];
+            ctx.fillText = function(text, x, y) { seen.push([text, y]); return original.call(this, text, x, y); };
+            try { tags.drawEffectTags(scroll.scrollLeft, scroll.scrollLeft + scroll.clientWidth); } finally { ctx.fillText = original; }
+            return seen;
+        }""")
+        self.assertEqual([text for text, _ in rows], ["X", "X"])
+        self.assertEqual(rows[0][1], rows[1][1], "both marks sit on the same row")
+
     def test_note_label_font_size_preview_apply_and_cancel(self):
         self.open_reference_project()
         page = self.page

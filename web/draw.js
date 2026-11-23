@@ -37,6 +37,7 @@ import { drawReferences, refBadgeAt, refBoxEdgeAt, refEdgeCursor, refLockAt } fr
 import { motifGroups, motifName } from "./motifs.js";
 import { shapeGroups, shapeLabel, shapeLabelAt } from "./shapes.js";
 import { laneChords } from "./chord-names.js";
+import { drawEffectTags } from "./effect-tag-paint.js";
 import { chordNameRanges, layoutChordName } from './chord-name-ranges.js';
 import { beginZoneLabels, paintZoneFrame, paintZoneLabel, reserveZoneLabels, zoneFrameEdge, zoneLabelAt, ZONE_PADDING } from './zone-frame.js';
 import { PAINT, WASH, halo, veil, wash } from "./stage-paint.js";
@@ -850,6 +851,7 @@ function paintStage() {
   paintDiagnosticMarks(vx0, vx1, frameIssues);
   drawGhostNotes(ghostNotes);
   drawChordNames(vx0, vx1);
+  drawEffectTags(vx0, vx1);
   drawMotifs(vx0, vx1);
   drawShapes(vx0, vx1);
   drawReferences();

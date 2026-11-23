@@ -105,6 +105,42 @@ export function noteMarks(n) {
   return m;
 }
 
+// The same marks, spelled out, for the tags beside the notes (effect-tag-paint.js).
+// `hammer` is the direction the voicer found ("H" or "P"); `slide` says to name a slide
+// the stage draws no ribbon for.
+const FX_WORDS = { hammer: "Hammer-on", palmMute: "Palm mute", ghost: "Ghost note", letRing: "Let ring",
+  vibrato: "Vibrato", staccato: "Staccato", accent: "Accent", dead: "Dead note" };
+const SLAP_WORDS = { tap: "Tap", slap: "Slap", pop: "Pop" };
+const HARMONIC_WORDS = { natural: "Natural harmonic", pinch: "Pinch harmonic", artificial: "Artificial harmonic" };
+const SLIDE_WORDS = { shift: "Shift slide", legato: "Legato slide" };
+const spaced = (camel) => camel.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase());
+export function noteTagWords(n, { hammer = "H", slide = false } = {}) {
+  const words = [];
+  if (n.fx) for (const k of FX_KEYS) if (fxOn(n, k)) words.push(k === "hammer" && hammer === "P" ? "Pull-off" : FX_WORDS[k]);
+  if (n.grace) words.push("Grace note");
+  if (n.trill) words.push("Trill");
+  if (n.tremPick) words.push("Tremolo picking");
+  if (n.slap) words.push(SLAP_WORDS[n.slap] || n.slap);
+  if (n.ornament) words.push(spaced(n.ornament));
+  if (n.linkNext) words.push("Tied");
+  if (n.ignore) words.push("Not scored");
+  if (n.fingerless) words.push("No fingers");
+  if (n.gripOnly) words.push("Grip only");
+  if (slide && n.slide) words.push(SLIDE_WORDS[n.slide] || "Slide");
+  if (slide && n.slideIn) words.push("Slide in");
+  if (n.harmonic) words.push(HARMONIC_WORDS[n.harmonic] || "Harmonic");
+  return words;
+}
+
+// What a tag shrinks to where its full name will not fit before the next note. Slap, Pop,
+// Tap, Trill and Turn are already short and have none.
+const TAG_SHORT = { "Hammer-on": "H", "Pull-off": "P", "Palm mute": "PM", "Let ring": "LR", "Dead note": "X",
+  "Ghost note": "( )", Accent: "Acc.", Staccato: "Stac.", Vibrato: "~", "Grace note": "Grace", Trill: "tr",
+  "Tremolo picking": "Trem.", Tied: "⌒", "Shift slide": "sl.", "Legato slide": "sl.⌒", Slide: "sl.", "Slide in": "↗in",
+  "Natural harmonic": "NH", "Pinch harmonic": "PH", "Artificial harmonic": "AH", "Upper Mordent": "Mord↑",
+  "Lower Mordent": "Mord↓", "Inverted Turn": "Inv. turn", "Not scored": "NS", "No fingers": "No fing.", "Grip only": "Grip" };
+export const tagShort = (word) => TAG_SHORT[word] || word;
+
 const hasNoteEffects = (n) => !!(n.slide || n.slideIn || n.bend || n.whammy || n.harmonic || noteMarks(n).length);
 
 const cloneFx = (fx) => (fx ? { ...fx } : undefined);
