@@ -1,6 +1,7 @@
 // Pure section-marker model shared by persistence, Guitar Pro projection, and
 // the timeline UI. Section markers are audio-time annotations; exporters map
 // them onto their target's bar/phrase boundaries.
+import { beatClock } from "./bars.js";
 
 const SECTION_TYPES = [
   ["riff", "Riff"],
@@ -196,16 +197,90 @@ export function normalizePhraseBoundaries(boundaries, duration = Infinity) {
   for (const [index, raw] of (Array.isArray(boundaries) ? boundaries : []).entries()) {
     const t = Number(raw?.t ?? raw?.seconds ?? raw);
     if (!Number.isFinite(t)) continue;
+    const name = phraseName(raw?.name);
     out.push({
       id: String(raw?.id || `phrase_${index}_${Math.round(Math.max(0, t) * 1000)}`),
       t: Math.max(0, Math.min(limit, t)),
-      ...(phraseName(raw?.name) ? { name: phraseName(raw.name) } : {}),
+      ...(name ? { name } : {}),
+      ...(raw?.auto ? { auto: true } : {}),
       ...(raw?.solo ? { solo: true } : {}),
     });
   }
   out.sort((a, b) => a.t - b.t || a.id.localeCompare(b.id));
   return out.filter((boundary, index) =>
     !index || Math.abs(boundary.t - out[index - 1].t) > 1e-6);
+}
+
+// Auto-assign schema names (p1, p2, ...) to phrase boundaries that do not carry a
+// user-specified name, giving identical phrase regions the same phrase name.
+export function assignAutoPhraseNames(boundaries, notes = [], sectionMarkers = [], segments = [], duration = Infinity) {
+  if (!Array.isArray(boundaries) || !boundaries.length) return false;
+  const clock = beatClock(segments?.length ? segments : [{ t: 0, bpm: 120, tsNum: 4, tsDen: 4 }]);
+  const endSection = (sectionMarkers || []).find((m) => m.sectionType === "end");
+  const endT = Number.isFinite(Number(endSection?.t)) ? Number(endSection.t) : (Number(duration) || Infinity);
+  const sectionStarts = (sectionMarkers || [])
+    .filter((m) => m.sectionType !== "end" && Number.isFinite(Number(m?.t)))
+    .map((m) => Number(m.t));
+  const allBounds = [...new Set([...sectionStarts, ...boundaries.map((b) => Number(b.t)), endT])]
+    .filter((t) => Number.isFinite(t))
+    .sort((a, b) => a - b);
+
+  const played = (notes || []).filter((n) => !n?.gripOnly && Number.isFinite(Number(n?.start)));
+  const signatures = boundaries.map((b) => {
+    const t0 = Number(b.t);
+    const t1 = allBounds.find((t) => t > t0 + 1e-4) ?? endT;
+    const inside = played.filter((n) => n.start >= t0 - 1e-3 && n.start < t1 - 1e-3);
+    if (!inside.length) return null;
+    const startBeat = clock.beatAt(t0);
+    return inside.map((n) => {
+      const b0 = Math.round((clock.beatAt(n.start) - startBeat) * 100) / 100;
+      const dur = Math.round((clock.beatAt(Number(n.end) || n.start) - clock.beatAt(n.start)) * 100) / 100;
+      const pitch = Number(n.pitch) || 0;
+      const str = n.pos?.string ?? "";
+      const fret = n.pos?.fret ?? "";
+      const fx = JSON.stringify([
+        n.slide || "", n.slideIn || "", n.slideFrets || "", n.bend || "", n.bendPoints || null,
+        n.harmonic || "", n.tremPick || "", n.slap || "", n.grace || "", n.trill || "",
+        n.ornament || "", n.whammy || "", !!n.linkNext, !!n.ignore, n.fx || null,
+      ]);
+      return `${b0}:${dur}:${pitch}:${str}:${fret}:${fx}`;
+    }).sort().join("|");
+  });
+
+  const taken = new Set();
+  const bySignature = new Map();
+  boundaries.forEach((b, i) => {
+    const clean = phraseName(b.name);
+    if (clean && !b.auto) {
+      taken.add(clean.toLowerCase());
+      if (signatures[i] && !bySignature.has(signatures[i])) bySignature.set(signatures[i], clean);
+    }
+  });
+
+  let changed = false;
+  boundaries.forEach((b, i) => {
+    const clean = phraseName(b.name);
+    if (clean && !b.auto) {
+      if (b.name !== clean) { b.name = clean; changed = true; }
+      return;
+    }
+    const sig = signatures[i];
+    let nextName;
+    if (sig && bySignature.has(sig)) {
+      nextName = bySignature.get(sig);
+    } else {
+      nextName = `p${i + 1}`;
+      while (taken.has(nextName.toLowerCase())) nextName += "x";
+      taken.add(nextName.toLowerCase());
+      if (sig) bySignature.set(sig, nextName);
+    }
+    if (b.name !== nextName || !b.auto) {
+      b.name = nextName;
+      b.auto = true;
+      changed = true;
+    }
+  });
+  return changed;
 }
 
 export function beatStartsFromScoreBars(bars) {

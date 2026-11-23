@@ -12,6 +12,7 @@
 //   stem-settings.js     the stem panel (its buttons call the ops below)
 
 import { loadNotePositions } from "./voicing-core.js";
+import { syncAllPhraseNames } from "./phrase-markers.js";
 import { laneClock } from "./reference-clock.js";
 import { alignAnchors } from "./reference-core.js";
 import { settleRefGrid } from "./references.js";
@@ -566,6 +567,8 @@ export async function applyProject(data, { preferSavedView = true, retainEdits =
     syncRowHeight(); rebuildLanes(); layout(); renderStemTabs(); renderLanes(); draw();
   }
   if (attachAudioBtn) attachAudioBtn.hidden = S.state.stems.length > 0;
+  // Schema names for unnamed phrases are filled in on load, before the clean baseline is taken.
+  syncAllPhraseNames();
   if (!retainEdits) markSaved();
   await restoreView(v);
   warmSynths();   // start fetching the guitar samples ahead of first play

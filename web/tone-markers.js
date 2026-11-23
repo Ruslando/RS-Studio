@@ -1,6 +1,7 @@
 import { issueIgnored, showIgnoredIssues, openIssueMenu } from './issue-state.js';
-import { paintMarkerFlag, paintWarningSymbol } from "./canvas-components.js";
+import { paintDragGhost, paintMarkerFlag, paintWarningSymbol } from "./canvas-components.js";
 import { placeFloating } from "./floating-position.js";
+import { markerIssues } from "./rocksmith-check.js";
 // Per-lane amp tone switches. A marker selects a preset from its time
 // onward; the next marker replaces it. They are audio-time annotations, snapped
 // to the current beat grid like phrase boundaries.
@@ -8,10 +9,10 @@ import { placeFloating } from "./floating-position.js";
 import { stageUi } from "./constants.js";
 import { mmctx as minimapCtx, scroll, sctx, stage, toneMarkerDelete, toneMarkerPop, toneMarkerPopClose, toneMarkerPreset, toneMarkerTime } from "./dom.js";
 import { draw } from "./repaint.js";
-import { STATE_RESTORED } from "./edit-history.js";
+import { STATE_RESTORED, commitStructure, snapshotEdit } from "./edit-history.js";
 import { timeAt, xOf } from "./geometry.js";
 import { snap } from "./grid-read.js";
-import { inRailBand, isMarkerSelected, railBand, registerLaneField, registerMarkerRail } from "./marker-rails.js";
+import { clearDragGhost, dragGhostTime, inRailBand, isMarkerSelected, pastClickSlop, railBand, registerLaneField, registerMarkerRail, setDragGhost } from "./marker-rails.js";
 import { refreshSaveState } from "./save-state.js";
 import { toast } from "./notify.js";
 import { PAINT } from "./stage-paint.js";
@@ -132,17 +133,27 @@ function toneMarkerMouseDown(event) {
   event.preventDefault();
   const { marker, lane } = hit;
   const grabDelta = timeAt(x) - Number(marker.t);
-  let moved = false;
+  const duration = Number(S.state?.duration) || Number(S.state?.scoreDuration) || Infinity;
+  const startT = Number(marker.t);
+  let moved = null;   // the pre-drag snapshot, taken lazily: a click must not pay for one
+  // Free movement while dragging, snapped on release; the outline shows where it lands.
   const onMove = (moveEvent) => {
+    if (!moved && !pastClickSlop(event, moveEvent)) return;
+    if (!moved) moved = snapshotEdit();
     const [moveX] = toCanvas(moveEvent.clientX, moveEvent.clientY);
-    marker.t = snapToneTime(timeAt(moveX) - grabDelta);
-    moved = true;
+    marker.t = Math.max(0, Math.min(duration, timeAt(moveX) - grabDelta));
+    setDragGhost("tone", marker.id, withTiming(timingIdOf(lane), () => snapToneTime(marker.t)));
     draw();
   };
   const onUp = (upEvent) => {
     window.removeEventListener("mousemove", onMove);
     window.removeEventListener("mouseup", onUp);
-    if (moved) changed(lane);
+    clearDragGhost();
+    if (moved) {
+      marker.t = withTiming(timingIdOf(lane), () => snapToneTime(marker.t));
+      if (Math.abs(marker.t - startT) > 1e-6) { changed(lane); commitStructure(moved); }
+      else draw();
+    }
     else openToneMarkerPop(upEvent.clientX, upEvent.clientY, marker);
   };
   window.addEventListener("mousemove", onMove);
@@ -163,7 +174,9 @@ export function drawToneMarkers() {
     const marker = markers(lane).find((item) => item.id === normalized.id) || normalized;
     const x = xOf(normalized.t), text = tonePresetLabel(normalized.tone, normalized.toneData, presets);
     const problem = {id: 'marker.tone-preset-missing', target: `tone:${lane.id}:${marker.id}`};
-    const missing = tonePresetMissing(normalized.tone, presets, normalized.toneData) && (showIgnoredIssues || !issueIgnored(lane, problem));
+    const issues = markerIssues(lane, marker.id);
+    const missing = issues.length > 0 || (tonePresetMissing(normalized.tone, presets, normalized.toneData) && (showIgnoredIssues || !issueIgnored(lane, problem)));
+    const ignored = issues.length ? issues.every(issue => issueIgnored(lane, issue)) : issueIgnored(lane, problem);
     // 11/700, the same as every other flag: three rails were drawing at 9, 10
     // and 11, all three in a font the app stopped loading in pass 1.
     sctx.font = stageUi(11, 600);
@@ -172,8 +185,10 @@ export function drawToneMarkers() {
     markerRects.push(rect);
     if (rect.x0 > right || rect.x1 < left) continue;
     paintMarkerFlag(sctx, rect, PAINT.tone, { selected: isMarkerSelected("tone", marker.id) });
+    const landing = dragGhostTime("tone", marker.id);
+    if (landing != null) paintDragGhost(sctx, rect, xOf(landing) - xOf(marker.t));
     if (missing) {
-      sctx.save(); if (issueIgnored(lane, problem)) sctx.globalAlpha = .35;
+      sctx.save(); if (ignored) sctx.globalAlpha = .35;
       paintWarningSymbol(sctx, x + 7, top + 6, 10); sctx.restore();
     }
     sctx.fillStyle = PAINT.text; sctx.textBaseline = "middle";
@@ -188,8 +203,10 @@ function drawMinimapToneMarkers(at, mmctx = minimapCtx) {
   const presets = readAvailableSoundPresets();
   for (const marker of normalizeToneMarkers(markers(lane))) {
     const x = at(marker.t);
-    const ignored = issueIgnored(lane, {id: 'marker.tone-preset-missing', target: `tone:${lane.id}:${marker.id}`});
-    mmctx.fillStyle = tonePresetMissing(marker.tone, presets, marker.toneData) && !ignored ? PAINT.warn : PAINT.tone;
+    const issues = markerIssues(lane, marker.id);
+    const activeWarn = issues.some(issue => !issueIgnored(lane, issue))
+      || (tonePresetMissing(marker.tone, presets, marker.toneData) && !issueIgnored(lane, {id: 'marker.tone-preset-missing', target: `tone:${lane.id}:${marker.id}`}));
+    mmctx.fillStyle = activeWarn ? PAINT.warn : PAINT.tone;
     mmctx.fillRect(x - 1, 26, 3, 8);
   }
 }
@@ -230,6 +247,12 @@ export function init_tone_markers() {
     draw: drawToneMarkers,
     drawMinimap: drawMinimapToneMarkers,
     cursorAt: toneMarkerCursorAt,
+    tipAt: (x, y) => {
+      if (!S.state || !inBand(y - scroll.scrollTop)) return null;
+      const hit = markerAt(x, y), lane = hit?.lane || activeToneLane();
+      const issue = hit && markerIssues(lane, hit.marker.id)[0];
+      return issue ? { title: issue.title, body: issue.help, tone: issue.tone, diagnostic: { lane, issue } } : null;
+    },
     flags: () => markerRects.map((r) => ({ ...r, kind: "tone", key: r.marker.id, t: +r.marker.t })),
     mouseDown: toneMarkerMouseDown,
     menuLabel: "Add tone switch",
@@ -237,8 +260,10 @@ export function init_tone_markers() {
     contextMenu: event => {
       const [x, y] = toCanvas(event.clientX, event.clientY), hit = markerAt(x, y);
       if (!hit) return false;
-      const lane = hit.lane || activeToneLane(), marker = hit.marker;
-      if (tonePresetMissing(marker.tone, undefined, marker.toneData)) {
+      const lane = hit.lane || activeToneLane(), marker = hit.marker, issues = markerIssues(lane, marker.id);
+      if (issues.length) {
+        openIssueMenu(event.clientX, event.clientY, issues.map(issue => ({lane, issue})));
+      } else if (tonePresetMissing(marker.tone, undefined, marker.toneData)) {
         openIssueMenu(event.clientX, event.clientY, [{lane, issue: {id: 'marker.tone-preset-missing', target: `tone:${lane.id}:${marker.id}`}}]);
       } else openToneMarkerPop(event.clientX, event.clientY, marker, lane);
       return true;

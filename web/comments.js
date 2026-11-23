@@ -1,7 +1,8 @@
 // Free comments on the spectrogram. Each sits at a grid time and a pitch row
 // (S.state.comments: { id, t, pitch, text }), belongs to the song rather than a
 // layer, and is listed under Artifacts (marker-artifacts.js).
-import { paintMarkerFlag } from './canvas-components.js';
+import { paintDragGhost, paintMarkerFlag } from './canvas-components.js';
+import { clearDragGhost, dragGhostTime, setDragGhost } from './marker-rails.js';
 import { stageUi } from './constants.js';
 import { $, scroll, sctx, stage } from './dom.js';
 import { commit, snapshotEdit, STATE_RESTORED } from "./edit-history.js";
@@ -40,6 +41,8 @@ export function drawComments() {
     rects.push(rect);
     if (rect.x0 > right || rect.x1 < left) continue;
     paintMarkerFlag(sctx, rect, PAINT.comment);
+    const landing = dragGhostTime('comment', comment.id);
+    if (landing != null) paintDragGhost(sctx, rect, xOf(landing) - xOf(comment.t));
     sctx.fillStyle = PAINT.text;
     sctx.fillText(label, x + 9, y + H / 2);
   }
@@ -57,19 +60,25 @@ export function commentMouseDown(event) {
   event.preventDefault();
   const prev = snapshotEdit(), t0 = comment.t, p0 = comment.pitch;
   let moved = false;
+  // Free movement while dragging, snapped to the grid on release; the outline shows where.
   const onMove = e => {
     const [x, y] = toCanvas(e.clientX, e.clientY);
-    comment.t = clampTime(t0 + timeAt(x) - timeAt(x0));
+    comment.t = Math.max(0, Math.min(Number(S.state.duration) || Infinity, t0 + timeAt(x) - timeAt(x0)));
     const { midi_low: lo, midi_high: hi } = S.state.spec;
     comment.pitch = Math.max(lo, Math.min(hi, p0 + pitchAt(y) - pitchAt(y0)));
-    moved ||= comment.t !== t0 || comment.pitch !== p0;
+    moved ||= Math.abs(x - x0) > 3 || Math.abs(y - y0) > 3;   // a click that wobbles is still a click
+    if (moved) setDragGhost('comment', comment.id, clampTime(comment.t));
     stage.style.cursor = 'grabbing';
     draw();
   };
   const onUp = e => {
     window.removeEventListener('mousemove', onMove);
     window.removeEventListener('mouseup', onUp);
-    if (moved) commit(prev); else openCommentPop(e.clientX, e.clientY, comment);
+    clearDragGhost();
+    if (moved) {
+      comment.t = clampTime(comment.t);
+      if (comment.t !== t0 || comment.pitch !== p0) commit(prev); else draw();
+    } else { comment.t = t0; comment.pitch = p0; draw(); openCommentPop(e.clientX, e.clientY, comment); }
   };
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onUp);

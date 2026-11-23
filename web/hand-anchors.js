@@ -6,7 +6,7 @@ import { activeLane, canEditLane } from './lanes.js';
 import { handFrets } from './lane-tuning.js';
 import { timeAt, xOf } from './geometry.js';
 import { isMarkerSelected, markerKey, registerMarkerRail, railBand, setMarkerSelection } from './marker-rails.js';
-import { paintMarkerFlag } from './canvas-components.js';
+import { paintDragGhost, paintMarkerFlag } from './canvas-components.js';
 import { PAINT } from './stage-paint.js';
 import { laneFingering, laneFingeringKey } from './lane-fingering.js';
 import { slideHandChanges, slideOutHandChanges } from './hand-anchor-core.js';
@@ -83,6 +83,7 @@ function drawAnchors() {
     if (x > scroll.scrollLeft + scroll.clientWidth || x + width < scroll.scrollLeft) return;
     paintMarkerFlag(sctx, rect, problem ? PAINT.warn : lane.color || PAINT.accent,
       { dashed: derived, selected: !derived && isMarkerSelected(RAIL, marker.id) });
+    if (held && dragging.landing != null) paintDragGhost(sctx, rect, xOf(dragging.landing) - xOf(t));
     // The edge that sits on the time: left for a start, right for a landing.
     sctx.fillStyle = problem ? PAINT.warn : lane.color || PAINT.accent;
     sctx.fillRect(ends ? rect.x1 - 2 : rect.x0, rect.y0 + 3, 2, rect.y1 - rect.y0 - 6);
@@ -149,20 +150,25 @@ function mouseDown(event) {
   setSelection(new Set()); setMarkerSelection([markerKey(RAIL, hit.marker.id)]);
   const { lane, marker } = hit, first = lane.handHolds[0].id === marker.id;
   const offset = timeAt(point(event)[0]) - marker.t;
-  const state = { lane, id: marker.id, time: marker.t, moved: false, cleanup: () => {} };
+  const state = { lane, id: marker.id, time: marker.t, landing: null, moved: false, cleanup: () => {} };
+  // The flag follows the pointer freely; the outline shows the note or chord start it lands on.
   const move = e => {
     if (dragging !== state || first) return;
-    const time = nearestHandStart(lane.notes, timeAt(point(e)[0]) - offset);
-    if (time == null || time <= lane.handHolds[0].t + 1e-6) return;
-    state.time = time; state.moved = time !== marker.t; draw();
+    const time = Math.max(0, Math.min(S.state.duration || Infinity, timeAt(point(e)[0]) - offset)), landing = nearestHandStart(lane.notes, time);
+    state.time = time;
+    state.landing = landing != null && landing > lane.handHolds[0].t + 1e-6 ? landing : null;
+    state.moved ||= state.landing !== marker.t && state.landing != null || Math.abs(xOf(time) - xOf(marker.t)) > 4;
+    draw();
   };
   const up = e => {
     if (dragging !== state) return;
     dragging = null; state.cleanup();
     if (shownLane() !== lane) { draw(); return; }
     if (state.moved) {
-      moveHandAnchor(lane, marker.id, state.time);
-      if (!lane.handHolds.some(h => h.id === marker.id)) setMarkerSelection([]);
+      if (state.landing != null && state.landing !== marker.t) {
+        moveHandAnchor(lane, marker.id, state.landing);
+        if (!lane.handHolds.some(h => h.id === marker.id)) setMarkerSelection([]);
+      }
     }
     else menu(hit, e);
     draw();

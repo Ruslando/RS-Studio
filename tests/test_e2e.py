@@ -3014,20 +3014,20 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         result = page.evaluate("""async () => {
             const { S } = await import('/store.js');
-            const { snap } = await import('/grid-read.js');
+            const { snap, snapBar, snapBeat } = await import('/grid-read.js');
             const { addMarker } = await import('/grid.js');
             const { railMenuItems } = await import('/marker-rails.js');
             const { closeSectionMarkerPop } = await import('/section-markers.js');
-            const time = 3.31, expected = snap(time);
+            const time = 3.31, expected = snap(time), expectedBar = snapBar(time), expectedBeat = snapBeat(time);
             railMenuItems(time,400,200).find(item => item.label === 'Add section marker').fn();
             closeSectionMarkerPop();
-            const section = S.state.sectionMarkers.find(marker => Math.abs(marker.t-expected)<1e-5);
+            const section = S.state.sectionMarkers.find(marker => Math.abs(marker.t-expectedBar)<1e-5);
             const phrase = (await import('/phrase-markers.js')).snapPhraseTime(time);
             const tempo = addMarker(time);
-            return {expected,section:section?.t,phrase,tempo:tempo.t};
+            return {expected,expectedBar,expectedBeat,section:section?.t,phrase,tempo:tempo.t};
         }""")
-        self.assertEqual(result['section'], result['expected'])
-        self.assertEqual(result['phrase'], result['expected'])
+        self.assertEqual(result['section'], result['expectedBar'])
+        self.assertEqual(result['phrase'], result['expectedBeat'])
         self.assertEqual(result['tempo'], result['expected'])
 
     def test_marker_flag_hover_uses_grab_cursor(self):
@@ -3054,6 +3054,86 @@ class EndToEndTests(unittest.TestCase):
         for point in points:
             page.mouse.move(*point)
             expect(page.locator('#stage')).to_have_css('cursor','grab')
+
+    def test_phrase_boundary_drag_moves_freely_and_snaps_on_release(self):
+        self.open_reference_project()
+        page = self.page
+        start = page.evaluate("""async () => {
+            const { railMenuItems, railBand } = await import('/marker-rails.js');
+            const { xOf } = await import('/geometry.js');
+            railMenuItems(3,400,200).find(item => item.label === 'Add phrase boundary').fn();
+            (await import('/phrase-markers.js')).closePhraseMarkerPop();
+            (await import('/repaint.js')).drawNow();
+            const rect = document.querySelector('#stage').getBoundingClientRect();
+            const scroll = document.querySelector('#scroll');
+            return [rect.left + xOf(3) - scroll.scrollLeft + 8, rect.top + railBand('phrase').y + 10];
+        }""")
+        page.mouse.move(*start)
+        page.mouse.down()
+        page.mouse.move(start[0] + 23, start[1], steps=5)
+        mid = page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            const { snapBeat } = await import('/grid-read.js');
+            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+            const t = lane.phraseBoundaries.at(-1).t;
+            return { t, snapped: snapBeat(t) };
+        }""")
+        self.assertGreater(abs(mid['t'] - mid['snapped']), 1e-4, 'moves freely while held')
+        page.mouse.up()
+        end = page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            const { snapBeat } = await import('/grid-read.js');
+            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+            const t = lane.phraseBoundaries.at(-1).t;
+            return { t, snapped: snapBeat(t) };
+        }""")
+        self.assertAlmostEqual(end['t'], end['snapped'], places=5)
+
+    def test_marker_flags_drag_freely_with_an_outline_where_they_land(self):
+        self.open_reference_project()
+        page = self.page
+        for kind, label, module, close in [
+                ('section', 'Add section marker', 'section-markers', 'closeSectionMarkerPop'),
+                ('phrase', 'Add phrase boundary', 'phrase-markers', 'closePhraseMarkerPop'),
+                ('tone', 'Add tone switch', 'tone-markers', 'closeToneMarkerPop')]:
+            with self.subTest(kind=kind):
+                start = page.evaluate("""async ([kind, label, module, close]) => {
+                    const { railMenuItems, railBand } = await import('/marker-rails.js');
+                    const { xOf } = await import('/geometry.js');
+                    railMenuItems(3,400,200).find(item => item.label === label).fn();
+                    (await import('/'+module+'.js'))[close]();
+                    (await import('/repaint.js')).drawNow();
+                    const rect = document.querySelector('#stage').getBoundingClientRect();
+                    const scroll = document.querySelector('#scroll');
+                    const { S } = await import('/store.js');
+                    const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+                    const list = kind === 'section' ? S.state.sectionMarkers : kind === 'phrase' ? lane.phraseBoundaries : lane.toneMarkers;
+                    const at = list.find(m => m.sectionType !== 'end' && Math.abs(m.t - 3) < 3).t;   // it snaps on creation
+                    return [rect.left + xOf(at) - scroll.scrollLeft + 8, rect.top + railBand(kind).y + 10];
+                }""", [kind, label, module, close])
+                page.mouse.move(*start)
+                page.mouse.down()
+                page.mouse.move(start[0] + 23, start[1], steps=5)
+                mid = page.evaluate("""async (kind) => {
+                    const { S } = await import('/store.js');
+                    const { dragGhostTime } = await import('/marker-rails.js');
+                    const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+                    const list = kind === 'section' ? S.state.sectionMarkers : kind === 'phrase' ? lane.phraseBoundaries : lane.toneMarkers;
+                    const flag = list.find(m => m.sectionType !== 'end' && Math.abs(m.t - 3) < 3);
+                    return { t: flag.t, ghost: dragGhostTime(kind, flag.id), id: flag.id };
+                }""", kind)
+                self.assertIsNotNone(mid['ghost'], 'an outline shows where it will land')
+                self.assertGreater(abs(mid['t'] - mid['ghost']), 1e-4, 'the flag itself is free')
+                page.mouse.up()
+                end = page.evaluate("""async ([kind, id]) => {
+                    const { S } = await import('/store.js');
+                    const { dragGhostTime } = await import('/marker-rails.js');
+                    const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+                    const list = kind === 'section' ? S.state.sectionMarkers : kind === 'phrase' ? lane.phraseBoundaries : lane.toneMarkers;
+                    return { t: list.find(m => m.id === id).t, ghost: dragGhostTime(kind, id) };
+                }""", [kind, mid['id']])
+                self.assertIsNone(end['ghost'], 'the outline goes away on release')
+                self.assertAlmostEqual(end['t'], mid['ghost'], places=5, msg='it lands where the outline was')
 
     def test_detect_adds_only_new_attacks(self):
         self.open_reference_project()
@@ -3083,7 +3163,7 @@ class EndToEndTests(unittest.TestCase):
         points = page.evaluate("""async () => {
             const { S, setSelection } = await import('/store.js');
             const { xOf, yOf } = await import('/geometry.js');
-            const { snap } = await import('/grid-read.js');
+            const { snap, snapBeat } = await import('/grid-read.js');
             const { snapPhraseTime } = await import('/phrase-markers.js');
             const lane = S.state.editLanes[0];
             lane.notes = [{id:'left',start:2,end:3,pitch:60}, {id:'right',start:3,end:4,pitch:60}];
@@ -3094,7 +3174,7 @@ class EndToEndTests(unittest.TestCase):
             const point = t => [rect.left + xOf(t) - scroll.scrollLeft,
                 rect.top + yOf(60) + S.state.rowH/2 - scroll.scrollTop];
             return {left:point(2.5),right:point(3.5),
-                edgePoint:point(3),target:point(3.5),snap:snap(2.31),phrase:snapPhraseTime(2.31)};
+                edgePoint:point(3),target:point(3.5),snap:snapBeat(2.31),phrase:snapPhraseTime(2.31)};
         }""")
         self.assertEqual(points['snap'], points['phrase'])
         page.keyboard.down('Control')

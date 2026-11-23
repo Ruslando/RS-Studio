@@ -3,7 +3,9 @@
 // (chart._crowd_events). The rail shows those too, paler: touching one makes it
 // the layer's own, with the event that ends it, since a kind the layer sets
 // replaces the export's of that kind.
-import { paintMarkerFlag } from "./canvas-components.js";
+import { issueIgnored, openIssueMenu } from "./issue-state.js";
+import { paintDragGhost, paintMarkerFlag, paintWarningSymbol } from "./canvas-components.js";
+import { markerIssues } from "./rocksmith-check.js";
 import { placeFloating } from "./floating-position.js";
 import { stageUi } from "./constants.js";
 import { crowdEventCode, crowdEventDelete, crowdEventPop, crowdEventPopClose, crowdEventTime, mmctx as minimapCtx, scroll, sctx, stage } from "./dom.js";
@@ -11,7 +13,7 @@ import { draw } from "./repaint.js";
 import { STATE_RESTORED, commitStructure, snapshotEdit } from "./edit-history.js";
 import { timeAt, xOf } from "./geometry.js";
 import { snap } from "./grid-read.js";
-import { inRailBand, railBand, registerLaneField, registerMarkerRail } from "./marker-rails.js";
+import { clearDragGhost, dragGhostTime, inRailBand, pastClickSlop, railBand, registerLaneField, registerMarkerRail, setDragGhost } from "./marker-rails.js";
 import { refreshSaveState } from "./save-state.js";
 import { CROWD_EVENTS, normalizeCrowdEvents } from "./section-marker-core.js";
 import { PAINT } from "./stage-paint.js";
@@ -154,19 +156,29 @@ function mouseDown(event) {
   if (!hit) return false;
   event.preventDefault();
   const grab = timeAt(x) - Number(hit.event.t);
+  const startT = Number(hit.event.t), wasAuto = !!hit.event.auto, duration = Number(S.state.duration) || Number(S.state.scoreDuration) || Infinity;
+  const snapped = (t) => withTiming(timingIdOf(hit.lane), () => snapTime(t));
   let moved = null;
+  // Free movement while dragging, snapped on release; the outline shows where it lands.
   const onMove = (e) => {
+    if (!moved && !pastClickSlop(event, e)) return;
     if (!moved) {
       moved = snapshotEdit();
       if (hit.event.auto) hit.event = adopt(hit.lane, hit.event);
     }
-    hit.event.t = snapTime(timeAt(toCanvas(e.clientX, e.clientY)[0]) - grab);
+    hit.event.t = Math.max(0, Math.min(duration, timeAt(toCanvas(e.clientX, e.clientY)[0]) - grab));
+    setDragGhost("crowd", hit.event.id, snapped(hit.event.t));
     draw();
   };
   const onUp = (e) => {
     window.removeEventListener("mousemove", onMove);
     window.removeEventListener("mouseup", onUp);
-    if (moved) { changed(hit.lane); commitStructure(moved); }
+    clearDragGhost();
+    if (moved) {
+      hit.event.t = snapped(hit.event.t);
+      changed(hit.lane);
+      if (wasAuto || Math.abs(hit.event.t - startT) > 1e-6) commitStructure(moved);   // an adopted event is an edit even if it stayed
+    }
     else editCrowdEvent(e.clientX, e.clientY, hit.event, hit.lane);
   };
   window.addEventListener("mousemove", onMove);
@@ -185,20 +197,31 @@ function drawRail() {
   sctx.textBaseline = "middle";
   for (const event of [...events(lane), ...automaticCrowdEvents(lane)]) {
     const x = xOf(event.t), label = crowdEventLabel(event);
-    const rect = { event, lane, x0: x, x1: x + Math.ceil(sctx.measureText(label).width) + 18,
+    const issues = markerIssues(lane, event.id);
+    const warn = issues.length > 0;
+    const ignored = warn && issues.every((issue) => issueIgnored(lane, issue));
+    const rect = { event, lane, x0: x, x1: x + Math.ceil(sctx.measureText(label).width) + 18 + (warn ? 14 : 0),
       y0: top + 2, y1: top + RAIL_H - 2 };
     rects.push(rect);
     if (rect.x0 > right || rect.x1 < left) continue;
     paintMarkerFlag(sctx, rect, PAINT.marker, { dashed: !!event.auto });
+    const landing = dragGhostTime("crowd", event.id);
+    if (landing != null) paintDragGhost(sctx, rect, xOf(landing) - xOf(event.t));
+    if (warn) {
+      sctx.save(); if (ignored) sctx.globalAlpha = 0.35;
+      paintWarningSymbol(sctx, x + 7, top + 6, 10); sctx.restore();
+    }
     sctx.fillStyle = PAINT.text;
-    sctx.fillText(label, x + 9, top + RAIL_H / 2);
+    sctx.fillText(label, x + 9 + (warn ? 14 : 0), top + RAIL_H / 2);
   }
   sctx.restore();
 }
 
 function drawMinimap(at, mmctx = minimapCtx) {
+  const lane = activeLane();
   for (const event of [...events(), ...automaticCrowdEvents()]) {
-    mmctx.fillStyle = PAINT.marker;
+    const warn = markerIssues(lane, event.id).some((issue) => !issueIgnored(lane, issue));
+    mmctx.fillStyle = warn ? PAINT.warn : PAINT.marker;
     mmctx.fillRect(at(event.t) - 1, 43, 3, 5);
   }
 }
@@ -214,11 +237,25 @@ export function init_crowd_events() {
     draw: drawRail,
     drawMinimap,
     cursorAt: (x, y) => (S.state && inBand(y - scroll.scrollTop) && hitAt(x, y) ? "grab" : null),
-    tipAt: (x, y) => (S.state && inBand(y - scroll.scrollTop) && hitAt(x, y)?.event.auto
-      ? { title: "Automatic crowd event", body: "Added by the export. Drag or click it to make it your own." } : null),
+    tipAt: (x, y) => {
+      if (!S.state || !inBand(y - scroll.scrollTop)) return null;
+      const hit = hitAt(x, y);
+      if (!hit) return null;
+      const issue = markerIssues(hit.lane, hit.event.id)[0];
+      if (issue) return { title: issue.title, body: issue.help, tone: issue.tone, diagnostic: { lane: hit.lane, issue } };
+      return hit.event.auto ? { title: "Automatic crowd event", body: "Added by the export. Drag or click it to make it your own." } : null;
+    },
     mouseDown,
     menuLabel: "Add crowd event",
     addAt,
+    contextMenu: (event) => {
+      const [x, y] = toCanvas(event.clientX, event.clientY), hit = hitAt(x, y);
+      if (!hit) return false;
+      const lane = hit.lane || activeLane(), issues = markerIssues(lane, hit.event.id);
+      if (issues.length) openIssueMenu(event.clientX, event.clientY, issues.map((issue) => ({ lane, issue })));
+      else editCrowdEvent(event.clientX, event.clientY, hit.event, lane);
+      return true;
+    },
   });
   registerLaneField("crowdEvents", { normalize: normalizeCrowdEvents });
   crowdEventCode.addEventListener("change", apply);

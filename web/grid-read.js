@@ -1,7 +1,7 @@
 // Grid queries and quantization. Reads the live grid but never imports its
 // editing controller, lane UI or undo transactions.
 import { gridBpm, gridSubdiv, beatsPerBar, gridTsDen, gridOffset } from "./grid-controls.js";
-import { segBeatSec } from "./bars.js";
+import { segBarSec, segBeatSec } from "./bars.js";
 import { MIN_DUR } from "./constants.js";
 import { S } from "./store.js";
 import { paintMemo } from "./paint-memo.js";
@@ -119,6 +119,22 @@ export function snap(t, segments = null) {
   // A tempo-flag drag uses its starting grid, so its moving origin cannot
   // pull subsequent pointer events onto a different set of snap positions.
   return Math.max(projectStart(S.state), snapInSegments(t, segments || gridSegments(), displayGridStep));
+}
+
+export function snapBeat(t, segments = null) {
+  const segs = segments || gridSegments(), floor = projectStart(S.state);
+  const raw = snapInSegments(t, segs, segBeatSec);
+  if (raw >= floor) return raw;
+  const seg = segs[0], step = segBeatSec(seg);
+  return step > 0 ? seg.t + Math.ceil((floor - seg.t) / step - 1e-9) * step : floor;
+}
+
+export function snapBar(t, segments = null) {
+  const segs = segments || gridSegments(), floor = projectStart(S.state);
+  const raw = snapInSegments(t, segs, segBarSec);
+  if (raw >= floor) return raw;
+  const seg = segs[0], step = segBarSec(seg);
+  return step > 0 ? seg.t + Math.ceil((floor - seg.t) / step - 1e-9) * step : floor;
 }
 
 // Precision gestures use eight subdivisions of the authored grid cell,

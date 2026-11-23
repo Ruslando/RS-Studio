@@ -133,6 +133,19 @@ export function paintMarkerFlag(ctx, rect, color, { dashed = false, selected = f
   ctx.restore();
 }
 
+// Where a flag being dragged will land when released: its outline, `dx` px from where it
+// is drawn. The flag itself follows the pointer freely.
+export function paintDragGhost(ctx, rect, dx, color = PAINT.text) {
+  if (Math.abs(dx) < 1) return;
+  const x = rect.x0 + dx, width = rect.x1 - rect.x0, height = rect.y1 - rect.y0;
+  ctx.save();
+  rectangle(ctx, x + 0.5, rect.y0 + 0.5, width - 1, height - 1, 4);
+  ctx.fillStyle = hexA(color, 0.08); ctx.fill();
+  ctx.strokeStyle = hexA(color, 0.85); ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+  ctx.stroke();
+  ctx.restore();
+}
+
 // A small padlock, 7×9, its top-left at (x, y): a mark that cannot be moved.
 export function paintLock(ctx, x, y, color) {
   ctx.save();

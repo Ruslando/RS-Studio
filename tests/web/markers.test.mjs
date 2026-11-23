@@ -1,7 +1,7 @@
 // Run: node tests/web/markers.test.mjs
 // Section, phrase and tone markers: what is kept on load, and where sections land on export.
 import assert from "node:assert/strict";
-import { SECTION_GROUPS, SECTION_HELP, assignSectionsToBars, beatStartsFromScoreBars, normalizeCrowdEvents, normalizePhraseBoundaries, normalizeSectionMarkers, phraseName, sectionMarkersForExport, sectionMarkersFromScoreBars, sectionTypeLabel, validSectionType, withEndSection } from "../../web/section-marker-core.js";
+import { SECTION_GROUPS, SECTION_HELP, assignAutoPhraseNames, assignSectionsToBars, beatStartsFromScoreBars, normalizeCrowdEvents, normalizePhraseBoundaries, normalizeSectionMarkers, phraseName, sectionMarkersForExport, sectionMarkersFromScoreBars, sectionTypeLabel, validSectionType, withEndSection } from "../../web/section-marker-core.js";
 import { normalizeToneMarkers, startTone, withStartTone, tonePresetMissing, tonePresetLabel } from "../../web/tone-marker-core.js";
 
 import { SOUND_BASES } from "../../web/sound-presets-core.js";
@@ -71,6 +71,28 @@ for (const reserved of ["COUNT", "end", "mover2"]) assert.equal(phraseName(reser
 assert.equal(phraseName("movers"), "movers");
 assert.deepEqual(normalizePhraseBoundaries([{ id: "a", t: 1, name: "riff 1", solo: 1 }, { id: "b", t: 2, name: "END" }]),
   [{ id: "a", t: 1, name: "riff1", solo: true }, { id: "b", t: 2 }], "name and solo kept, cleaned");
+{
+  const segs = [{ t: 0, bpm: 120, tsNum: 4, tsDen: 4 }];
+  const sections = [{ id: "s1", t: 0, text: "Intro", sectionType: "intro" }, { id: "s_end", t: 16, text: "End", sectionType: "end" }];
+  const notes = [
+    { start: 2, end: 2.5, pitch: 60 }, { start: 3, end: 3.5, pitch: 62 },
+    { start: 6, end: 6.5, pitch: 65 },
+    { start: 10, end: 10.5, pitch: 60 }, { start: 11, end: 11.5, pitch: 62 },
+  ];
+  const boundaries = normalizePhraseBoundaries([{ id: "pb1", t: 2 }, { id: "pb2", t: 6 }, { id: "pb3", t: 10 }], 16);
+  assert.equal(assignAutoPhraseNames(boundaries, notes, sections, segs, 16), true);
+  assert.deepEqual(boundaries.map((b) => [b.name, !!b.auto]), [
+    ["p1", true], ["p2", true], ["p1", true],
+  ], "identical notes automatically share the first phrase's auto-assigned name");
+  // Changing a note in the third phrase breaks the match and gives it a distinct name.
+  notes[4].pitch = 64;
+  assert.equal(assignAutoPhraseNames(boundaries, notes, sections, segs, 16), true);
+  assert.deepEqual(boundaries.map((b) => b.name), ["p1", "p2", "p3"]);
+  // Making it identical again restores the shared name.
+  notes[4].pitch = 62;
+  assert.equal(assignAutoPhraseNames(boundaries, notes, sections, segs, 16), true);
+  assert.deepEqual(boundaries.map((b) => b.name), ["p1", "p2", "p1"]);
+}
 assert.deepEqual(normalizeCrowdEvents([{ id: "b", t: 9, code: "E13" }, { id: "a", t: 2, code: "E3" },
   { t: 3, code: "B0" }, { t: "x", code: "e1" }, { id: "c", t: 99, code: "e2" }], 60),
   [{ id: "a", t: 2, code: "E3" }, { id: "b", t: 9, code: "E13" }, { id: "c", t: 60, code: "e2" }],

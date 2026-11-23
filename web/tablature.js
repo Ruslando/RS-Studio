@@ -11,7 +11,7 @@ import { toneOf } from "./constants.js";
 import { audio, tabRenderEl, tabScrollEl, tabViewBackdropEl, tabViewCloseEl, tabWarnEl, tsDenInput } from "./dom.js";
 import { copyEffects } from "./note-effects.js";
 import { beatsPerBar, gridBpm, gridOffset, gridSubdiv } from "./grid-controls.js";
-import { exportResolution } from "./grid-read.js";
+import { exportResolution, timingSegments } from "./grid-read.js";
 import { shapeChord, shapeGroups } from "./shapes.js";
 import { onLiveSections, onLiveTiming, timingData, timingIdOf } from "./timing.js";
 
@@ -23,7 +23,7 @@ import { jobRequest } from "./operation-progress.js";
 import { S } from "./store.js";
 import { scoreProjectionSignature } from "./guitar-pro-core.js";
 import { normalizedLaneFields } from "./marker-rails.js";
-import { sectionMarkersForExport } from "./section-marker-core.js";
+import { assignAutoPhraseNames, sectionMarkersForExport } from "./section-marker-core.js";
 import { isTablatureLane, selectedTablatureLane } from "./layer-role.js";
 import { modernGpProjectionStatus, modernGpResult, projectedGpLaneScore } from "./guitar-pro-score.js";
 import { songTimeToTabMs, tabMsToSongTime } from "./util.js";
@@ -103,6 +103,9 @@ function buildSpecFromPrepared(prepared) {
       // and ship string+fret per note so the export matches the preview exactly.
       // string is 1-based GP order (string 1 = highest open), as the backend wants.
       const tuning = laneTuning(l);
+      // Schema names go onto the export's own copies; the project is not touched.
+      const fields = normalizedLaneFields(l), timing = timingData(timingIdOf(l));
+      assignAutoPhraseNames(fields.phraseBoundaries, l.notes, timing.sectionMarkers, timingSegments(timing), S.state.duration);
       // Arpeggio and handshape frames: the user's name, else the whole grip's chord (shapes.js).
       const shapeNames = new Map([...shapeGroups(l.notes)].map(([id, notes]) => [id, shapeChord(notes)]));
       return {
@@ -110,7 +113,7 @@ function buildSpecFromPrepared(prepared) {
         name: l.name,
         ...(l.handAnchorVersion === 1 ? { handAnchorVersion: 1 } : {}),
         ...ownTimingFields(l),
-        ...normalizedLaneFields(l),
+        ...fields,
         toneMarkers: toneMarkersForExport(l.toneMarkers),
         instrument: laneGm(l),
         tuning,

@@ -61,6 +61,15 @@ const railHeight = (rail) => rail.height;
 // Overview annotations describe the song, independently of the editor overlay.
 export const overviewMarkerRails = () => rails.filter(occupied);
 
+// The flag being dragged shows where it will land: { kind, key, t } of the snapped time.
+// Each rail asks `dragGhostTime` while drawing the flag it owns.
+let ghost = null;
+export function setDragGhost(kind, key, t) { ghost = t == null ? null : { kind, key, t }; }
+export function clearDragGhost() { ghost = null; }
+// A press that wobbles a pixel or two is still a click, not a drag.
+export const pastClickSlop = (down, move) => Math.abs(move.clientX - down.clientX) > 3 || Math.abs(move.clientY - down.clientY) > 3;
+export const dragGhostTime = (kind, key) => (ghost && ghost.kind === kind && ghost.key === key ? ghost.t : null);
+
 // Where the rail stack begins, below the tempo/meter flag strip. Core sets this
 // once; rails never hardcode it.
 export function setRailOrigin(y) {

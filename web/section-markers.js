@@ -1,5 +1,7 @@
-import { paintMarkerFlag } from "./canvas-components.js";
+import { issueIgnored, openIssueMenu } from "./issue-state.js";
+import { paintDragGhost, paintMarkerFlag, paintWarningSymbol } from "./canvas-components.js";
 import { placeFloating } from "./floating-position.js";
+import { markerIssues } from "./rocksmith-check.js";
 // Standalone song-section flags. Unlike tempo/meter markers, moving one never
 // retimes the grid or notes: it is an audio-time annotation that snaps to the
 // current note grid.
@@ -9,9 +11,9 @@ import { stageUi } from "./constants.js";
 import { draw } from "./repaint.js";
 import { STATE_RESTORED, commitStructure, snapshotEdit } from "./edit-history.js";
 import { timeAt, xOf } from "./geometry.js";
-import { snap } from "./grid-read.js";
+import { snap, snapBar } from "./grid-read.js";
 import { TEMPO_MARKER_HEIGHT as MARK_H } from "./constants.js";
-import { inRailBand, isMarkerSelected, railBand, registerMarkerRail, setRailOrigin } from "./marker-rails.js";
+import { clearDragGhost, dragGhostTime, inRailBand, isMarkerSelected, pastClickSlop, railBand, registerMarkerRail, setDragGhost, setRailOrigin } from "./marker-rails.js";
 import { refreshSaveState } from "./save-state.js";
 import {
   SECTION_GROUPS, SECTION_HELP, normalizeSectionMarkers, sectionTypeLabel,
@@ -19,7 +21,7 @@ import {
 } from "./section-marker-core.js";
 import { PAINT } from "./stage-paint.js";
 import { S } from "./store.js";
-import { SONG, withTiming } from "./timing.js";
+import { SONG, timingIdOf, withTiming } from "./timing.js";
 
 const SECTION_MARK_H = 25;
 const bandY = () => railBand("section").y;
@@ -53,10 +55,22 @@ function toCanvas(cx, cy) {
   return [cx - rect.left + scroll.scrollLeft, cy - rect.top + scroll.scrollTop];
 }
 
-function snapSectionTime(value) {
+export function snapSectionTime(value, sectionType = "") {
   const duration = Number(S.state?.duration) || Number(S.state?.scoreDuration) || Infinity;
   const time = Math.max(0, Math.min(duration, Number(value) || 0));
-  return Math.max(0, Math.min(duration, snap(time)));
+  return Math.max(0, Math.min(duration, sectionType === "end" ? snap(time) : snapBar(time)));
+}
+
+export function snapSectionMarkerToBar(lane, markerId) {
+  if (!S.state || !markerId) return;
+  const marker = sectionMarkers().find((item) => item.id === markerId);
+  if (!marker) return;
+  const prev = snapshotEdit();
+  marker.t = withTiming(timingIdOf(lane), () => snapSectionTime(marker.t, marker.sectionType));
+  if (editMarker?.id === marker.id) sectionMarkerTime.value = String(+marker.t.toFixed(3));
+  markersChanged();
+  commitStructure(prev);
+  changed();
 }
 
 function changed() {
@@ -166,7 +180,7 @@ function applyFields() {
 function applyTime() {
   if (!editMarker) return;
   beginPopEdit();
-  editMarker.t = snapSectionTime(sectionMarkerTime.value);
+  editMarker.t = snapSectionTime(sectionMarkerTime.value, editMarker.sectionType);
   sectionMarkerTime.value = String(+editMarker.t.toFixed(3));
   changed();
 }
@@ -187,20 +201,28 @@ function sectionMarkerMouseDown(event) {
   const hit = markerAt(x, y);
   if (!hit) return false;
   event.preventDefault();
-  const marker = hit.marker, grabDelta = timeAt(x) - Number(marker.t);
+  const marker = hit.marker, startT = Number(marker.t), grabDelta = timeAt(x) - startT;
+  const duration = Number(S.state?.duration) || Number(S.state?.scoreDuration) || Infinity;
   let moved = null;   // the pre-drag snapshot, taken lazily: a click must not pay for one
   const onMove = (moveEvent) => {
+    if (!moved && !pastClickSlop(event, moveEvent)) return;
     if (!moved) moved = snapshotEdit();   // before the first write, so it captures the original time
     const [moveX] = toCanvas(moveEvent.clientX, moveEvent.clientY);
-    marker.t = snapSectionTime(timeAt(moveX) - grabDelta);
+    marker.t = Math.max(0, Math.min(duration, timeAt(moveX) - grabDelta));
+    setDragGhost("section", marker.id, snapSectionTime(marker.t, marker.sectionType));
     markersChanged();
     draw();
   };
   const onUp = (upEvent) => {
     window.removeEventListener("mousemove", onMove);
     window.removeEventListener("mouseup", onUp);
-    if (moved) { commitStructure(moved); changed(); }   // one undo entry for the whole drag
-    else openSectionMarkerPop(upEvent.clientX, upEvent.clientY, marker);
+    clearDragGhost();
+    if (moved) {
+      marker.t = snapSectionTime(marker.t, marker.sectionType);
+      markersChanged();
+      if (Math.abs(marker.t - startT) > 1e-6) { commitStructure(moved); changed(); }
+      else draw();
+    } else openSectionMarkerPop(upEvent.clientX, upEvent.clientY, marker);
   };
   window.addEventListener("mousemove", onMove);
   window.addEventListener("mouseup", onUp);
@@ -233,37 +255,51 @@ function normalizedMarkers() {
   return normalizedCache;
 }
 
+const activeSectionLane = () => (S.state?.editLanes || []).find((lane) => lane.active) || S.state?.editLanes?.[0] || null;
+
 function drawSectionMarkers() {
   markerRects = [];
   if (!S.state) return;
+  const lane = activeSectionLane();
   const top = scroll.scrollTop + bandY();
   const left = scroll.scrollLeft, right = left + scroll.clientWidth;
   sctx.save();
   const { list, byId } = normalizedMarkers();
   for (const marker of list) {
     const x = xOf(marker.t), text = markerText(marker);
+    const issues = markerIssues(lane, marker.id);
+    const warn = issues.length > 0;
+    const ignored = warn && issues.every((issue) => issueIgnored(lane, issue));
     // A flag floats free of any note, so 11. "Verse 2" is a name, not a value.
     // 700 stays: unlike the tempo card's label this is the only text on its chip,
     // so it has nothing to be quieter than.
     sctx.font = stageUi(11, 600);
-    const width = Math.max(52, Math.ceil(sctx.measureText(text).width) + 18);
+    const width = Math.max(52, Math.ceil(sctx.measureText(text).width) + 18 + (warn ? 14 : 0));
     const leftEdge = marker.sectionType === 'end' ? x - width : x;
     const rect = { marker: byId.get(marker.id) || marker,
       x0: leftEdge, x1: leftEdge + width, y0: top + 2, y1: top + SECTION_MARK_H - 2 };
     markerRects.push(rect);
     if (rect.x0 > right || rect.x1 < left) continue;
     paintMarkerFlag(sctx, rect, PAINT.section, { selected: isMarkerSelected("section", marker.id) });
+    const landing = dragGhostTime("section", marker.id);
+    if (landing != null) paintDragGhost(sctx, rect, xOf(landing) - xOf(marker.t));
+    if (warn) {
+      sctx.save(); if (ignored) sctx.globalAlpha = 0.35;
+      paintWarningSymbol(sctx, leftEdge + 7, top + 7.5, 10); sctx.restore();
+    }
     sctx.fillStyle = PAINT.text; sctx.textBaseline = "middle";
-    sctx.fillText(text, leftEdge + 9, top + SECTION_MARK_H / 2);
+    sctx.fillText(text, leftEdge + 9 + (warn ? 14 : 0), top + SECTION_MARK_H / 2);
   }
   sctx.restore();
 }
 
 function drawMinimapSectionMarkers(at, mmctx = minimapCtx) {
   if (!S.state) return;
+  const lane = activeSectionLane();
   for (const marker of normalizedMarkers().list) {
     const x = at(marker.t);
-    mmctx.fillStyle = PAINT.section;
+    const warn = markerIssues(lane, marker.id).some((issue) => !issueIgnored(lane, issue));
+    mmctx.fillStyle = warn ? PAINT.warn : PAINT.section;
     mmctx.beginPath();
     mmctx.moveTo(x - 4, 13); mmctx.lineTo(x + 4, 13); mmctx.lineTo(x, 3); mmctx.closePath();
     mmctx.fill();
@@ -280,10 +316,24 @@ export function init_section_markers() {
     draw: drawSectionMarkers,
     drawMinimap: drawMinimapSectionMarkers,
     cursorAt: sectionMarkerCursorAt,
+    tipAt: (x, y) => {
+      if (!S.state || !inBand(y - scroll.scrollTop)) return null;
+      const hit = markerAt(x, y), lane = activeSectionLane();
+      const issue = hit && markerIssues(lane, hit.marker.id)[0];
+      return issue ? { title: issue.title, body: issue.help, tone: issue.tone, diagnostic: { lane, issue } } : null;
+    },
     flags: () => markerRects.map((r) => ({ ...r, kind: "section", key: r.marker.id, t: +r.marker.t })),
     mouseDown: sectionMarkerMouseDown,
     menuLabel: "Add section marker",
     addAt: addSectionMarkerAtTime,
+    contextMenu: (event) => {
+      const [x, y] = toCanvas(event.clientX, event.clientY), hit = markerAt(x, y);
+      if (!hit) return false;
+      const lane = activeSectionLane(), issues = markerIssues(lane, hit.marker.id);
+      if (issues.length) openIssueMenu(event.clientX, event.clientY, issues.map((issue) => ({ lane, issue })));
+      else openSectionMarkerPop(event.clientX, event.clientY, hit.marker);
+      return true;
+    },
   });
   for (const [groupLabel, entries] of SECTION_GROUPS) {
     const kindGroup = document.createElement("optgroup");
