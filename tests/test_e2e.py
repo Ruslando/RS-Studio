@@ -3403,10 +3403,21 @@ class EndToEndTests(unittest.TestCase):
             if mode == 'both':
                 for pitch in ['D3', 'G3', 'B3']:
                     self.assertEqual(actual['noteX'][pitch], min(contact_x))
-        # Contrast follows the selected layer hue in both labels and previews.
+        # Marks take Rocksmith's string colours, and their digits contrast with those, not with the layer's hue.
         page.evaluate("async () => { const {S} = await import('/store.js'); S.state.editLanes[0].color = '#2b7a53'; }")
         page.locator('input[name=fretboardLabels][value=both]').check()
-        self.assertEqual(set(painted_labels()['inks']), {'#edeef0'})
+        string_inks = painted_labels()['inks']
+        self.assertTrue(string_inks and set(string_inks) <= {'#0f1012', '#edeef0'})
+        fills = page.evaluate("""async () => {
+            const { UI_PAINT: paint } = await import('/stage-paint.js');
+            const ctx = document.querySelector('#fretboard').getContext('2d'), fill = ctx.fill, stroke = ctx.stroke, used = new Set();
+            ctx.fill = function(...args) { used.add(this.fillStyle); return fill.apply(this, args); };
+            ctx.stroke = function(...args) { used.add(this.strokeStyle); return stroke.apply(this, args); };
+            try { (await import('/fretboard.js')).drawFretboard(); } finally { ctx.fill = fill; ctx.stroke = stroke; }
+            return { used: [...used], strings: [0, 1, 2, 3, 4, 5].map(i => paint['string' + i]) };
+        }""")
+        self.assertTrue(any(color in fills['used'] for color in fills['strings']), 'marks are drawn in a Rocksmith string colour')
+        self.assertNotIn('#2b7a53', fills['used'], "and not in the layer's hue")
         self.assertEqual(set(painted_labels()['noteInks']), {painted_labels()['textInk']})
         page.evaluate("() => { const theme = document.querySelector('input[name=theme][value=light]'); theme.checked = true; theme.dispatchEvent(new Event('input', {bubbles: true})); }")
         page.locator('#settingsModal').screenshot(path=str(shot.with_name('fretboard-label-settings-light.png')))
@@ -3414,7 +3425,7 @@ class EndToEndTests(unittest.TestCase):
             const {S} = await import('/store.js'); S.state.editLanes[0].color = '#64ecc0';
             const theme = document.querySelector('input[name=theme][value=dark]'); theme.checked = true; theme.dispatchEvent(new Event('input', {bubbles: true}));
         }""")
-        self.assertEqual(set(painted_labels()['inks']), {'#0f1012'})
+        self.assertEqual(painted_labels()['inks'], string_inks, 'the layer hue does not change the marks')
         page.click('#settingsModalClose')
         expect(page.locator('input[name=fretboardLabels][value=both]')).to_be_checked()
         self.assertEqual(len(painted_labels()['notes']), 6)

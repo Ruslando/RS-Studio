@@ -27,7 +27,7 @@ try {
     './util.js': { dpr: () => 1, hexA, noteName },
   }, { './fretboard-core.js': true, './constants.js': true, './articulations.js': true,
     './fretboard-preview-phrase.js': true, './string-glow.js': true, './string-techniques.js': true, './whammy.js': true,
-    './hammer-positions.js': true });
+    './hammer-positions.js': true, './string-colors.js': true });
   drawFretboardSettingsPreview(1.5);
   assert.ok(!text.some(item => /Capo|Hand position/.test(item.value)), 'no preview-only captions');
   assert.deepEqual(text.filter(item => item.baseline === 'top').map(item => item.value), ['1','3','5','7','10'],

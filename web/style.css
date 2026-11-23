@@ -53,6 +53,14 @@
   --stage-trace:       #f0abfc;   /* find-similar suggestions */
   --stage-ref:         #e7c873;   /* linked reference groups */
   --stage-comment:     #a3e635;   /* free comments on the spectrogram */
+  /* Rocksmith's string colours, lowest string first (E A D G B e). The fretboard paints its
+     strings and the notes on them in these, not in the layer's hue. */
+  --stage-string-0:    #f0524f;   /* low E: red */
+  --stage-string-1:    #f2c230;   /* A: yellow */
+  --stage-string-2:    #4aa3ff;   /* D: blue */
+  --stage-string-3:    #ff9a3c;   /* G: orange */
+  --stage-string-4:    #4cc36a;   /* B: green */
+  --stage-string-5:    #b072ff;   /* high e: purple */
   /* A runtime layout width the user drags. Not a design token — but declared here
      rather than as a var() fallback, because a missing name is a bug (rule 16). */
   --sidebar-w:300px;
@@ -73,6 +81,12 @@
   --stage-grid-bar: rgba(32,40,56,.46);
   --stage-grid-beat: rgba(32,40,56,.25);
   --stage-grid-sub: rgba(32,40,56,.12);
+  --stage-string-0: #d93a37;
+  --stage-string-1: #c99a06;
+  --stage-string-2: #1f78e0;
+  --stage-string-3: #e07a12;
+  --stage-string-4: #2a9d4a;
+  --stage-string-5: #8a4fe0;
 }
 
 * { box-sizing: border-box; }

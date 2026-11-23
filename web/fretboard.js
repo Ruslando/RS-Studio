@@ -26,6 +26,7 @@ import { panelControls, syncPanelControls } from "./canvas-controls.js";
 import { NO_FINGER, placeAt, slidLanding, slideInShift, slideSpan, fingerLabel, barreGroups, boardHalfWidthAt, boardLength, boardWidth, capoLine, dotCentre, fretCentre, fretDistance, fretboardFor, gripIndex, handAt, handColumns, ringingMarksAt, releasedStringsAt, stringContactAt, notePlacements, pickBox, shapeBox, stringOffsetAt } from "./fretboard-core.js";
 import { $, editorEl, fretboardApply, fretboardAuto, fretboardBusy, fretboardBusyLabel, fretboardEl, fretboardName, fretboardPanel, fretboardPin, fretboardShape, fretboardStage } from "./dom.js";
 import { UI_PAINT as PAINT, WASH } from "./stage-paint.js";
+import { rsStringKey } from "./string-colors.js";
 import { STAGE_ANCHORED, instrKey, stageMono, stageUi } from "./constants.js";
 import { dpr, hexA, noteName, rememberPref } from "./util.js";
 import { panelMotion } from "./panel-motion.js";
@@ -578,7 +579,7 @@ function drawShaping(ctx, s, scale, X, Y, lane) {
   ctx.lineWidth = 1.8;
   for (let i = 0; i < opts.length; i++) {
     const p = opts[i];
-    ctx.strokeStyle = i === spotHover ? hue : PAINT.hint;
+    ctx.strokeStyle = i === spotHover ? stringHue(s, p.string, hue) : PAINT.hint;
     ctx.beginPath();
     ctx.arc((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, Math.max(1, p.r - 0.9), 0, Math.PI * 2);
     ctx.stroke();
@@ -870,7 +871,7 @@ function paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last }) {
   };
   const width = Math.max(1, s.gauges[i] * scale);
   ctx.save(); ctx.lineCap = "round";
-  ctx.strokeStyle = hexA(PAINT.label, 0.65); ctx.lineWidth = width;
+  ctx.strokeStyle = hexA(stringHue(s, i, PAINT.label), 0.75); ctx.lineWidth = width;
   if (Math.abs(pull) > 0.001) {
     ctx.save();
     ctx.beginPath(); ctx.moveTo(X(Math.max(0, popAnchor)), baseY(Math.max(0, popAnchor)));
@@ -895,7 +896,7 @@ function paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last }) {
   const pulse = moving && open && !fingerLight ? stringAttackPulse(contact, now.t) : 0;
   if (glow > 0.001 || pulse > 0.001) {
     ctx.lineCap = "round"; trace(start);
-    ctx.strokeStyle = hexA(lane.color || PAINT.accent, Math.min(1, glow * 0.3 + pulse * 0.45));
+    ctx.strokeStyle = hexA(stringHue(s, i, lane.color || PAINT.accent), Math.min(1, glow * 0.3 + pulse * 0.45));
     ctx.lineWidth = width + 3 + pulse * 3; ctx.stroke();
     ctx.strokeStyle = hexA(PAINT.paper, Math.max(glow, pulse));
     ctx.lineWidth = Math.max(1.4, width) + pulse * 1.8; ctx.stroke();
@@ -910,7 +911,7 @@ function paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last }) {
       if (light < 0.002 || (kind === "hammer" && b <= start)) continue;
       ctx.beginPath(); ctx.moveTo(X(kind === "hammer" ? Math.max(start, a) : a), baseY(kind === "hammer" ? Math.max(start, a) : a));
       ctx.lineTo(X(b), baseY(b));
-      ctx.strokeStyle = hexA(lane.color || PAINT.accent, light * 0.65);
+      ctx.strokeStyle = hexA(stringHue(s, i, lane.color || PAINT.accent), light * 0.65);
       ctx.lineWidth = width + 5; ctx.stroke();
       ctx.strokeStyle = hexA(PAINT.paper, light);
       ctx.lineWidth = width + 1.5; ctx.stroke();
@@ -1021,7 +1022,7 @@ function paintHandImpacts(ctx, s, scale, X, Y, { at, t, moving, hue }) {
     for (let ring = 0; ring < pulse.rings; ring++) {
       const radius = r * (pulse.radius + ring * 0.45);
       ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = hexA(hue, pulse.strength * (ring ? 0.65 : 0.9));
+      ctx.strokeStyle = hexA(stringHue(s, m.string, hue), pulse.strength * (ring ? 0.65 : 0.9));
       ctx.stroke();
     }
     // A bright, compact impact under the outgoing ripple.
@@ -1042,7 +1043,7 @@ function paintHandImpacts(ctx, s, scale, X, Y, { at, t, moving, hue }) {
     ctx.save();
     ctx.globalAlpha *= (m.opacity ?? 1) * (fx.ghost ? 0.4 : fx.accent ? 1 : 0.85);
     ctx.beginPath(); ctx.arc(x, y, r * (2 - u), 0, Math.PI * 2);
-    ctx.fillStyle = hexA(hue, 0.45 * fade); ctx.fill();
+    ctx.fillStyle = hexA(stringHue(s, m.string, hue), 0.45 * fade); ctx.fill();
     ctx.beginPath(); ctx.arc(x, y, r * (1.35 - 0.35 * u), 0, Math.PI * 2);
     ctx.fillStyle = hexA(PAINT.paper, 0.5 * fade); ctx.fill();
     ctx.restore();
@@ -1444,6 +1445,10 @@ function drawBundle(ctx, s, scale, X, Y, lane, held, width, height, chord, placi
 // middle. Two discs labelled 1 say "finger 1 twice", which is not a thing a hand can
 // do — the bar is what says they are held by the same finger.
 
+// A string and the notes on it are painted in Rocksmith's colour for it; only a string
+// it has none for (a seventh and up) takes the fallback, the layer's hue.
+const stringHue = (s, string, fallback) => (s && PAINT[rsStringKey(string, s.strings)]) || fallback;
+
 // Marker size follows the space between strings; candidate shapes use the same
 // dimensions. Pitch labels sit separately so the finger contacts keep their size.
 const markRadius = (mm, scale, s) =>
@@ -1496,12 +1501,12 @@ const fretboardLabels = () => {
   return mode;
 };
 
-function drawGrip(ctx, s, scale, X, Y, marks, hue, filled, { digits = true, time = null, liveStrings = false, labels = null } = {}) {
+function drawGrip(ctx, s, scale, X, Y, marks, base, filled, { digits = true, time = null, liveStrings = false, labels = null } = {}) {
   const mode = labels ?? (digits ? fretboardLabels() : "none");
   const showFingers = digits && (mode === "fingers" || mode === "both");
   for (const m of marks) if (!(m.fret > 0) && !m.dead && !m.shapeHeld && !liveStrings) {
     ctx.save(); ctx.globalAlpha *= (m.opacity ?? 1) * (m.note?.fx?.ghost ? 0.4 : 1);
-    glowString(ctx, s, scale, X, Y, m.string, hue); ctx.restore();
+    glowString(ctx, s, scale, X, Y, m.string, stringHue(s, m.string, base)); ctx.restore();
   }
   // EVERY fretted mark carries its finger, a lone note included. It used not to, on
   // the grounds that one fretted note is finger 1 by definition and a mark that never
@@ -1527,6 +1532,7 @@ function drawGrip(ctx, s, scale, X, Y, marks, hue, filled, { digits = true, time
     const ghost = !!g[0].note?.fx?.ghost;
     ctx.globalAlpha *= (g[0].opacity ?? 1) * (ghost ? 0.4 : 1);
     const pressed = g[0].pressed ?? filled;
+    const hue = stringHue(s, g[0].string, base);   // a barre takes its first string's colour
     ctx.font = stageMono(STAGE_ANCHORED, 600);
     const ys = pts.map((p) => p.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
     if (g[0].note?.harmonic === "natural") {
@@ -1569,7 +1575,7 @@ function drawGrip(ctx, s, scale, X, Y, marks, hue, filled, { digits = true, time
     if (glyph && r >= STAGE_ANCHORED / 2) ctx.fillText(glyph, x, (y0 + y1) / 2 + 0.5);
     ctx.restore();
   }
-  if (mode === "notes" || mode === "both") drawGripNoteNames(ctx, s, scale, X, Y, marks, hue, true, mode === "notes");
+  if (mode === "notes" || mode === "both") drawGripNoteNames(ctx, s, scale, X, Y, marks, base, true, mode === "notes");
 }
 
 // The real instrument, cropped after fret 12; its physical taper stays unchanged.
@@ -1627,20 +1633,20 @@ function drawGripNoteNames(ctx, s, scale, X, Y, marks, hue, followOpen = true, r
     const radius = markRadius(mm, scale, s);
     const width = ctx.measureText(text).width + 8;
     const height = Math.max(STAGE_ANCHORED + 1, Math.min(STAGE_ANCHORED + 4, 2 * radius));
-    const open = !(mark.fret > 0), filled = replaceContact && !open;
+    const open = !(mark.fret > 0), filled = replaceContact && !open, markHue = stringHue(s, mark.string, hue);
     let left = replaceContact || open ? x - width / 2 : x + radius + 3;
     if (!replaceContact && !open && left + width > ctx.canvas.width / dpr() - 4) left = x - radius - 3 - width;
     ctx.save();
     ctx.globalAlpha *= (mark.opacity ?? 1) * (mark.note?.fx?.ghost ? 0.4 : 1);
     if (filled) {
       ctx.beginPath(); ctx.roundRect(left, y - height / 2, width, height, 3);
-      ctx.fillStyle = hue; ctx.fill();
+      ctx.fillStyle = markHue; ctx.fill();
     } else {
       // Clear the string immediately behind the letters without a label box.
       ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.strokeStyle = PAINT.chrome;
       ctx.strokeText(text, left + width / 2, y + 0.5);
     }
-    ctx.fillStyle = filled ? onHue(hue) : PAINT.text;
+    ctx.fillStyle = filled ? onHue(markHue) : PAINT.text;
     ctx.fillText(text, left + width / 2, y + 0.5);
     ctx.restore();
   }
@@ -1831,7 +1837,7 @@ function drawNoteRings(ctx, lane) {
     const far = span.from.fret === p.fret ? span.to : span.from;
     ctx.save();
     ctx.setLineDash([3, 3]); ctx.lineWidth = 1.2;
-    ctx.strokeStyle = p === hovered ? (lane.color || PAINT.accent) : PAINT.hint;
+    ctx.strokeStyle = p === hovered ? stringHue(geo.s, p.string, lane.color || PAINT.accent) : PAINT.hint;
     ctx.beginPath();
     ctx.moveTo(geo.X(far.x), geo.Y(stringOffsetAt(p.string, far.x, geo.s)));
     const cx = (p.x0 + p.x1) / 2, cy = (p.y0 + p.y1) / 2, dx = geo.X(far.x) - cx;
@@ -1840,7 +1846,7 @@ function drawNoteRings(ctx, lane) {
     ctx.restore();
   }
   for (const p of spots || []) {
-    ctx.strokeStyle = p === hovered ? (lane.color || PAINT.accent) : PAINT.hint;
+    ctx.strokeStyle = p === hovered ? stringHue(board.s, p.string, lane.color || PAINT.accent) : PAINT.hint;
     ctx.beginPath();
     ctx.arc((p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, Math.max(1, p.r - 0.9), 0, Math.PI * 2);
     ctx.stroke();
@@ -1890,7 +1896,7 @@ function drawOnion(ctx, s, scale, X, Y, columns, i, hue) {
       if (!(f.fret > 0)) continue;
       const x = fretCentre(f.fret, s), r = markRadius(x, scale, s);
       const px = X(x), py = Y(stringOffsetAt(f.string, x, s));
-      ctx.fillStyle = hexA(hue, a);
+      ctx.fillStyle = hexA(stringHue(s, f.string, hue), a);
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
@@ -2021,7 +2027,7 @@ function drawHammerConnections(ctx, s, scale, X, Y, lane, marks, positionOf, fin
     ctx.save(); ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x0, y0 - 4);
     ctx.quadraticCurveTo(middle, top, x1, y1 - 4);
     ctx.lineWidth = 4; ctx.strokeStyle = PAINT.ground; ctx.stroke();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = hue; ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = stringHue(s, link.to.string, hue); ctx.stroke();
     ctx.font = stageUi(11, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     ctx.lineWidth = 3; ctx.strokeStyle = PAINT.ground; ctx.strokeText(link.kind, middle, top);
     ctx.fillStyle = PAINT.text; ctx.fillText(link.kind, middle, top); ctx.restore();
@@ -2191,7 +2197,7 @@ function markUnder(e) {
 // A place on the board: filled for where a dragged note lands, dashed for where a
 // double-click would add one, struck through where it cannot go.
 function drawPlace(ctx, s, scale, X, Y, lane, { string, fret }, { filled, blocked }) {
-  const hue = lane.color || PAINT.accent;
+  const hue = stringHue(s, string, lane.color || PAINT.accent);
   const b = spotBox({ mm: fretCentre(fret, s), string }, scale, s, X, Y);
   const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, r = Math.max(1, b.r - 0.9);
   const line = blocked ? PAINT.error : hue;
@@ -2222,7 +2228,7 @@ function drawDragTarget(ctx, s, scale, X, Y, lane) {
 function drawBoardHover(ctx, s, scale, X, Y, lane) {
   const { mark, place } = boardHover;
   if (mark) {
-    const hue = lane.color || PAINT.accent;
+    const hue = stringHue(s, mark.string, lane.color || PAINT.accent);
     const b = spotBox({ mm: mark.x, string: mark.string }, scale, s, X, Y);
     ctx.save();
     ctx.shadowColor = hue; ctx.shadowBlur = 16;
