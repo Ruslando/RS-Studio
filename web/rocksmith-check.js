@@ -23,7 +23,7 @@ import { occurrenceBox } from './reference-core.js';
 import { fitRefToGrid } from './references.js';
 import { canEditLane } from './lane-state.js';
 import { timingData, timingIdOf } from './timing.js';
-import { segStep, timingSegments } from './grid-read.js';
+import { segStep, snapBeat, timingSegments } from './grid-read.js';
 import { RS_KIND_OPTIONS, isTablatureLane } from './layer-role.js';
 import { rsLeadIn } from './rocksmith-preferences.js';
 import { seekPlayback } from './playback.js';
@@ -33,6 +33,8 @@ import { stopArtifactPreview } from './artifact-preview.js';
 import { draw } from './repaint.js';
 import { icon } from './icons.js';
 import { markerArtifacts } from './marker-artifacts.js';
+import { snapPhraseBoundaryToBeat } from './phrase-markers.js';
+import { snapSectionMarkerToBar } from './section-markers.js';
 import { shapeGroups } from './shapes.js';
 
 const SETTLE_MS = 700;
@@ -56,7 +58,7 @@ function checkKey() {
   return JSON.stringify([S.voicingRevision, S.state.duration, rsLeadIn(), S.state.grid, S.state.tempoMap,
     S.state.timings, marks(S.state.sectionMarkers),
     checkedLanes().map(lane => [lane.id, lane.rocksmithArrangement, lane.tuning, lane.customTuning, lane.capo,
-      lane.notes.length, marks(lane.toneMarkers), (lane.phraseBoundaries || []).map(b => [b.t, b.name ?? null, !!b.solo]), marks(lane.crowdEvents?.map(e => ({ t: e.t, tone: e.code }))), lane.timing ?? null])]);
+      lane.notes.length, marks(lane.toneMarkers), (lane.phraseBoundaries || []).map(b => [b.id, b.t, b.name ?? null, !!b.solo]), marks(lane.crowdEvents?.map(e => ({ id: e.id, t: e.t, tone: e.code }))), lane.timing ?? null])]);
 }
 
 async function runCheck() {
@@ -194,18 +196,69 @@ export function rowsFor(lane) {
   const slots = new Map();
   for (const row of rows) {
     row.laneId = lane?.id;
+    if (row.key === 'export.section-snapped' && row.target?.startsWith('marker:') && canEditLane(lane)) {
+      const markerId = row.target.slice(7);
+      row.fix = { label: 'Snap to bar', run: () => snapSectionMarkerToBar(lane, markerId) };
+    } else if (row.key === 'export.phrase-snapped' && row.target?.startsWith('marker:') && canEditLane(lane)) {
+      const markerId = row.target.slice(7);
+      row.fix = { label: 'Snap to beat', run: () => snapPhraseBoundaryToBeat(lane, markerId) };
+    }
     if (!row.notes && !row.target && row.time != null) {
-      row.notes = (lane?.notes || []).filter(n => Math.abs(n.start - row.time) < SAME_ONSET);
-      if (!row.notes.length) {
-        const markers = [...(lane?.toneMarkers || []), ...(lane?.phraseBoundaries || []), ...(lane?.crowdEvents || [])];
-        const marker = markers.find(m => Math.abs(m.t - row.time) < SAME_ONSET);
-        row.target = marker ? `marker:${marker.id}` : `time:${row.time}`;
+      if (row.key === 'export.phrase-differs') {
+        // The row sits on the beat the export snapped the boundary to, not on its authored time.
+        const segments = timingSegments(timingData(timingIdOf(lane)));
+        const phrase = (lane?.phraseBoundaries || []).find(m => Math.abs(snapBeat(m.t, segments) - row.time) < SAME_ONSET);
+        if (phrase) row.target = `marker:${phrase.id}`;
+      } else if (row.code === 'I01' || row.code === 'I02') {
+        const crowd = (lane?.crowdEvents || []).find(m => Math.abs(m.t - row.time) < SAME_ONSET);
+        if (crowd) row.target = `marker:${crowd.id}`;
+      }
+      if (!row.target) {
+        row.notes = (lane?.notes || []).filter(n => Math.abs(n.start - row.time) < SAME_ONSET);
+        if (!row.notes.length) {
+          const markers = [...(lane?.toneMarkers || []), ...(lane?.phraseBoundaries || []), ...(lane?.crowdEvents || [])];
+          const marker = markers.find(m => Math.abs(m.t - row.time) < SAME_ONSET);
+          row.target = marker ? `marker:${marker.id}` : `time:${row.time}`;
+        }
       }
     }
     const base = issueInstanceKey(lane, row), slot = slots.get(base) || 0;
     slots.set(base, slot + 1); row.slot = slot || null;
   }
   return rows.sort((a, b) => (a.time ?? -1) - (b.time ?? -1));
+}
+
+let markerIssuesCache = { key: null, lane: null, results: null, byTarget: new Map(), lists: [] };
+export function markerIssues(lane, markerId) {
+  if (!lane || !markerId) return [];
+  const results = checkResults();
+  // The ignore lists are replaced (never edited) when they change, so their identity is the key.
+  const ignores = S.state?.metadata?.rocksmith || {};
+  const key = `${S.voicingRevision}:${showIgnoredIssues}:${(S.state?.sectionMarkers || []).length}:${(lane.phraseBoundaries || []).length}:${(lane.toneMarkers || []).length}:${(lane.crowdEvents || []).length}`;
+  const lists = [ignores.ignoredIssues, ignores.ignoredLaneIssues, ignores.ignoredInstances, ignores.restoredInstances];
+  if (markerIssuesCache.lane !== lane || markerIssuesCache.results !== results || markerIssuesCache.key !== key
+      || lists.some((list, i) => list !== markerIssuesCache.lists[i])) {
+    const byTarget = new Map();
+    for (const row of rowsFor(lane)) {
+      if (!row.target || (!showIgnoredIssues && issueIgnored(lane, row))) continue;
+      if (!byTarget.has(row.target)) byTarget.set(row.target, []);
+      byTarget.get(row.target).push(row);
+    }
+    markerIssuesCache = { key, lane, results, byTarget, lists };
+  }
+  const byTarget = markerIssuesCache.byTarget;
+  const out = [];
+  for (const target of [
+    `marker:${markerId}`,
+    `tone:${lane.id}:${markerId}`,
+    `phrase:${lane.id}:${markerId}`,
+    `crowd:${lane.id}:${markerId}`,
+    `section:${timingIdOf(lane)}:${markerId}`,
+  ]) {
+    const list = byTarget.get(target);
+    if (list) out.push(...list);
+  }
+  return out;
 }
 
 // Every problem the pane lists for these layers, by kind: what the export
