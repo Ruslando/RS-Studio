@@ -14,7 +14,6 @@ import { paintTimeGridLine } from './timeline-paint.js';
 // offset by the scroll position. Nothing here reads the DOM beyond the two
 // canvas contexts, and nothing mutates project state.
 
-import { hammerDirections } from "./articulations.js";
 import { stackClusters, stackedBends } from "./note-issues.js";
 import { paintNoteBar } from "./canvas-components.js";
 import { graceBefore } from "./grace.js";
@@ -29,7 +28,6 @@ import { paintNoteLabel, paintNoteLabelBeside, paintSlideLabel } from "./note-la
 import { contentH, pitchAt, timeAt, xOf, yOf } from "./geometry.js";
 import { gridAt, gridSegments, displayGridStep } from "./grid-read.js";
 import { gridLineKind } from './auto-grid.js';
-import { FX_GLYPHS, HARMONIC_TAG, noteMarks } from "./note-effects.js";
 import { PAINT, WASH, halo, veil } from "./stage-paint.js";
 import { S } from "./store.js";
 import { rocksmithCountIn } from "./rocksmith-results.js";
@@ -293,8 +291,6 @@ export function drawStackBadges(badges, vx0, vx1) {
 }
 
 // ---- centered note names and effect labels ----
-const SLIDE_TAG = { shift: "↗", legato: "⌒↗", inBelow: "↗", inAbove: "↘", outDown: "↘", outUp: "↗" };
-
 // Labels stay horizontal, including at the individual bend control points.
 // Fit labels to the note dimensions as either zoom axis changes.
 function centeredLabel(text, x, width, pitch, availableWidth = width) {
@@ -307,7 +303,6 @@ function bendPitchName(pitch) {
   return noteName(whole) + (offset ? ` +${offset}ct` : "");
 }
 
-const hammerTagCache = new WeakMap();
 const slideTargetCache = new WeakMap();
 // Paired by the strings the voicer chose (the same ones the labels show), so a
 // slide's ribbon follows the string the finger actually runs along.
@@ -333,14 +328,6 @@ export function laneSlides(lane) {
   const targets = slideTargets(lane.notes, (n) => positions.get(n) || n.pos);
   slideTargetCache.set(lane, { revision: S.voicingRevision, notes: lane.notes, positions, targets });
   return targets;
-}
-
-function laneHammerTags(lane) {
-  const hit = hammerTagCache.get(lane);
-  if (hit?.revision === S.voicingRevision && hit.notes === lane.notes) return hit.tags;
-  const tags = hammerDirections(lane.notes);
-  hammerTagCache.set(lane, { revision: S.voicingRevision, notes: lane.notes, tags });
-  return tags;
 }
 
 const labelPositions = new WeakMap();
@@ -407,16 +394,8 @@ function paintGraceNote(n, grace, x, lane, isPreview) {
     !isPreview && S.selection.has(n), !isPreview && S.hoverNote === n);
 }
 
-function noteEffectTags(n, source, ribbon, hammerTags) {
-  const tags = noteMarks(n).map((m) => m === FX_GLYPHS.hammer ? hammerTags.get(source) || m : m);
-  if (n.slide && !ribbon && !edgeSlide(n.slide)) tags.push(SLIDE_TAG[n.slide] || "slide");
-  if (n.slideIn && !ribbon) tags.push(SLIDE_TAG[n.slideIn] || "slide");
-  if (n.harmonic) tags.push(HARMONIC_TAG[n.harmonic] || "harm.");
-  return tags;
-}
-
 function paintNoteEffects(n, source, isPreview, context) {
-  const { lane, preview, vx0, vx1, options, segments, positions, capo, hammerTags, slides, slurred } = context;
+  const { lane, preview, vx0, vx1, options, segments, positions, capo, slides, slurred } = context;
   const x = xOf(n.start), x1 = xOf(n.end);
   const sourceRibbon = noteRibbon(lane, source), sourceOnto = slides.get(source);
   const ratio = isPreview && source.end > source.start ? (n.end - n.start) / (source.end - source.start) : 1;
@@ -430,16 +409,16 @@ function paintNoteEffects(n, source, isPreview, context) {
   if (hasFreeNoteLength(n, segments)) {
     paintFreeLengthMarker(n, x1);
   }
+  // Effects are tagged beside the notes (effect-tag-paint.js); a note carries its name only.
   const { mode, effects } = resolveNoteAppearance(options, !isPreview && S.hoverNote === n);
-  const tags = effects ? noteEffectTags(n, source, ribbon, hammerTags) : [];
   const curve = bendCurve(n);
   // A selected note being shaped shows its handles, not its names (they would cover them).
   const shaping = !isPreview && S.selection.has(n) && !!(ribbon || pitchCurve(n));
-  const label = shaping ? "" : spectrogramLabel(n, positions?.get(source), mode, tags, capo);
+  const label = shaping ? "" : spectrogramLabel(n, positions?.get(source), mode, [], capo);
   if (ribbon && !curve) {
     paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode, capo, shaping, label });
   } else if (curve) {
-    paintBendNoteLabels(n, source, { x, x1, curve, positions, mode, tags, capo, shaping });
+    paintBendNoteLabels(n, source, { x, x1, curve, positions, mode, tags: [], capo, shaping });
   } else if (label && slurred.has(source)) paintNoteLabelBeside(sctx, label, x1, "right", yOf(n.pitch) + S.state.rowH / 2, S.state.rowH, x1 - x);
   else if (label) centeredLabel(label, x, x1 - x, n.pitch);
   if (effects && !ribbon) paintSlideLabel(sctx, n.slide, x, x1, yOf(n.pitch) + S.state.rowH / 2, S.state.rowH);
@@ -458,14 +437,13 @@ export function drawNoteFx(hiddenNote = null, preview = null) {
     if (!laneShown(lane)) continue;
     const positions = options.positions !== 'off' ? positionsForLabels(lane) : null;
     const capo = options.fromNut ? Number(lane.capo) || 0 : 0;
-    const hammerTags = laneHammerTags(lane);
     const slides = laneSlides(lane);
     // Notes reached by a legato slide are not picked again: their names stand beside them.
     const slurred = legatoTargets(lane);
     // Labels of a layer that is not being edited fade with its notes (draw.js).
     sctx.save();
     if (!lane.active || lane.locked) sctx.globalAlpha = 0.5;
-    const context = { lane, preview, vx0, vx1, options, segments, positions, capo, hammerTags, slides, slurred };
+    const context = { lane, preview, vx0, vx1, options, segments, positions, capo, slides, slurred };
     const hasPreview = preview?.lane === lane;
     for (let ni = 0; ni < lane.notes.length + (hasPreview ? 1 : 0); ni++) {
       const isPreview = ni === lane.notes.length, n = isPreview ? preview.note : lane.notes[ni];

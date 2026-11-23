@@ -35,12 +35,12 @@ try {
   assert.deepEqual(painted.map(item => item.text), ['E4'], 'hover-only components stay hidden until hovered');
   assert.match(painted[0].font, /12px/);
   S.hoverNote = note; painted.length = 0; drawNoteFx();
-  assert.deepEqual(painted.map(item => item.text), ['E4 S2:F5 PM', '↗']);
+  assert.deepEqual(painted.map(item => item.text), ['E4 S2:F5', '↗']);
   assert.ok(painted[1].x < 100, 'slide-in sits left of the note');
   note.slide = 'outUp'; painted.length = 0; drawNoteFx();
   assert.ok(painted.at(-1).x > 200, 'slide-out sits right of the note');
   controls.fretNumbering.value = 'nut'; lane.capo = 2; painted.length = 0; drawNoteFx();
-  assert.equal(painted[0].text, 'E4 S2:F7 PM', 'one shared capo preference changes spectrogram fret labels');
+  assert.equal(painted[0].text, 'E4 S2:F7', 'one shared capo preference changes spectrogram fret labels');
   S.hoverNote = null;
   S.state.rowH = 10; painted.length = 0; drawNoteFx();
   assert.ok(painted.length > 0, 'a row shorter than the label still shows it, overhanging the note');
