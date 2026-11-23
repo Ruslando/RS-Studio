@@ -1,6 +1,6 @@
 // Persistent, named repeat groups for the current layer. Scanning only annotates;
 // applying positions is a separate, explicit edit.
-import { compareCopy, copyOrigin, groupsFromRepeats, resolveRepeatGroups } from './repeats-core.js';
+import { DEFAULT_REPEAT_MODE, compareCopy, copyOrigin, groupsFromRepeats, moveInstance, normalizeRepeatMode, resolveRepeatGroups, unmatchedPassages } from './repeats-core.js';
 import { commit, commitStructure, snapshotEdit } from "./edit-history.js";
 import { scroll, sctx } from './dom.js';
 import { xOf, yOf } from './geometry.js';
@@ -23,17 +23,19 @@ import { hideTooltip } from './tooltip.js';
 import { noteRibbon } from './note-render.js';
 import { paintNoteGlow } from './canvas-components.js';
 import { modalOpen } from './modal-focus.js';
-import { paintZoneFrame, paintZoneLabel, zoneFrameEdge, ZONE_PADDING } from './zone-frame.js';
+import { paintZoneFrame, paintZoneLabel, zoneFrameEdge, zoneLabelAt, ZONE_PADDING } from './zone-frame.js';
+import { openDiagnosticMenu } from './editor-menu.js';
 import { railsBottom } from './marker-rails.js';
 import { nid } from './ids.js';
 import { playbackTime, seekPlayback, setPlaybackZone, transportPlaying } from './playback.js';
 import { initRepeatDock } from './repeat-dock.js';
 
 const $ = id => document.getElementById(id);
-let worker = null, scanLane = null, scanProject = null, scanSignature = null;
+let worker = null, scanLane = null, scanProject = null, scanSignature = null, scanMode = null;
 let hover = null;
 let stopCache = null;
 let groupsCache = null;
+let issueCountsCache = null;
 let handSeats = null;
 let review = null, navKey = null, optionsKey = null, handRequest = null, handResult = null;
 // Use the same generated fingers as the fretboard, without selecting notes.
@@ -57,9 +59,11 @@ const signature = lane => {
 };
 const groupsOf = lane => {
   const key = [S.state, lane, lane.notes, lane.repeatGroups, S.voicingRevision];
-  if (!groupsCache || key.some((v, i) => v !== groupsCache.key[i]))
-    // A passage with one instance has nothing to compare: it is kept, not shown.
-    groupsCache = { key, groups: resolveRepeatGroups(lane, laneClock(lane).beatAt).filter(group => group.copies.length > 1) };
+  if (!groupsCache || key.some((v, i) => v !== groupsCache.key[i])) {
+    const beatAt = laneClock(lane).beatAt, all = resolveRepeatGroups(lane, beatAt);
+    // Groups of two or more instances first; passages with no counterpart after them.
+    groupsCache = { key, groups: [...all.filter(group => group.copies.length > 1), ...unmatchedPassages(lane, all, beatAt)] };
+  }
   return groupsCache.groups;
 };
 function current() {
@@ -72,7 +76,14 @@ function current() {
   // One list of every instance in the group; variations are not shown for now.
   const group = { ...parent, copies: parent.copies };
   const navigationCopies = group.copies;
-  const navigationIndex = Math.max(0, group.copies.findIndex(c => review.copyKey ? c.ids[0] === review.copyKey : c.notes[0].note.id === review.first));
+  let foundIndex = group.copies.findIndex(c => review.copyKey ? c.ids[0] === review.copyKey : c.notes[0].note.id === review.first);
+  if (foundIndex < 0 && review.other && splitHost?.liveSide?.() === 1 && group.copies.length > 1) {
+    foundIndex = 1;
+    Object.assign(review.other, { copyKey: group.copies[0].ids[0], first: group.copies[0].notes[0].note.id,
+      changeKey: null, changeAnchor: null, playheadMarker: null, manualSeekTime: null });
+    queueMicrotask(revealOther);
+  }
+  const navigationIndex = Math.max(0, foundIndex);
   const copy = navigationCopies[navigationIndex];
   // Beside the split view's other pane, this instance is compared with the one
   // shown there alone; on its own, with every instance of the group.
@@ -216,8 +227,8 @@ function stepCopy(delta) {
 function closeRepeats() {
   if (!review && !worker) return false;
   hideRepeatHover();
-  worker?.terminate(); worker = null; scanLane = null; scanProject = null;
-  review = null; navKey = null; handRequest = null; handResult = null; handSeats = null; stopCache = null; groupsCache = null;
+  worker?.terminate(); worker = null; scanLane = null; scanProject = null; scanMode = null;
+  review = null; navKey = null; handRequest = null; handResult = null; handSeats = null; stopCache = null; groupsCache = null; issueCountsCache = null;
   setPlaybackZone(null); splitHost?.reviewing(false);
   renderRepeatNavigator(); draw();
   return true;
@@ -236,13 +247,14 @@ function editGroups(lane, change) {
   // Annotation only: do not snap imported notes or mirror reference contents.
   commitStructure(prev, { preserveTiming: true });
 }
-export function runFindRepeats(lane = activeLane()) {
+export function runFindRepeats(lane = activeLane(), { mode } = {}) {
   if (!S.state || !lane) return;
   if (!canEditLane(lane)) { toast(`Layer “${lane.name}” is ${lane.locked ? 'locked' : 'hidden'}`); return; }
   hideRepeatHover();
   worker?.terminate();
   setPlaybackZone(null);   // the last review's instance no longer holds the playhead
-  scanLane = lane; scanProject = S.state; scanSignature = signature(lane);
+  const chosenMode = normalizeRepeatMode(mode ?? lane.repeatMode);
+  scanLane = lane; scanProject = S.state; scanSignature = signature(lane); scanMode = chosenMode;
   const beatAt = laneClock(lane).beatAt;
   clearMatches();
   review = { lane: lane.id, group: lane.repeatGroups?.[0]?.id };
@@ -254,7 +266,7 @@ export function runFindRepeats(lane = activeLane()) {
     if (worker !== pending) return;
     pending.terminate(); worker = null;
     const project = scanProject;
-    scanLane = null; scanProject = null;
+    scanLane = null; scanProject = null; scanMode = null;
     if (S.state !== project || !S.state.editLanes.includes(lane) || !canEditLane(lane) || signature(lane) !== scanSignature) {
       toast('The layer changed during the scan. Open compare view again.'); draw(); return;
     }
@@ -265,20 +277,28 @@ export function runFindRepeats(lane = activeLane()) {
         return { notes: ids.map(id => ({ note: byId.get(id), beat: beatAt(byId.get(id).start) - origin })) };
       }) }));
     const groups = groupsFromRepeats(repeats, lane.repeatGroups, beatAt);
-    if (JSON.stringify(groups) !== JSON.stringify(lane.repeatGroups || [])) editGroups(lane, () => { lane.repeatGroups = groups; });
+    const modeChanged = normalizeRepeatMode(lane.repeatMode) !== chosenMode;
+    if (modeChanged || JSON.stringify(groups) !== JSON.stringify(lane.repeatGroups || [])) {
+      editGroups(lane, () => {
+        lane.repeatGroups = groups;
+        if (chosenMode === DEFAULT_REPEAT_MODE) delete lane.repeatMode;
+        else lane.repeatMode = chosenMode;
+      });
+    }
     const shown = groups.filter(group => group.copies.length > 1);
     review = shown.length ? { lane: lane.id, group: shown[0].id } : null;
     navKey = null;
     toast(`${shown.length} repeat group${shown.length === 1 ? '' : 's'} in “${lane.name}”`);
-    revealCurrent();
     if (review) splitHost?.open(lane.id);   // the comparison opens split: one instance in each pane
+    else splitHost?.reviewing(false);
+    revealCurrent();
   };
   worker.onerror = () => {
     if (worker !== pending) return;
-    pending.terminate(); worker = null; scanLane = null; scanProject = null;
+    pending.terminate(); worker = null; scanLane = null; scanProject = null; scanMode = null;
     toast('Could not scan repeats. Try again.', 3000, 'error'); draw();
   };
-  worker.postMessage(lane.notes.map(n => ({ id: n.id, start: beatAt(n.start), end: beatAt(n.end), pitch: n.pitch, gripOnly: n.gripOnly })));
+  worker.postMessage({ notes: lane.notes.map(n => ({ id: n.id, start: beatAt(n.start), end: beatAt(n.end), pitch: n.pitch, gripOnly: n.gripOnly })), mode: chosenMode });
   draw();
 }
 
@@ -293,7 +313,7 @@ export function renderRepeatNavigator(elements = null) {
   if (nav.hidden) { if (!elements) hideRepeatHover(); return; }
   if (!elements && hover && (hover.lane !== lane || hover.group !== state?.group.id || hover.instance !== state?.copy.ids[0]
     || hover.revision !== S.voicingRevision || S.drag)) hideRepeatHover();
-  const key = [S.state, lane, lane?.notes, lane?.repeatGroups, S.voicingRevision,
+  const key = [S.state, lane, lane?.notes, lane?.repeatGroups, lane?.repeatMode, scanning ? scanMode : null, S.voicingRevision,
     review?.group, review?.other?.copyKey, review?.first, review?.changeKey, scanning, !!lane?.locked, !!lane?.visible, S.fingerRevision, handResult];
   const cache = elements ? navigatorCaches.get(elements) || {} : null;
   const previousKey = elements ? cache.key : navKey;
@@ -301,20 +321,43 @@ export function renderRepeatNavigator(elements = null) {
   if (elements) { cache.key = key; navigatorCaches.set(elements, cache); }
   else navKey = key;
   const groups = state?.groups || [];
-  const optionSig = JSON.stringify(groups.map(g => [g.id, g.name, g.copies.length]));
+  const issueCounts = state ? issueCountsOf(state.lane, groups) : new Map();
+  const groupLabel = group => {
+    if (group.unmatched) return group.name;
+    const count = group.copies.length, issues = issueCounts.get(group.id) ?? 0;
+    if (group.done) return `✓ ${group.name} · ${count}× · Done`;
+    if (issues === 0) return `✓ ${group.name} · ${count}× · 0 issues`;
+    return `${group.name} · ${count}× · ${issues} ${issues === 1 ? 'issue' : 'issues'}`;
+  };
+  const optionSig = JSON.stringify(groups.map(g => [g.id, g.name, g.copies.length, !!g.unmatched, !!g.done, issueCounts.get(g.id) ?? 0]));
   const select = $('repeatGroup');
   if ((elements ? cache.options : optionsKey) !== optionSig) {
     if (elements) cache.options = optionSig;
     else optionsKey = optionSig;
     select.replaceChildren();
+    const unmatched = document.createElement('optgroup'); unmatched.label = 'Unmatched';
     for (const group of groups) {
       const option = document.createElement('option');
-      option.value = group.id; option.textContent = group.name;
-      select.append(option);
+      option.value = group.id; option.textContent = groupLabel(group);
+      (group.unmatched ? unmatched : select).append(option);
     }
+    if (unmatched.children.length) select.append(unmatched);
   }
   select.value = state?.group.id || '';
   select.disabled = scanning || !state;
+  const doneButton = $('repeatGroupDone');
+  if (doneButton) {
+    const done = !!state?.parent.done;
+    doneButton.setAttribute('aria-pressed', String(done));
+    doneButton.disabled = scanning || !state || !!state.group.unmatched || !canEditLane(lane);
+    doneButton.title = done ? 'Group marked done (click to reopen)' : 'Mark group as done';
+    doneButton.setAttribute('aria-label', done ? 'Reopen group' : 'Mark group as done');
+  }
+  const modeSelect = $('repeatMode');
+  if (modeSelect) {
+    modeSelect.value = scanning ? scanMode : normalizeRepeatMode(lane?.repeatMode);
+    modeSelect.disabled = scanning || !state || !canEditLane(lane);
+  }
   nav.setAttribute('aria-busy', String(scanning));
   const instanceChoices = (state?.navigationCopies || []).map(copy => ({ value: copy.ids[0],
     label: `Instance ${originalIndex(state, copy)} of ${state.parent.copies.length}`, disabled: copy !== state.copy && shownElsewhere(copy) }));
@@ -348,34 +391,42 @@ export function renderRepeatNavigator(elements = null) {
 
 }
 
-function comparisonDetails(state) {
-  const clock = laneClock(state.lane), fingers = displayedFingers(state.lane);
+const IGNORED_BEAT_TOL = 0.04;
+const isIgnoredBeat = (ignored, beat) => !!ignored?.length && ignored.some(b => Math.abs(b - beat) <= IGNORED_BEAT_TOL);
+
+function groupDifferences(lane, group, copy, others, clock, fingers) {
   const markers = [], byNote = new Map(), ghosts = new Map();
-  const targets = state.copy.notes.map(({ note }) => {
-    const marker = { note, current: note, first: note, anchor: note, anchorCopy: state.copy };
+  const targets = copy.notes.map(({ note }) => {
+    const marker = { note, current: note, first: note, anchor: note, anchorCopy: copy };
     byNote.set(note, marker); return marker;
   });
+  if (group.done) return { markers, targets };
+  const ignored = group.ignored;
   const changed = note => {
     const marker = byNote.get(note);
     if (!marker) return;
     if (!marker.kind) markers.push(marker);
     marker.kind = 'changed';
   };
-  const origin = copyOrigin(state.copy, clock.beatAt);
-  for (const other of state.group.copies) {
-    if (other === state.copy) continue;
-    const comparison = compareCopy(state.copy, other, clock.beatAt, fingers);
+  const origin = copyOrigin(copy, clock.beatAt);
+  for (const other of others) {
+    if (other === copy) continue;
+    const otherOrigin = copyOrigin(other, clock.beatAt);
+    const comparison = compareCopy(copy, other, clock.beatAt, fingers);
+    const ignoredPair = (a, b) => isIgnoredBeat(ignored, clock.beatAt(a.start) - origin)
+      || isIgnoredBeat(ignored, clock.beatAt(b.start) - otherOrigin);
     for (const change of comparison.changes) {
-      const firstOrigin = copyOrigin(state.copy, clock.beatAt), otherOrigin = copyOrigin(other, clock.beatAt);
+      if (ignoredPair(change.from, change.to)) continue;
       const rows = noteChangeRows(change.from, change.to, { beatAt: clock.beatAt, fingers,
-        firstBeat: clock.beatAt(change.from.start) - firstOrigin, currentBeat: clock.beatAt(change.to.start) - otherOrigin });
+        firstBeat: clock.beatAt(change.from.start) - origin, currentBeat: clock.beatAt(change.to.start) - otherOrigin });
       if (rows.some(row => row.key !== 'whammy' && (row.before !== row.after || row.curves))) changed(change.from);
     }
-    for (const [a] of comparison.positionDifferences) changed(a);
-    for (const [a] of comparison.fingerDifferences) changed(a);
-    for (const { note } of comparison.missing) changed(note);
+    for (const [a, b] of comparison.positionDifferences) if (!ignoredPair(a, b)) changed(a);
+    for (const [a, b] of comparison.fingerDifferences) if (!ignoredPair(a, b)) changed(a);
+    for (const { note, beat } of comparison.missing) if (!isIgnoredBeat(ignored, beat)) changed(note);
     for (const { note, beat } of comparison.added) {
-      if (state.copy.phraseLength > 0 && (beat < -.06 || beat >= state.copy.phraseLength - .06)) continue;
+      if (copy.phraseLength > 0 && (beat < -.06 || beat >= copy.phraseLength - .06)) continue;
+      if (isIgnoredBeat(ignored, beat)) continue;
       const key = `${Math.round(beat * 10000)}:${note.pitch}`;
       if (ghosts.has(key)) continue;
       const start = clock.timeAt(origin + beat);
@@ -387,13 +438,32 @@ function comparisonDetails(state) {
   }
   return { markers: markers.sort((a, b) => a.note.start - b.note.start), targets };
 }
+function comparisonDetails(state) {
+  return groupDifferences(state.lane, state.parent, state.copy, state.group.copies, laneClock(state.lane), displayedFingers(state.lane));
+}
+function issueCountsOf(lane, groups) {
+  const key = [S.state, lane, lane.notes, lane.repeatGroups, S.voicingRevision, S.fingerRevision, handResult];
+  if (issueCountsCache && key.every((v, i) => v === issueCountsCache.key[i])) return issueCountsCache.counts;
+  const clock = laneClock(lane), fingers = displayedFingers(lane), counts = new Map();
+  for (const group of groups) {
+    counts.set(group.id, group.unmatched || group.copies.length < 2 || group.done
+      ? 0 : groupDifferences(lane, group, group.copies[0], group.copies.slice(1), clock, fingers).markers.length);
+  }
+  issueCountsCache = { key, counts };
+  return counts;
+}
 const markerKey = (copy, marker) => `${copy.ids[0]}:${marker.anchor?.id || ''}`;
+function selectGroup(id) {
+  if (!review) return;
+  review.group = id; review.first = null; review.copyKey = null;
+  if (review.other) { review.other.copyKey = null; review.other.first = null; }
+  revealCurrent();
+}
 function stepGroup(delta) {
   const state = current();
   if (!state) return;
   const index = (state.groups.findIndex(group => group.id === state.group.id) + delta + state.groups.length) % state.groups.length;
-  review.group = state.groups[index].id; review.first = null; review.copyKey = null;
-  revealCurrent();
+  selectGroup(state.groups[index].id);
 }
 function selectInstance(value) {
   const state = current();
@@ -525,7 +595,7 @@ function copyValue(key, source, target) {
   if (!byId.has(anchorId) && sourceNote) hover.anchorKey = sourceCopy.ids[0];
   if (hover.marker.current) hover.marker.note = hover.marker.current;
   hover.revision = S.voicingRevision;
-  handRequest = null; handResult = null; handSeats = null; stopCache = null; navKey = null;
+  handRequest = null; handResult = null; handSeats = null; stopCache = null; issueCountsCache = null; navKey = null;
   refreshCounts(); refreshTabIfOpen();
   const next = current();
   if (!next) { hideRepeatHover(); draw(); return; }
@@ -603,6 +673,42 @@ function fillHoverRows(state) {
     }
     tr.append(cells[0].cell, buttons, cells[1].cell); body.append(tr);
   }
+  const ignoreButton = $('repeatHoverIgnore');
+  if (ignoreButton) ignoreButton.disabled = !canEditLane(state.lane) || !!state.group.unmatched;
+}
+function toggleGroupDone() {
+  const state = current();
+  if (!state || state.group.unmatched || !canEditLane(state.lane)) return;
+  const lane = state.lane;
+  editGroups(lane, () => {
+    const saved = lane.repeatGroups?.find(g => g.id === state.parent.id);
+    if (!saved) return;
+    if (saved.done) delete saved.done;
+    else saved.done = true;
+  });
+  stopCache = null; groupsCache = null; issueCountsCache = null; navKey = null;
+  if (review) { review.changeKey = null; review.playheadMarker = null; }
+  hideRepeatHover(); renderRepeatNavigator(); draw();
+}
+function ignoreCurrentDifference() {
+  const state = current();
+  if (!hover || !state || state.group.unmatched || !canEditLane(state.lane)) return;
+  const beatAt = laneClock(state.lane).beatAt;
+  const instances = hoverInstances(state);
+  const firstOnset = instances[0]?.onset ?? instances.map(item => item.onset).find(v => v != null);
+  const rawBeat = firstOnset ?? (beatAt(hover.marker.note.start) - copyOrigin(state.copy, beatAt));
+  const beat = Math.round(rawBeat * 1e4) / 1e4;
+  const lane = state.lane;
+  editGroups(lane, () => {
+    const saved = lane.repeatGroups?.find(g => g.id === state.parent.id);
+    if (!saved) return;
+    const list = Array.isArray(saved.ignored) ? [...saved.ignored] : [];
+    if (!isIgnoredBeat(list, beat)) list.push(beat);
+    saved.ignored = list.sort((a, b) => a - b);
+  });
+  stopCache = null; groupsCache = null; issueCountsCache = null; navKey = null;
+  if (review) { review.changeKey = null; review.playheadMarker = null; }
+  hideRepeatHover(); renderRepeatNavigator(); draw();
 }
 function counterpart(state, anchorCopy, anchor, targetCopy) {
   if (!anchor) return null;
@@ -701,6 +807,43 @@ function comparedHere(state) {
   glowCache = { key, notes: asked.map(note => across.get(note)).filter(Boolean) };
   return glowCache.notes;
 }
+const instanceTitle = (state, copy) => state.group.unmatched ? state.group.name : `${state.group.name} · instance ${originalIndex(state, copy)}`;
+const instanceRect = (state, copy) => {
+  const bounds = repeatCopyBounds(state, copy), x0 = xOf(bounds.t0) - ZONE_PADDING, y0 = yOf(bounds.pHi) - ZONE_PADDING;
+  return { x: x0, y: y0, width: xOf(bounds.t1) + ZONE_PADDING - x0, height: yOf(bounds.pLo) + S.state.rowH + ZONE_PADDING - y0 };
+};
+// Right-click on an instance's frame or caption: move it to another group.
+export function openInstanceMenu(event, x, y) {
+  const state = current();
+  if (!state || !state.lane.visible) return false;
+  const copy = state.group.copies.find(c => zoneFrameEdge(instanceRect(state, c), x, y)
+    || zoneLabelAt(sctx, x, y)?.title === instanceTitle(state, c));
+  if (!copy) return false;
+  const lane = state.lane, ids = copy.notes.map(e => e.note.id), real = !state.group.unmatched || lane.repeatGroups?.some(g => g.id === state.group.id);
+  const move = to => editGroups(lane, () => {
+    lane.repeatGroups = moveInstance(lane.repeatGroups || [], lane.notes, ids, real ? state.group.id : null, to, laneClock(lane).beatAt);
+    if (to) { review.group = to; review.copyKey = ids[0]; review.first = ids[0]; }
+    navKey = null; stopCache = null; hideRepeatHover();
+  });
+  const targets = state.groups.filter(g => !g.unmatched && g.id !== state.group.id);
+  const savedGroup = lane.repeatGroups?.find(g => g.id === state.parent.id);
+  openDiagnosticMenu(event.clientX, event.clientY, [
+    { header: true, label: instanceTitle(state, copy) },
+    { label: 'Move to group', disabled: !canEditLane(lane) || !targets.length,
+      children: targets.map(g => ({ label: g.name, fn: () => move(g.id) })) },
+    { label: 'Remove from group', disabled: !canEditLane(lane) || state.group.unmatched, fn: () => move(null) },
+    ...(savedGroup?.ignored?.length ? [{ label: 'Restore ignored differences', disabled: !canEditLane(lane), fn: () => {
+      editGroups(lane, () => {
+        const g = lane.repeatGroups?.find(group => group.id === state.parent.id);
+        if (g) delete g.ignored;
+      });
+      stopCache = null; groupsCache = null; issueCountsCache = null; navKey = null;
+      if (review) { review.changeKey = null; review.playheadMarker = null; }
+      hideRepeatHover(); renderRepeatNavigator(); draw();
+    } }] : []),
+  ]);
+  return true;
+};
 export function drawRepeats() {
   const state = current();
   if (!state || !state.lane.visible) return;
@@ -716,7 +859,7 @@ export function drawRepeats() {
     const hovered = !!zoneFrameEdge({ x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, S.mouseX, S.mouseY);
     sctx.globalAlpha = hovered || active ? 1 : 0.5;
     paintZoneFrame(sctx, { x: x0, y: y0, width: x1 - x0, height: y1 - y0, color: PAINT.trace, emphasized: hovered });
-    paintZoneLabel(sctx, { title: `${group.name} · instance ${originalIndex(state, copy)}`,
+    paintZoneLabel(sctx, { title: instanceTitle(state, copy),
       x0, x1, y0, left, right, top: scroll.scrollTop + railsBottom() + 2, color: PAINT.trace, halo: halo() });
   });
   sctx.globalAlpha = 1;
@@ -738,14 +881,19 @@ export function init_repeats(dependencies) {
   actions = dependencies;
   initRepeatDock($('repeatNavigator'), $('repeatDrag'));
   $('repeatHoverClose').addEventListener('click', hideRepeatHover);
+  $('repeatHoverIgnore')?.addEventListener('click', ignoreCurrentDifference);
+  $('repeatGroupDone')?.addEventListener('click', toggleGroupDone);
   $('repeatClose').addEventListener('click', closeRepeats);
   $('findRepeatsBtn').addEventListener('click', toggleRepeats);
   registerEscapeLayer(ESC_DEPTH.popover, hideRepeatHover);
-  $('repeatGroup').addEventListener('change', () => {
-    if (!review) return;
-    review.group = $('repeatGroup').value; review.first = null; review.copyKey = null;
-    revealCurrent();
+  $('repeatMode')?.addEventListener('change', () => {
+    const lane = current()?.lane || (S.state ? activeLane() : null);
+    if (!lane) return;
+    const mode = normalizeRepeatMode($('repeatMode').value);
+    if (mode === normalizeRepeatMode(lane.repeatMode)) return;
+    runFindRepeats(lane, { mode });
   });
+  $('repeatGroup').addEventListener('change', () => selectGroup($('repeatGroup').value));
   $('repeatInstance').addEventListener('change', () => selectInstance($('repeatInstance').value));
   $('repeatPrevious').addEventListener('click', () => stepCopy(-1));
   $('repeatNext').addEventListener('click', () => stepCopy(1));

@@ -22,10 +22,10 @@ export function createRepeatNavigatorMirror(parent, activate) {
     else { control.click(); queueMicrotask(() => control.focus({ preventScroll: true })); }
     // A dropdown hands focus back (select-pickers.js): focusing the live one would keep the keys.
   };
-  for (const id of ['repeatGroupPrevious', 'repeatGroupNext', 'repeatPrevious', 'repeatNext',
+  for (const id of ['repeatGroupPrevious', 'repeatGroupNext', 'repeatGroupDone', 'repeatPrevious', 'repeatNext',
     'repeatChangePrevious', 'repeatChangeNext', 'repeatClose'])
-    elements[id].addEventListener('click', () => forward(id));
-  for (const id of ['repeatGroup', 'repeatInstance', 'repeatChangePosition'])
-    elements[id].addEventListener('change', () => forward(id, true));
+    elements[id]?.addEventListener('click', () => forward(id));
+  for (const id of ['repeatMode', 'repeatGroup', 'repeatInstance', 'repeatChangePosition'])
+    elements[id]?.addEventListener('change', () => forward(id, true));
   return () => renderRepeatNavigator(elements);
 }

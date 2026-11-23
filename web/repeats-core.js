@@ -3,7 +3,7 @@
 import { effectiveTechniqueFields } from './repeat-change-details.js';
 import { passageStructure } from './passage-structure.js';
 import { pulsePassages } from './pulse-passages.js';
-import { recurringCores } from './repeat-cores.js';
+import { recurringCores, recurringVersions } from './repeat-cores.js';
 import { alphabeticLabel, repeatVariations } from './repeat-variations.js';
 
 const REPEAT_MIN_NOTES = 4;
@@ -331,9 +331,40 @@ function includeSingletonPassages(out, events, structure, structured, eventOf) {
   }
 }
 
-export function findRepeats(notes, beatAt = t => t) {
+// A second pass searches the notes no group took: a passage that recurs only
+// beside other material (a fill, a riff inside a one-off section) is found
+// there. Its copies may not reach across a group's notes, and must move between
+// at least MIN_PITCHES pitches: repeated pedal notes match anything.
+const MIN_PITCHES = 3;
+export const REPEAT_MODES = ['fine', 'balanced', 'whole'];
+export const DEFAULT_REPEAT_MODE = 'fine';
+export const normalizeRepeatMode = value => REPEAT_MODES.includes(value) ? value : DEFAULT_REPEAT_MODE;
+
+export function findRepeats(notes, beatAt = t => t, { mode = DEFAULT_REPEAT_MODE } = {}) {
+  const grouping = normalizeRepeatMode(mode);
+  const first = scanRepeats(notes, beatAt, grouping);
+  const grouped = first.filter(r => r.copies.length > 1);
+  const claimed = new Set(grouped.flatMap(r => r.copies.flatMap(c => c.notes.map(e => e.note))));
+  const claimedBeats = [...claimed].map(n => beatAt(n.start));
+  const crosses = copy => {
+    const from = beatAt(copy.notes[0].note.start), to = beatAt(copy.notes.at(-1).note.start);
+    return claimedBeats.some(b => b > from && b < to);
+  };
+  const second = scanRepeats(notes.filter(n => !claimed.has(n)), beatAt, grouping).filter(r => r.copies.length > 1 &&
+    r.copies.every(c => !crosses(c) && new Set(c.notes.map(e => e.note.pitch)).size >= MIN_PITCHES));
+  const taken = new Set(second.flatMap(r => r.copies.flatMap(c => c.notes.map(e => e.note))));
+  // A single passage gives up its notes to a recurring one found inside it.
+  const singles = first.filter(r => r.copies.length < 2 && r.copies[0].notes.every(e => !taken.has(e.note)));
+  const start = r => r.copies[0].notes[0].note.start;
+  return [...grouped, ...second, ...singles].sort((a, b) => start(a) - start(b));
+}
+
+function scanRepeats(notes, beatAt, mode = DEFAULT_REPEAT_MODE) {
+  // Fine trims passages to recurring cores; balanced keeps whole passages while
+  // splitting recurring versions; whole keeps complete passages together.
+  const refine = mode === 'whole' ? repeats => repeats : mode === 'balanced' ? recurringVersions : recurringCores;
   const pulse = pulsePassages(notes, beatAt);
-  if (pulse) return recurringCores(pulse);
+  if (pulse) return refine(pulse);
   const events = onsetEvents(notes, beatAt);
   const structure = passageStructure(events, beatAt);
   const structured = events.filter(e => e.notes.length >= 3).length >= events.length / 2;
@@ -382,7 +413,7 @@ export function findRepeats(notes, beatAt = t => t) {
     out.push(bounded);
   }
   includeSingletonPassages(out, events, structure, structured, eventOf);
-  return recurringCores(out);
+  return refine(out);
 }
 
 const samePlacement = (a, b) => a.pos?.string === b.pos?.string && a.pos?.fret === b.pos?.fret;
@@ -513,8 +544,12 @@ export function normalizeRepeatGroups(value, notes) {
     const copies = members.map(copy => copy.ids);
     const variants = Array.isArray(g.variations) ? repeatVariations({ copies: copies.map(ids => ({ ids })), variations: g.variations
       .filter(v => v && typeof v.id === 'string' && typeof v.name === 'string' && Array.isArray(v.copies)) }) : [];
+    const ignored = Array.isArray(g.ignored)
+      ? [...new Set(g.ignored.filter(Number.isFinite).map(b => Math.round(b * 1e4) / 1e4))].sort((a, b) => a - b) : [];
     return copies.length ? [{ id: g.id, name: typeof g.name === 'string' ? g.name : 'Group', copies,
       ...(layout ? { phraseLength: g.phraseLength, offsets: members.map(copy => copy.offset) } : {}),
+      ...(g.done === true ? { done: true } : {}),
+      ...(ignored.length ? { ignored } : {}),
       ...(variants.length > 1 || g.variationMode === 'manual' ? { variations: variants, ...(g.variationMode === 'manual' ? { variationMode: 'manual' } : {}) } : {}) }] : [];
   });
 }
@@ -534,9 +569,59 @@ export function groupsFromRepeats(repeats, previous = [], beatAt = t => t) {
     const variations = repeatVariations({ ...repeat, ...(manual ? { variations: old.g.variations } : {}) }, beatAt);
     const variationLayout = variations.length > 1 || manual ? { variations, ...(manual ? { variationMode: 'manual' } : {}) } : {};
     if (preserve) {
-      available.delete(old.g); return { id: old.g.id, name: automaticName(old.g.name) ? names[index] : old.g.name, copies, ...layout, ...variationLayout };
+      available.delete(old.g);
+      const reviewState = { ...(old.g.done === true ? { done: true } : {}),
+        ...(old.g.ignored?.length ? { ignored: [...old.g.ignored] } : {}) };
+      return { id: old.g.id, name: automaticName(old.g.name) ? names[index] : old.g.name, copies, ...layout, ...reviewState, ...variationLayout };
     }
     const n = ++serial;
     return { id: `repeat_${n}`, name: names[index], copies, ...layout, ...variationLayout };
   });
+}
+
+// Passages that belong to no group: a single-instance group, or a run of notes
+// no group claims. A run ends at a grouped note or a long rest, and needs a
+// phrase's worth of attacks. Single-instance groups are returned as they are.
+export function unmatchedPassages(lane, groups, beatAt = t => t) {
+  const claimed = new Set([...(lane.repeatGroups || []).flatMap(g => g.copies.flat()),
+    ...groups.flatMap(g => g.copies.flatMap(c => c.notes.map(e => e.note.id)))]);
+  const found = groups.filter(g => g.copies.length < 2).map(g => ({ ...g, unmatched: true }));
+  let run = [];
+  const flush = () => {
+    const origin = run.length ? beatAt(run[0].start) : 0;
+    if (new Set(run.map(n => Math.round(beatAt(n.start) * 1e4))).size >= MIN_PHRASE_ONSETS)
+      found.push({ id: `unmatched_${run[0].id}`, unmatched: true, copies: [{ ids: run.map(n => n.id),
+        notes: run.map(note => ({ note, beat: beatAt(note.start) - origin })) }] });
+    run = [];
+  };
+  let until = -Infinity;
+  for (const note of [...lane.notes].filter(n => !n.gripOnly).sort((a, b) => a.start - b.start || a.pitch - b.pitch)) {
+    if (claimed.has(note.id)) { flush(); continue; }
+    if (run.length && beatAt(note.start) - until >= PHRASE_REST_BEATS) flush();
+    run.push(note); until = Math.max(until, beatAt(note.end));
+  }
+  flush();
+  found.sort((a, b) => a.copies[0].notes[0].note.start - b.copies[0].notes[0].note.start);
+  return found.map((g, i) => ({ ...g, name: `Unmatched ${i + 1}` }));
+}
+
+// Move one instance (its note ids) between saved groups: `from` and `to` are
+// group ids, either may be null (a passage no group holds / leaving for none).
+// Returns new saved groups. The moved instance starts at its own first note;
+// notes beyond the target's phrase length go back to unmatched.
+export function moveInstance(saved, notes, ids, from, to, beatAt = t => t) {
+  const groups = structuredClone(saved), byId = new Map(notes.map(n => [n.id, n]));
+  const source = groups.find(g => g.id === from), target = groups.find(g => g.id === to);
+  if (source) {
+    const i = source.copies.findIndex(copy => copy[0] === ids[0]);
+    if (i < 0) return saved;
+    source.copies.splice(i, 1); source.offsets?.splice(i, 1);
+  }
+  if (target) {
+    const start = beatAt(byId.get(ids[0]).start);
+    target.copies.push(target.phraseLength > 0
+      ? ids.filter(id => beatAt(byId.get(id).start) - start < target.phraseLength - .06) : ids);
+    target.offsets?.push(0);
+  }
+  return groups.filter(g => g.copies.length);
 }

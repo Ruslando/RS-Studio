@@ -11,13 +11,13 @@ test('recurring phrase versions are groups of their own; recurring single-note c
   // The main passage has two endings and bar 3-4 rhythms, each played more than once.
   assert.deepEqual(found.slice(1, 3).map(g => g.copies.map(c => Math.round(c.notes[0].note.start))), [[34, 594], [66, 402, 626]]);
   assert.ok(found.slice(1, 3).every(g => g.phraseLength === 32));
-  const riff = saved[9];
+  const riff = saved.find(g => g.copies.length === 9);
   assert.deepEqual(riff.variations.map(v => v.copies.map(key => riff.copies.findIndex(ids => ids[0] === key) + 1)), [[1, 7, 8], [3, 4, 5, 6], [2, 9]]);
   assert.deepEqual(normalizeRepeatGroups(JSON.parse(JSON.stringify(saved)), notes), saved);
-  assert.deepEqual(resolveRepeatGroups({ notes, repeatGroups: saved })[9].variations, riff.variations);
+  assert.deepEqual(resolveRepeatGroups({ notes, repeatGroups: saved }).find(g => g.id === riff.id).variations, riff.variations);
   riff.variationMode = 'manual';
   const moved = riff.variations[0].copies.pop(); riff.variations[1].copies.push(moved);
-  assert.deepEqual(groupsFromRepeats(found, saved)[9].variations, riff.variations, 'manual assignments survive rescanning');
+  assert.deepEqual(groupsFromRepeats(found, saved).find(g => g.id === riff.id).variations, riff.variations, 'manual assignments survive rescanning');
 });
 
 test('variation detection ignores techniques and fingering, and leaves isolated mistakes within a variation', () => {

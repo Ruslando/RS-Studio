@@ -25,6 +25,7 @@ try {
   }, { './util.js': true });
   const original = structuredClone(lane.notes);
   const groups = [{ id: 'repeat_1', name: 'Verse', copies: [['a'], ['b']], phraseLength: 2, offsets: [0, .5],
+    done: true, ignored: [0.5, 1.25],
     variationMode: 'manual', variations: [{ id: 'variation_1', name: 'Variation A', copies: ['a'] },
       { id: 'variation_2', name: 'Variation B', copies: ['b'] }] }];
   const prev = edit.snapshotEdit();
@@ -36,8 +37,12 @@ try {
   edit.redo(); assert.deepEqual(lane.repeatGroups, groups, 'redo restores grouping');
   const rename = edit.snapshotEdit();
   lane.repeatGroups[0].name = 'Chorus';
+  lane.repeatMode = 'balanced';
   edit.commitStructure(rename, { preserveTiming: true });
   edit.undo(); assert.equal(lane.repeatGroups[0].name, 'Verse', 'nested group state is independently snapshotted');
+  assert.equal(lane.repeatMode, undefined, 'undo restores the prior repeat mode');
+  edit.redo(); assert.equal(lane.repeatMode, 'balanced', 'redo restores the chosen repeat mode');
+  edit.undo();
   assert.deepEqual(lane.notes, original);
 
   const fieldEdit = edit.snapshotEdit();
@@ -84,8 +89,15 @@ try {
   await project.saveToServer();
   assert.equal(payload.view.split.review.group, 'repeat_1', 'project files include the open comparison');
   assert.deepEqual(payload.editLanes[0].repeatGroups, groups, 'save payload includes group names and memberships');
+  assert.equal('repeatMode' in payload.editLanes[0], false, 'default fine mode is omitted from saved projects');
   const reopened = project.mapLane(payload.editLanes[0]);
   assert.deepEqual(reopened.repeatGroups, groups, 'load retains saved groups');
+  assert.equal(reopened.repeatMode, undefined, 'loading default mode keeps it omitted');
+  lane.repeatMode = 'whole';
+  await project.saveToServer();
+  assert.equal(payload.editLanes[0].repeatMode, 'whole', 'non-default repeat mode is saved per layer');
+  assert.equal(project.mapLane(payload.editLanes[0]).repeatMode, 'whole', 'load restores saved repeat mode');
+  delete lane.repeatMode;
   assert.deepEqual(reopened.notes.map(n => [n.id, n.start, n.end, n.motifId, n.shapeId]),
     original.map(n => [n.id, n.start, n.end, n.motifId, n.shapeId]), 'load retains imported timing and existing markings');
 

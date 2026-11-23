@@ -76,3 +76,11 @@ test('phrase grouping is independent of note ordering, absolute pitch and tempo 
   const membership = groups => groups.map(g => g.copies.map(c => c.notes.map(e => e.note.id)));
   assert.deepEqual(membership(findRepeats(transformed, t => (t - 2) * 2)), membership(original));
 });
+
+test('Kroi Lead splits recurring verse versions in balanced mode and merges them in whole mode', () => {
+  const notes = kroi();
+  const balanced = findRepeats(notes, t => t, { mode: 'balanced' });
+  const whole = findRepeats(notes, t => t, { mode: 'whole' });
+  assert.deepEqual(balanced.map(g => g.copies.length), [2, 4, 2, 4, 4]);
+  assert.deepEqual(whole.map(g => g.copies.length), [6, 2, 4, 4]);
+});

@@ -72,6 +72,7 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 select {
   appearance: none; -webkit-appearance: none;
   width: auto; padding-right: calc(var(--s-row) + var(--s-row) + 10px);
+  white-space: nowrap; overflow: clip; overflow-clip-margin: content-box; text-overflow: ellipsis;
   background-image:
     linear-gradient(45deg, transparent 43%, var(--label) 43%, var(--label) 60%, transparent 60%),
     linear-gradient(135deg, transparent 43%, var(--label) 43%, var(--label) 60%, transparent 60%);

@@ -1661,7 +1661,9 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 :is(#repeatNavigator, #splitRepeatNavigator) button, #matchPrevious, #matchNext { min-width: var(--h-control); height: var(--h-control); padding: 0; }
 #matchNavigator button[hidden] { display: none; }
 :is(#repeatNavigator, #splitRepeatNavigator) { top: 8px; bottom: auto; transform: none; left: 12px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 24px); padding: var(--s-pair); }
-:is(#repeatGroup, #splitRepeatGroup) { max-width: 18ch; }
+:is(#repeatMode, #splitRepeatMode) { max-width: 14ch; }
+:is(#repeatGroup, #splitRepeatGroup) { max-width: 28ch; }
+#repeatGroupDone[aria-pressed="true"], .split-rail #repeatGroupDone[aria-pressed="true"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
 #repeatVariation { max-width: 24ch; }
 :is(#repeatInstance, #splitRepeatInstance) { max-width: 32ch; }
 .repeat-nav-group { display: flex; align-items: center; gap: var(--s-pair); }
@@ -1673,6 +1675,8 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 #repeatHover.repeat-hover-above { top: auto; bottom: calc(100% + var(--s-pair)); }
 #repeatHover[hidden] { display: none; }
 :is(#repeatNavigator, #splitRepeatNavigator) #repeatHoverClose { position: absolute; top: var(--s-pair); right: var(--s-pair); padding: 0; min-width: var(--h-compact); height: var(--h-compact); }
+.repeat-hover-foot { display: flex; justify-content: flex-end; gap: var(--s-pair); margin-top: var(--s-pair); padding-top: var(--s-pair); border-top: 1px solid var(--line); }
+:is(#repeatNavigator, #splitRepeatNavigator) #repeatHoverIgnore { height: var(--h-compact); padding: 0 var(--s-sibling); font-size: var(--text-caption); }
 #repeatHover table { border-collapse: collapse; }
 #repeatHover :is(th, td) { box-sizing: border-box; padding: 4px 6px; text-align: left; vertical-align: middle; line-height: 1.35; white-space: nowrap; }
 #repeatHover tbody tr + tr :is(th, td) { border-top: 1px solid var(--line); }
@@ -1771,11 +1775,13 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .rail-zone { display: flex; align-items: center; gap: var(--s-sibling); min-width: 0; padding: var(--s-pair) var(--s-sibling); box-shadow: inset 0 -1px var(--line); }
 #splitRailZone1 { flex-direction: row-reverse; }
 .rail-zone[data-live] { box-shadow: inset 0 -2px var(--accent); }
-.rail-center { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-pair) var(--s-row); padding: var(--s-pair) var(--s-row); box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 0 -1px var(--line); }
+.rail-center { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-pair) var(--s-sibling); padding: var(--s-pair) var(--s-row); box-shadow: inset 1px 0 var(--line), inset -1px 0 var(--line), inset 0 -1px var(--line); }
 .rail-center > label { display: flex; align-items: center; gap: var(--s-pair); color: var(--hint); font-size: var(--text-caption); }
+.rail-center > :not([hidden]) + :not([hidden]), .split-head > label + label { border-left: 1px solid var(--line); padding-left: var(--s-sibling); }
 /* The middle sits on one line: each select is as wide as what it shows now,
    rather than its longest option (design.md rule 12 yields to the stage's height). */
-.rail-center select { field-sizing: content; max-width: 20ch; }
+.rail-center select { field-sizing: content; max-width: 16ch; }
+.rail-center #repeatGroup { max-width: 26ch; }
 /* The rail has no pane headers to number, so each stage carries its view's
    number in its top corner; the live view's is filled with the accent. */
 #editor.split.reviewing :is(#viewer, #splitPane)::after {

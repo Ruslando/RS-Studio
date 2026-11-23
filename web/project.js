@@ -48,7 +48,7 @@ import { acceptSavedAudio, configureSaveState, isDirty, markSaved, refreshSaveSt
 export { markSaved };
 import { inferTablatureEnabled, laneScrollSpeed } from "./layer-role.js";
 import { migrateMotifs } from "./motifs.js";
-import { normalizeRepeatGroups } from "./repeats-core.js";
+import { DEFAULT_REPEAT_MODE, normalizeRepeatGroups, normalizeRepeatMode } from "./repeats-core.js";
 import { obeyedHolds } from "./hand-anchor-core.js";
 import { HAND_ANCHOR_VERSION, normalizeHandAnchors } from './hand-anchor-state.js';
 import { laneFingering } from './lane-fingering.js';
@@ -114,6 +114,7 @@ function projectBody() {
     ...(Number.isFinite(l.displayTranspositionPitch) ? { displayTranspositionPitch: l.displayTranspositionPitch } : {}),
     ...(l.refBoxes && Object.keys(l.refBoxes).length ? { refBoxes: l.refBoxes } : {}),
     ...(l.repeatGroups?.length ? { repeatGroups: l.repeatGroups } : {}),
+    ...(l.repeatMode && normalizeRepeatMode(l.repeatMode) !== DEFAULT_REPEAT_MODE ? { repeatMode: normalizeRepeatMode(l.repeatMode) } : {}),
     // Where the player put the fretting hand, in seconds. Written only when there is
     // one, so an untouched project gains no field.
     ...(l.handHolds?.length ? { handHolds: l.handHolds.map((h) => ({ id: h.id, t: h.t, fret: h.fret })) } : {}),
@@ -354,6 +355,7 @@ export function mapLane(l, startAt = 0) {
     toneMarkers: withStartTone(normalizedLaneFields(l).toneMarkers, { instrument, rocksmithArrangement: l.rocksmithArrangement }, undefined, startAt),
     refBoxes: l.refBoxes && typeof l.refBoxes === "object" ? l.refBoxes : {},
     repeatGroups: normalizeRepeatGroups(l.repeatGroups, notes),
+    ...(l.repeatMode && normalizeRepeatMode(l.repeatMode) !== DEFAULT_REPEAT_MODE ? { repeatMode: normalizeRepeatMode(l.repeatMode) } : {}),
   };
 }
 

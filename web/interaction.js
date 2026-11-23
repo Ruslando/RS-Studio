@@ -44,6 +44,7 @@ import { addTracePoint, clearMatches, matchAt, notesFromTrace } from "./tracing.
 import { clamp } from "./util.js";
 import { coastViewport, manualViewportNavigation } from "./viewport-motion.js";
 import { createPanTracker } from './pan-momentum.js';
+import { openInstanceMenu } from "./repeats.js";
 
 let sliceHeld = false;
 
@@ -721,6 +722,7 @@ export function init_interaction() {
     const diagnostics = diagnosticMarksAt(x, y);
     if (diagnostics.length) { openIssueMenu(e.clientX, e.clientY, diagnostics); return; }
     for (const rail of markerRails()) if (rail.contextMenu?.(e)) return;
+    if (openInstanceMenu(e, x, y)) return;
     const comment = commentAt(x, y);
     if (comment) { openCommentPop(e.clientX, e.clientY, comment); return; }
     // Right-click a bend control point removes it (the two end points pin the

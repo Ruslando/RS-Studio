@@ -79,3 +79,14 @@ test('choosing phrase families keeps a progression whole despite an extra isolat
   assert.deepEqual(groups[0].copies.map(c => c.notes[0].note.start), [0, 16, 32, 48]);
   assert.ok(groups[0].copies.every(c => c.notes.length === 14));
 });
+
+test('Kroi rhythm chorus splits into two whole versions in balanced mode and merges in whole mode', () => {
+  const notes = notesOf();
+  const startsOf = groups => groups.filter(g => g.copies.length > 1).map(g => g.copies.map(c => Math.round(c.notes[0].note.start)));
+  assert.deepEqual(startsOf(findRepeats(notes, t => t, { mode: 'balanced' })), [
+    [34, 66, 402, 594, 626], [194, 530], [226, 562], [306, 322, 338, 354], [370, 386],
+  ]);
+  assert.deepEqual(startsOf(findRepeats(notes, t => t, { mode: 'whole' })), [
+    [34, 66, 402, 594, 626], [194, 226, 530, 562], [306, 322, 338, 354], [370, 386],
+  ]);
+});

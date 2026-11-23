@@ -15,10 +15,10 @@ class Element extends EventTarget {
   setAttribute(key, value) { this.attributes[key] = value; }
   click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
 }
-const ids = ['repeatNavigator', 'repeatGroup', 'repeatGroupPrevious', 'repeatGroupNext', 'repeatPosition', 'repeatPrevious', 'repeatNext',
+const ids = ['repeatNavigator', 'repeatMode', 'repeatGroup', 'repeatGroupPrevious', 'repeatGroupNext', 'repeatGroupDone', 'repeatPosition', 'repeatPrevious', 'repeatNext',
   'repeatInstance', 'repeatDrag',
   'repeatChangeNavigation', 'repeatChangePrevious', 'repeatChangeNext', 'repeatChangePosition', 'repeatHover', 'repeatHoverRows',
-  'repeatHoverHead', 'repeatHoverClose', 'repeatClose', 'findRepeatsBtn'];
+  'repeatHoverHead', 'repeatHoverClose', 'repeatHoverIgnore', 'repeatClose', 'findRepeatsBtn'];
 const controls = Object.fromEntries(ids.map(id => [id, new Element()]));
 const riff = [40, 43, 45, 47, 45, 43, 40, 38];
 const make = (start, pitches = riff) => pitches.map((pitch, i) => ({ id: `${start}:${i}`, start: start + i / 2, end: start + i / 2 + .4, pitch, pos: { string: 5, fret: pitch - 35 } }));
@@ -40,9 +40,9 @@ const ctx = { beginPath() {}, rect(x, y, w, h) { this.path = { x, y, w, h }; }, 
 class TestWorker {
   constructor() { worker = this; }
   terminate() { this.terminated = true; }
-  postMessage(notes) { this.notes = notes; }
+  postMessage(payload) { this.payload = payload; this.notes = Array.isArray(payload) ? payload : payload.notes; this.mode = Array.isArray(payload) ? undefined : payload.mode; }
   finish() {
-    const data = findRepeats(this.notes).map(r => ({ ...(r.phraseLength > 0 ? { phraseLength: r.phraseLength,
+    const data = findRepeats(this.notes, undefined, { mode: this.mode }).map(r => ({ ...(r.phraseLength > 0 ? { phraseLength: r.phraseLength,
       offsets: r.copies.map(c => c.notes[0].beat) } : {}), copies: r.copies.map(c => c.notes.map(n => n.note.id)) }));
     this.onmessage({ data });
   }
@@ -95,8 +95,30 @@ try {
   assert.equal(controls.repeatPosition.textContent, '1 / 2');
   assert.equal(controls.repeatPosition.textContent, '1 / 2');
   assert.equal(S.selection, selection, 'scanning never changes the note selection');
-  assert.equal(controls.repeatGroup.children[0].textContent, 'Group A');
+  assert.equal(controls.repeatGroup.children[0].textContent, 'Group A · 2× · 2 issues');
+  assert.equal(controls.repeatGroupDone.getAttribute('aria-pressed'), 'false');
+  assert.equal(controls.repeatMode.value, 'fine', 'default grouping mode is fine');
   assert.equal(playhead, lane.notes[0].start, 'entering repeat review seeks to the first passage');
+
+  // Switching grouping mode rescans with the new mode and stores it on the layer.
+  const commitsBeforeMode = commits;
+  controls.repeatMode.value = 'balanced';
+  controls.repeatMode.dispatchEvent(new Event('change'));
+  module.renderRepeatNavigator();
+  assert.equal(worker.mode, 'balanced', 'mode change sends the chosen mode to the worker');
+  assert.equal(controls.repeatMode.value, 'balanced', 'mode dropdown shows the pending mode during scan');
+  assert.equal(controls.repeatMode.disabled, true, 'mode dropdown disables while scanning');
+  worker.finish(); module.renderRepeatNavigator();
+  assert.equal(lane.repeatMode, 'balanced', 'chosen mode is stored on the layer');
+  assert.equal(commits, commitsBeforeMode + 1, 'mode switch is an undoable edit');
+  assert.equal(controls.repeatMode.value, 'balanced');
+  assert.equal(controls.repeatMode.disabled, false);
+  // Reset back to default fine mode for the rest of the assertions.
+  controls.repeatMode.value = 'fine';
+  controls.repeatMode.dispatchEvent(new Event('change'));
+  worker.finish(); module.renderRepeatNavigator();
+  assert.equal(lane.repeatMode, undefined, 'returning to fine omits the default field');
+  assert.equal(controls.repeatMode.value, 'fine');
 
   const third = make(20.3);
   third[4].whammy = 'dip'; third[4].whammyPoints = [[0, 0], [.5, -2], [1, 0]];
@@ -330,6 +352,32 @@ try {
   assert.deepEqual(rows(), [['Finger', '3', '4']]);
   module.hideRepeatHover();
   const savedGroups = structuredClone(lane.repeatGroups);
+  // Ignoring a difference removes it from open issues on both instances and updates the group summary.
+  const optionOf = id => controls.repeatGroup.children.find(option => option.value === id);
+  const groupAId = lane.repeatGroups[0].id;
+  controls.repeatGroup.value = groupAId;
+  controls.repeatGroup.dispatchEvent(new Event('change'));
+  module.renderRepeatNavigator();
+  const groupBeforeIgnore = optionOf(groupAId).textContent;
+  assert.match(groupBeforeIgnore, /^Group A · 3× · \d+ issues?$/);
+  const initialCount = Number(groupBeforeIgnore.match(/(\d+) issues?/)[1]);
+  assert.equal(inspectNote(lane.notes[2]), true);
+  const commitsBeforeIgnore = commits;
+  controls.repeatHoverIgnore.click();
+  assert.equal(commits, commitsBeforeIgnore + 1, 'ignoring a difference is undoable');
+  assert.equal(controls.repeatHover.hidden, true, 'ignoring closes the comparison card');
+  assert.equal(optionOf(groupAId).textContent, `Group A · 3× · ${initialCount - 1} ${initialCount - 1 === 1 ? 'issue' : 'issues'}`);
+  assert.equal(inspectNote(lane.notes[2]), false, 'ignored difference no longer opens the card');
+  // Marking the group done clears remaining open issues and toggles cleanly back open.
+  controls.repeatGroupDone.click();
+  assert.equal(controls.repeatGroupDone.getAttribute('aria-pressed'), 'true');
+  assert.equal(optionOf(groupAId).textContent, '✓ Group A · 3× · Done');
+  assert.equal(controls.repeatChangeNavigation.hidden, true, 'done group hides open difference navigation');
+  controls.repeatGroupDone.click();
+  assert.equal(controls.repeatGroupDone.getAttribute('aria-pressed'), 'false');
+  assert.equal(optionOf(groupAId).textContent, `Group A · 3× · ${initialCount - 1} ${initialCount - 1 === 1 ? 'issue' : 'issues'}`);
+  assert.equal(controls.repeatChangeNavigation.hidden, false, 'reopening restores non-ignored differences');
+  delete lane.repeatGroups[0].ignored; delete lane.repeatGroups[0].done; S.voicingRevision++; module.renderRepeatNavigator();
   controls.repeatClose.click(); module.renderRepeatNavigator();
   assert.equal(controls.repeatNavigator.hidden, true, 'the close button exits repeat review');
   assert.deepEqual(lane.repeatGroups, savedGroups, 'closing leaves saved groups intact');
@@ -424,6 +472,15 @@ try {
   side = 1; module.hideRepeatHover(); inspectNote(versions[3][2]);
   assert.deepEqual(heads(), ['', 'Instance 2', '', 'Instance 4'], 'with this pane on the right, its value is on the right');
   assert.deepEqual(rows()[0].slice(1), [noteName(versions[1][2].pitch), noteName(versions[3][2].pitch)]);
+  // Switching groups while the right pane is active puts instance 1 on the left and instance 2 on the right.
+  controls.repeatGroup.value = lane.repeatGroups[0].id;
+  controls.repeatGroup.dispatchEvent(new Event('change'));
+  module.renderRepeatNavigator();
+  assert.equal(controls.repeatPosition.textContent, '2 / 4', 'right active pane receives instance 2 on group switch');
+  otherPane(() => module.renderRepeatNavigator());
+  assert.equal(controls.repeatPosition.textContent, '1 / 4', 'left inactive pane receives instance 1 on group switch');
+  chooseInstance(versions[3][0].id);
+  otherPane(() => chooseInstance(versions[1][0].id));
   side = 0; module.hideRepeatHover();
   // Choosing an instance: a linked other pane goes to the start of its own.
   const revealedBefore = host.revealed.length;
@@ -472,16 +529,16 @@ try {
   module.restoreRepeatReview({ ...keptReview, lane: 'removed' });
   assert.equal(controls.repeatNavigator.hidden, true, 'a missing layer cannot restore a review');
   module.restoreRepeatReview(keptReview);
-  // A group with one instance is not offered; a stale choice of it settles on a shown group.
+  // A group with one instance is listed as unmatched; choosing it shows that single passage.
   const single = make(120.3), revealedSingle = host.revealed.length;
   lane.notes = [...lane.notes, ...single]; lane.repeatGroups.push({ id: 'repeat_single', name: 'Single', copies: [single.map(n => n.id)] });
   S.voicingRevision++; module.renderRepeatNavigator();
-  assert.ok(!controls.repeatGroup.children.some(option => option.value === 'repeat_single'), 'a one-instance group is not listed');
+  assert.ok(!controls.repeatGroup.children.some(option => option.value === 'repeat_single'), 'a one-instance group is not among the groups');
   controls.repeatGroup.value = 'repeat_single'; controls.repeatGroup.dispatchEvent(new Event('change'));
   for (let i = 0; i < 6; i++) await Promise.resolve();
   assert.ok(host.revealed.length - revealedSingle <= 2, 'no endless search for a second instance');
   module.renderRepeatNavigator();
-  assert.equal(controls.repeatPosition.textContent.split(' / ')[1], '4', 'the review stays on a group it shows');
+  assert.equal(controls.repeatPosition.textContent.split(' / ')[1], '1', 'an unmatched passage is shown on its own');
   module.pairRepeats(false); module.renderRepeatNavigator();
   assert.equal(controls.repeatNavigator.hidden, true, 'closing the split view ends the review');
   assert.equal(zone, null, 'and frees the playhead');

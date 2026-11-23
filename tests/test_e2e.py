@@ -223,6 +223,92 @@ class EndToEndTests(unittest.TestCase):
                 (await import('/spectrogram-dock.js')).toggleStageTab('split');
         }''')
 
+    def test_unmatched_passage_moves_into_a_group_from_its_box_menu(self):
+        self.open_repeat_project()
+        page = self.page
+        # A fourth, different passage with no counterpart: listed under Unmatched.
+        page.evaluate('''async () => {
+            const {S} = await import('/store.js');
+            const lane = S.state.editLanes.find(lane => lane.active) || S.state.editLanes[0];
+            lane.notes.push(...[50,53,52,55,50].map((pitch,i) => ({ id:`odd-${i}`, start:13+i*.5, end:13+i*.5+.4,
+                pitch, pos:{string:5,fret:pitch-35} })));
+            lane.notes = [...lane.notes];
+            S.voicingRevision++;
+            (await import('/repeats.js')).runFindRepeats(lane);
+        }''')
+        expect(page.locator('#repeatNavigator')).to_have_attribute('aria-busy', 'false')
+        unmatched = page.locator('#repeatGroup optgroup[label="Unmatched"] option')
+        expect(unmatched).to_have_count(1)
+        page.select_option('#repeatGroup', unmatched.first.get_attribute('value'))
+        page.wait_for_timeout(1500)   # the view scrolls to the passage
+        spot = page.evaluate('''async () => {
+            const {stage} = await import('/dom.js'), {xOf, yOf} = await import('/geometry.js'), {scroll} = await import('/dom.js');
+            const {S} = await import('/store.js');
+            const n = S.state.editLanes.flatMap(l => l.notes).find(n => n.id === 'odd-0'), r = stage.getBoundingClientRect();
+            return [r.left + xOf(n.start) - 6 - scroll.scrollLeft, r.top + yOf(n.pitch) + S.state.rowH / 2 - scroll.scrollTop];
+        }''')
+        page.mouse.click(spot[0], spot[1], button='right')
+        page.locator('.ctxmenu-parent', has_text='Move to group').hover()
+        page.locator('.ctxmenu-child .ctxmenu-item').first.click()
+        expect(page.locator('#repeatGroup optgroup[label="Unmatched"] option')).to_have_count(0)
+        expect(page.locator('#repeatInstance option')).to_have_count(4)
+
+    def test_repeat_grouping_mode_switches_and_persists_on_layer(self):
+        self.open_repeat_project()
+        page = self.page
+        mode = page.locator('#repeatMode')
+        expect(mode).to_be_visible()
+        expect(mode).to_have_value('fine')
+        self.assertEqual(page.evaluate("document.getElementById('repeatMode').closest('.rail-center')?.id"), 'splitRailCenter')
+        self.assertEqual(page.evaluate("[...document.querySelectorAll('#repeatMode option')].map(o => o.value)"), ['fine', 'balanced', 'whole'])
+        page.select_option('#repeatMode', 'balanced')
+        expect(page.locator('#repeatNavigator')).to_have_attribute('aria-busy', 'false')
+        expect(mode).to_have_value('balanced')
+        self.assertEqual(page.evaluate('''async () => {
+            const {S} = await import('/store.js');
+            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+            return lane.repeatMode;
+        }'''), 'balanced')
+        page.select_option('#repeatMode', 'whole')
+        expect(page.locator('#repeatNavigator')).to_have_attribute('aria-busy', 'false')
+        expect(mode).to_have_value('whole')
+        self.assertEqual(page.evaluate('''async () => {
+            const {S} = await import('/store.js');
+            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+            return lane.repeatMode;
+        }'''), 'whole')
+
+    def test_repeat_group_summary_ignore_and_done_tracking(self):
+        self.open_repeat_project()
+        page = self.page
+        # Introduce two differences on instance 2 so issues appear in the group summary and hover card.
+        page.evaluate('''async () => {
+            const {S} = await import('/store.js');
+            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0];
+            const second = lane.notes.filter(n => n.id.startsWith('repeat-4-'));
+            second[1].fx = { vibrato: true };
+            second[2].pitch += 2;
+            S.voicingRevision++;
+            (await import('/repaint.js')).draw();
+        }''')
+        option = page.locator('#repeatGroup option').first
+        expect(option).to_contain_text('3× · 2 issues')
+        page.click('#repeatChangeNext')
+        expect(page.locator('#repeatHover')).to_be_visible()
+        page.click('#repeatHoverIgnore')
+        expect(page.locator('#repeatHover')).to_be_hidden()
+        expect(option).to_contain_text('3× · 1 issue')
+        done = page.locator('#repeatGroupDone')
+        expect(done).to_have_attribute('aria-pressed', 'false')
+        done.click()
+        expect(done).to_have_attribute('aria-pressed', 'true')
+        expect(option).to_contain_text('✓')
+        expect(option).to_contain_text('Done')
+        expect(page.locator('#repeatChangeNavigation')).to_be_hidden()
+        done.click()
+        expect(done).to_have_attribute('aria-pressed', 'false')
+        expect(option).to_contain_text('3× · 1 issue')
+
     def test_find_repeats_button_toggles_and_takes_the_split_with_it(self):
         self.open_repeat_project()
         page = self.page

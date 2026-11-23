@@ -67,6 +67,7 @@ export function snapshotEdit() {
       ? cloneJson(l.notes) : l.notes.map((n) => ({ ...n }));
     snap.boxes[l.id] = l.refBoxes ? JSON.parse(JSON.stringify(l.refBoxes)) : {};
     snap.repeats[l.id] = cloneJson(l.repeatGroups || []);
+    (snap.repeatModes ||= {})[l.id] = l.repeatMode;
     // Where the hand was put. Not a note field, so nothing above captures it, and a
     // hold that undo cannot reach is an edit with no way back.
     snap.holds[l.id] = (l.handHolds || []).map((h) => ({ ...h }));
@@ -174,6 +175,10 @@ function restore(snap) {
     if (snap.lanes && snap.lanes[l.id]) l.notes = snap.lanes[l.id].map((n) => ({ ...n }));
     if (snap.boxes) l.refBoxes = JSON.parse(JSON.stringify(snap.boxes[l.id] || {}));
     if (snap.repeats) l.repeatGroups = cloneJson(snap.repeats[l.id] || []);
+    if (snap.repeatModes) {
+      if (snap.repeatModes[l.id]) l.repeatMode = snap.repeatModes[l.id];
+      else delete l.repeatMode;
+    }
     if (snap.holds) l.handHolds = (snap.holds[l.id] || []).map((h) => ({ ...h }));
     if (snap.handVersions) l.handAnchorVersion = snap.handVersions[l.id];
     if (snap.capo && snap.capo[l.id] != null) l.capo = snap.capo[l.id];

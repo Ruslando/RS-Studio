@@ -229,6 +229,7 @@ function fill(select, items, value, empty) {
   select.replaceChildren(...(items.length ? items : [["", empty]]).map(([id, name]) => new Option(name, id)));
   select.value = value ?? "";
   select.disabled = !items.length;
+  select.title = items.find(([id]) => id === select.value)?.[1] || "";
 }
 
 // The other pane's picture of stem `id`, as the spectrogram settings ask for it
@@ -385,12 +386,12 @@ function placeCompare() {
   const live = $("repeatNavigator"), mirror = $("splitRepeatNavigator");
   const [first, second] = liveSide ? [mirror, live] : [live, mirror];
   zones[0].append(first); zones[1].append(second);
-  railCenter.append($("repeatGroup").parentElement, $("repeatChangeNavigation"), $("repeatClose"));
+  railCenter.append(...[$("repeatModeGroup"), $("repeatGroup").parentElement, $("repeatChangeNavigation"), $("repeatClose")].filter(Boolean));
 }
 // Without the split, a review uses the floating toolbar on the editor.
 function unplaceCompare() {
   const nav = $("repeatNavigator"), instances = $("repeatInstance").parentElement;
-  instances.before($("repeatGroup").parentElement);
+  instances.before(...[$("repeatModeGroup"), $("repeatGroup").parentElement].filter(Boolean));
   instances.after($("repeatChangeNavigation"), $("repeatClose"));
   liveViewport.viewer.append(nav);
 }
