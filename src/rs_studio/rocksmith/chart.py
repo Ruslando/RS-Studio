@@ -1018,9 +1018,10 @@ def _beats_phrases_sections(grid: dict, song_length: float, section_markers: lis
         boundary = min(beat_starts, key=lambda value: abs(value - time))
         if boundary < section_boundaries[0] - 1e-4 or boundary >= end_t - 1e-4:
             continue
+        target = f"marker:{raw['id']}" if isinstance(raw, dict) and raw.get("id") else None
         if abs(boundary - time) > 0.02:
             warnings.append(
-                warning("phrase-snapped", time=time))
+                warning("phrase-snapped", time=time, at=time, target=target))
         prev = authored_phrase_starts.get(boundary, {})
         raw = raw if isinstance(raw, dict) else {}
         authored_phrase_starts[boundary] = {

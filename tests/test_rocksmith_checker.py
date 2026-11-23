@@ -520,11 +520,18 @@ class StableIssueIds(unittest.TestCase):
                 spec["tracks"][0]["sections"] = [
                     {"id": "own-verse", "t": 6.2, "text": "Verse", "sectionType": "verse"},
                 ]
+                spec["tracks"][0]["phraseBoundaries"] = [
+                    {"id": "phrase-a", "t": 4.15, "name": "riffA"},
+                ]
                 [result] = builder.check_spec(spec)
                 snapped = [i for i in result["warningIssues"] if i["id"] == "export.section-snapped"]
                 self.assertEqual(len(snapped), 1)
                 self.assertEqual(snapped[0]["target"], "marker:own-verse")
                 self.assertAlmostEqual(snapped[0]["time"], 6.2)
+                phrase_snapped = [i for i in result["warningIssues"] if i["id"] == "export.phrase-snapped"]
+                self.assertEqual(len(phrase_snapped), 1)
+                self.assertEqual(phrase_snapped[0]["target"], "marker:phrase-a")
+                self.assertAlmostEqual(phrase_snapped[0]["time"], 4.15)
 
     def test_instance_acknowledgement_is_scoped_to_arrangement_time_and_count(self):
         first = checker.Issue("I35", 3.0, "First", "", False)

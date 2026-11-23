@@ -599,11 +599,12 @@ def _arrangement_tones(track: dict, is_bass: bool, key: str, tag: str,
             digest = hashlib.sha256(json.dumps(definition, sort_keys=True).encode()).hexdigest()[:16]
             tone = f"{tone}_{digest}"
             custom[tone] = definition
+        target = f"marker:{raw['id']}" if isinstance(raw, dict) and raw.get("id") else None
         if tone not in _TONE_PRESETS and tone not in custom:
-            warnings.append(warning("tone-unknown", preset=tone or '?'))
+            warnings.append(warning("tone-unknown", preset=tone or '?', at=time, target=target))
             continue
         if not 0 <= time <= song_length:
-            warnings.append(warning("tone-outside-song", time=time))
+            warnings.append(warning("tone-outside-song", time=time, at=time, target=target))
             continue
         markers.append((time, index, tone))
     markers.sort()
