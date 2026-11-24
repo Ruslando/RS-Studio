@@ -18,7 +18,9 @@ class ReleaseTests(unittest.TestCase):
         def run(*command, **kwargs):
             calls.append(command)
             if command[:3] == ("gh", "release", "create"):
-                self.assertTrue(Path(command[command.index("--notes-file") + 1]).read_text().startswith(release.SETUP_HINT))
+                notes = Path(command[command.index("--notes-file") + 1]).read_text()
+                self.assertTrue(notes.startswith(release.SETUP_HINT.format(version="0.5.0-rc.2")))
+                self.assertIn("RS-Studio-Setup-0.5.0-rc.2.exe", notes)
             return ""
         with patch("sys.argv", ["release.py", "0.5.0-rc.2", "--preview"]), \
                 patch.object(release, "check", return_value="release-candidate"), \

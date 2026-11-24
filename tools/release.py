@@ -26,7 +26,8 @@ REPO_URL = "https://github.com/Ruslando/RS-Studio"
 SIGNING_KEY = ROOT / ".local-tools/bootstrap-signing-key.pem"
 # sm_ architectures compiled into the cu126 PyTorch wheels (torch._C._cuda_getArchFlags()).
 CUDA_ARCHS = "50,60,61,70,75,80,86,90"
-SETUP_HINT = "Download **RS-Studio-Setup.exe**. The other files are downloaded by the setup."
+SETUP_HINT = ("Download **RS-Studio-Setup-{version}.exe**. It installs RS Studio and keeps it up to date; "
+              "the other files are downloaded by it.")
 # (file, pattern, replacement template); each pattern must match exactly once.
 VERSION_FILES = (
     ("pyproject.toml", r'(?m)^version = "[^"]+"$', 'version = "{}"'),
@@ -35,9 +36,9 @@ VERSION_FILES = (
 )
 
 
-def run(*command, capture=False, env=None) -> str:
+def run(*command, capture=False, env=None, cwd=ROOT) -> str:
     print("$", " ".join(str(part) for part in command), flush=True)
-    result = subprocess.run([str(part) for part in command], cwd=ROOT, check=True, text=True,
+    result = subprocess.run([str(part) for part in command], cwd=cwd, check=True, text=True,
                             capture_output=capture, env=env)
     return result.stdout.strip() if capture else ""
 
@@ -97,6 +98,8 @@ def check(args) -> str:
         raise SystemExit("Commit or stash your changes first.")
     if not SIGNING_KEY.is_file():
         raise SystemExit(f"Signing key missing: {SIGNING_KEY}")
+    if not shutil.which("npm") or not (ROOT / "launcher/node_modules/electron-builder").is_dir():
+        raise SystemExit("The launcher needs Node.js and its packages: cd launcher, then npm install")
     tag = "v" + args.version
     if run("git", "ls-remote", "--tags", "origin", tag, capture=True):
         raise SystemExit(f"{tag} already exists on GitHub.")
@@ -113,21 +116,24 @@ def check(args) -> str:
 
 
 def build(version: str, notes: Path | None, *, channel: str = "stable") -> list[Path]:
-    output, launcher = ROOT / "dist/bootstrap-release", ROOT / "dist/bootstrap-launcher"
-    shutil.rmtree(output, ignore_errors=True)
-    shutil.rmtree(launcher, ignore_errors=True)
+    """The signed app release, and the launcher that installs and updates it (launcher/:
+    Electron, with the installer's command line and the release's trust key inside)."""
+    output, launcher = ROOT / "dist/bootstrap-release", ROOT / "dist/launcher"
+    for folder in (output, launcher, ROOT / "dist/rs-installer"):
+        shutil.rmtree(folder, ignore_errors=True)
     package = [sys.executable, "tools/package-bootstrap.py", "--version", version, "--signing-key", SIGNING_KEY,
                "--base-url", f"{REPO_URL}/releases/download/v{version}", "--cuda-archs", CUDA_ARCHS, "--output", output,
                "--channel", channel]
     run(*package, *(["--notes", notes] if notes else []))
-    run(sys.executable, "-m", "PyInstaller", "rs-bootstrap.spec", "--noconfirm", "--distpath", launcher,
-        "--workpath", ROOT / "build/bootstrap-launcher",
-        env={**os.environ, "RS_BOOTSTRAP_CONFIG": str(output / "bootstrap-release.json")})
-    # GitHub turns spaces in asset names into dots; give the setup a clean name.
-    setup = output / "RS-Studio-Setup.exe"
-    shutil.copy2(launcher / "RS Studio Setup.exe", setup)
-    assets = [setup, output / "bootstrap-manifest.json", output / f"RS-Studio-app-{version}.zip",
-              output / "RS-Studio-ffmpeg-windows-x64.zip"]
+    run(sys.executable, "-m", "PyInstaller", "rs-installer.spec", "--noconfirm", "--distpath", ROOT / "dist",
+        "--workpath", ROOT / "build/rs-installer")
+    # Started from inside an editor that is an Electron app, electron-builder's Electron would run as Node.
+    env = {key: value for key, value in os.environ.items() if key != "ELECTRON_RUN_AS_NODE"}
+    run(shutil.which("npm"), "run", "dist", "--", f"-c.extraMetadata.version={version}", env=env, cwd=ROOT / "launcher")
+    setup = launcher / f"RS-Studio-Setup-{version}.exe"
+    # latest.yml and the blockmap: what the installed launcher's updater (electron-updater) reads.
+    assets = [setup, setup.with_name(setup.name + ".blockmap"), launcher / "latest.yml", output / "bootstrap-manifest.json",
+              output / f"RS-Studio-app-{version}.zip", output / "RS-Studio-ffmpeg-windows-x64.zip"]
     return [*assets, write_checksums(assets, output / "SHA256SUMS.txt")]
 
 
@@ -180,7 +186,7 @@ def main() -> None:
     run("git", "tag", tag)
     run("git", "push", "origin", branch, tag)
     notes = args.notes.read_text(encoding="utf-8").strip() if args.notes else ""
-    body = SETUP_HINT + ("\n\n" + notes if notes else "")
+    body = SETUP_HINT.format(version=args.version) + ("\n\n" + notes if notes else "")
     # Keep incomplete uploads out of both update feeds. Publish only once all assets exist.
     with tempfile.TemporaryDirectory(prefix="rs-studio-release-") as temporary:
         notes_path = Path(temporary) / "notes.md"
