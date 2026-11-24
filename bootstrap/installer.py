@@ -1,4 +1,5 @@
-"""Standard-library-only installation engine for the small desktop launcher.
+"""Standard-library-only installation engine; RS Studio's window (launcher/) runs it as a
+command line (main(), frozen by rs-installer.spec).
 
 GitHub only hosts the signed manifest, the small app package and FFmpeg. The
 Python libraries come from their original sources (PyPI, download.pytorch.org):
@@ -29,7 +30,10 @@ from collections import deque
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
-SCHEMA = 2
+# Releases from 1.0 on are schema 3 (tools/package-bootstrap.py), which the pywebview setup
+# of the 0.x releases refuses: it would install one and start it without its window. 2 is
+# still read, for an installation from before 1.0 that setup updates in place.
+SCHEMAS = (2, 3)
 LAUNCHER_VERSION = 4  # 3 added --runtime; 4 reads the installation's update channel
 RELEASES_API = "https://api.github.com/repos/Ruslando/RS-Studio/releases"
 MAX_MANIFEST = 1024 * 1024
@@ -45,6 +49,10 @@ PYPI = "https://pypi.org/simple"
 CUDA_DRIVER_MIN = (528, 33)
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+# The oldest version the launcher offers: the first made for the Electron window. The 0.x
+# releases stay with the old setup. It also knows the project format, so it asks before
+# saving over a project from a newer version instead of losing what it lacks.
+FIRST_VERSION = "1.0.0-alpha"
 
 
 class InstallError(Exception):
@@ -115,7 +123,7 @@ def validate_manifest(envelope: dict, config: dict, *, allow_local: bool = False
     try:
         payload = envelope["payload"]
         verify_signature(payload, envelope["signature"], config["public_key"])
-        if payload["schema"] != SCHEMA or payload["platform"] != platform_id():
+        if payload["schema"] not in SCHEMAS or payload["platform"] != platform_id():
             raise InstallError("This release is not compatible with this computer.")
         if payload["launcher_min"] > config["launcher_version"]:
             raise InstallError("This release requires a newer RS Studio installer.")
@@ -217,11 +225,10 @@ def release_version(value: str) -> tuple:
     return (int(major), int(minor), int(patch), stage, int(number or 0), int(dev) if dev else float("inf"))
 
 
-def preview_release() -> dict | None:
-    """Highest version among the latest 100 complete public releases, including regular releases.
+def releases() -> list[tuple[tuple, dict]]:
+    """(version order, release) of the latest 100 complete public releases that have a manifest, newest first.
 
-    Publishing as a draft keeps partially uploaded builds out of this feed.
-    Regular releases also reach testers when they supersede a preview.
+    Publishing as a draft keeps partially uploaded builds out of this list.
     """
     request = urllib.request.Request(RELEASES_API + "?per_page=100", headers={
         "User-Agent": "RS-Studio-Installer/4", "Accept": "application/vnd.github+json"})
@@ -229,7 +236,7 @@ def preview_release() -> dict | None:
         raw = response.read(8 * MAX_MANIFEST + 1)
     if len(raw) > 8 * MAX_MANIFEST:
         raise InstallError("The release list is too large.")
-    candidates = []
+    found = []
     for release in json.loads(raw):
         if release.get("draft"):
             continue
@@ -240,17 +247,38 @@ def preview_release() -> dict | None:
             version = release_version(release["tag_name"])
         except ValueError:
             continue
-        candidates.append((version, {**release, "manifest_url": asset["browser_download_url"]}))
-    return max(candidates, key=lambda item: item[0])[1] if candidates else None
+        found.append((version, {**release, "manifest_url": asset["browser_download_url"]}))
+    return sorted(found, key=lambda item: item[0], reverse=True)
 
 
-def fetch_manifest(config: dict, *, allow_local: bool = False) -> dict:
-    url = config["manifest_url"]
+def preview_release() -> dict | None:
+    """Highest version among the releases, including regular releases: they also reach
+    testers when they supersede a preview."""
+    found = releases()
+    return found[0][1] if found else None
+
+
+def available_versions(channel: str) -> list[dict]:
+    """The versions the launcher offers, newest first: from FIRST_VERSION on, and on the
+    stable channel only regular releases."""
+    return [{"version": release["tag_name"].removeprefix("v"), "prerelease": bool(release.get("prerelease")),
+             "published": release.get("published_at"), "manifest_url": release["manifest_url"]}
+            for version, release in releases()
+            if version >= release_version(FIRST_VERSION) and (channel == "preview" or not release.get("prerelease"))]
+
+
+def channel_manifest_url(config: dict) -> str:
+    """Where the newest manifest of the config's channel is."""
     if config.get("channel", "stable") == "preview":
         release = preview_release()
         if release:
-            url = release["manifest_url"]
-    url = checked_url(url, allow_local=allow_local)
+            return release["manifest_url"]
+    return config["manifest_url"]
+
+
+def fetch_manifest(config: dict, *, allow_local: bool = False, url: str | None = None) -> dict:
+    """The signed manifest at url, or else the newest one of the config's channel."""
+    url = checked_url(url or channel_manifest_url(config), allow_local=allow_local)
     request = urllib.request.Request(url, headers={"User-Agent": "RS-Studio-Installer/2", "Accept": "application/json"})
     with opener(allow_local).open(request, timeout=30) as response:
         data = response.read(MAX_MANIFEST + 1)
@@ -514,13 +542,36 @@ def uv_executable() -> Path:
 
 
 def environment_directory(root: Path, runtime: str, payload: dict) -> Path:
-    # One environment per runtime, updated in place: a new release only adds
-    # or replaces the libraries that changed.
-    return root / "envs" / runtime
+    """One environment per runtime and library set: versions side by side never change
+    each other's libraries, and versions with the same libraries share one."""
+    return root / "envs" / f"{runtime}-{wheels_digest(payload, runtime)[:16]}"
 
 
 def wheels_digest(payload: dict, runtime: str) -> str:
     return hashlib.sha256(canonical({"python": payload["python"], "wheels": payload["runtimes"][runtime]["wheels"]})).hexdigest()
+
+
+def seed_environment(root: Path, environment: Path, payload: dict, runtime: str) -> None:
+    """Start a new environment as a copy of the one here that already has the most of its
+    libraries, so only the changed ones are downloaded and installed."""
+    if environment.exists():
+        return
+    required = {distribution_key(wheel["name"]) for wheel in payload["runtimes"][runtime]["wheels"]}
+    candidates = [env for env in (root / "envs").glob("*")
+                  if env.is_dir() and "." not in env.name and environment_python_version(env) == payload["python"]]
+    if not candidates:
+        return
+    closest = max(candidates, key=lambda env: len(required & installed_distributions(env)))
+    staging = environment.with_name(environment.name + ".seed-" + uuid.uuid4().hex)
+    try:
+        # A copy, not hard links: the running version may have the old libraries' DLLs
+        # loaded, and Windows refuses to remove those files through any of their links,
+        # so uv could not replace a changed library in the new environment.
+        shutil.copytree(closest, staging, symlinks=True)
+        (staging / "rs-studio-environment.json").unlink(missing_ok=True)  # not verified for this set yet
+        os.replace(staging, environment)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def environment_python(environment: Path, *, windowed: bool = False) -> Path:
@@ -630,17 +681,24 @@ def install_environment(root: Path, runtime: str, environment: Path, app: Path, 
     progress("Installing libraries", 2 * total, 2 * total, file=f"{total} of {total} installed")
 
 
-def application_environment(root: Path, app: Path, ffmpeg: Path) -> dict:
-    env = os.environ.copy()
-    env["RS_STUDIO_APP_ROOT"] = str(app)
-    env["RS_STUDIO_DATA_ROOT"] = str(root / "data")
-    env["RS_STUDIO_FFMPEG"] = str(ffmpeg)
-    env["RS_STUDIO_INSTALL_ROOT"] = str(root)  # lets the app check for updates
-    # The launcher itself is a PyInstaller program; do not leak its state.
-    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-    for name in ("PYTHONHOME", "PYTHONPATH", "TCL_LIBRARY", "TK_LIBRARY"):
-        env.pop(name, None)
+# What a launcher's own Python or Tcl would point the app at instead of its own.
+LEAKED_VARIABLES = ("PYTHONHOME", "PYTHONPATH", "TCL_LIBRARY", "TK_LIBRARY")
+
+
+def app_variables(root: Path, app: Path, ffmpeg: Path) -> dict:
+    """The variables that make the app run as this installed version. Every version shares
+    the data folder: projects and models are the same whichever one starts."""
     (root / "data").mkdir(parents=True, exist_ok=True)
+    return {"RS_STUDIO_APP_ROOT": str(app), "RS_STUDIO_DATA_ROOT": str(root / "data"), "RS_STUDIO_FFMPEG": str(ffmpeg),
+            "RS_STUDIO_INSTALL_ROOT": str(root),  # lets the app check for updates
+            # The launcher itself is a PyInstaller program; do not leak its state.
+            "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+
+
+def application_environment(root: Path, app: Path, ffmpeg: Path) -> dict:
+    env = {**os.environ, **app_variables(root, app, ffmpeg)}
+    for name in LEAKED_VARIABLES:
+        env.pop(name, None)
     return env
 
 
@@ -720,7 +778,7 @@ def download_models(root: Path, active: dict, model_ids: list[str], cancel: thre
 
 
 def active_release(root: Path, payload: dict, runtime: str) -> dict:
-    """Everything launch() needs: the payload plus the chosen runtime's directories."""
+    """Everything starting it needs: the payload plus the chosen runtime's directories."""
     if runtime not in payload["runtimes"]:
         raise InstallError("The selected runtime is not part of this release.")
     return {**payload, "runtime": runtime, "app_dir": str(package_directory(root, "app", payload["app"])),
@@ -729,8 +787,17 @@ def active_release(root: Path, payload: dict, runtime: str) -> dict:
 
 
 def installed_release(root: Path, config: dict, *, allow_local: bool = False) -> dict | None:
+    """The default version, ready to launch, or None."""
     try:
         envelope = json.loads((root / "current.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return ready_release(root, envelope, config, allow_local=allow_local)
+
+
+def ready_release(root: Path, envelope: dict, config: dict, *, allow_local: bool = False) -> dict | None:
+    """What starting this installed version needs (command), or None when it is incomplete."""
+    try:
         payload = validate_manifest(envelope, config, allow_local=allow_local)
         for kind in PACKAGES:
             if not package_ready(package_directory(root, kind, payload[kind]), payload[kind]):
@@ -741,28 +808,20 @@ def installed_release(root: Path, config: dict, *, allow_local: bool = False) ->
         return None
 
 
-def is_installation(root: Path) -> bool:
-    # Every installation folder gets this lock file when its first install starts.
-    return (root / "installer.lock").is_file()
-
-
-def installed_runtime(root: Path) -> str | None:
-    try:
-        return json.loads((root / "current.json").read_text(encoding="utf-8")).get("runtime", "core")
-    except (OSError, ValueError, AttributeError):
-        return None
-
-
 def install(root: Path, envelope: dict, config: dict, cancel: threading.Event, progress, *, runtime: str = "core",
-            repair: bool = False, allow_local: bool = False, probe=health_check, prepare=install_environment) -> dict:
+            repair: bool = False, activate: bool = True, allow_local: bool = False, probe=None, prepare=None) -> dict:
     """progress(stage, done, total, **detail): detail has file and speed while downloading.
 
     repair re-checks the libraries against the release instead of trusting the
-    receipt; files are still only downloaded when missing or changed.
+    receipt; files are still only downloaded when missing or changed. The version
+    is kept beside the others; activate makes it the default (current.json), which
+    the first version always is.
     """
+    probe, prepare = probe or health_check, prepare or install_environment
     payload = validate_manifest(envelope, config, allow_local=allow_local)
     if runtime not in payload["runtimes"]:
         raise InstallError("The selected runtime is not part of this release.")
+    version_file(root, payload["version"])  # it must have a name to be kept under, before anything downloads
     with installation_lock(root):
         downloads = root / "downloads"
         active = active_release(root, payload, runtime)
@@ -771,6 +830,7 @@ def install(root: Path, envelope: dict, config: dict, cancel: threading.Event, p
         for kind in PACKAGES:
             if not package_ready(Path(active[kind + "_dir"]), payload[kind]):
                 items.append((dict(payload[kind], name=Path(payload[kind]["url"]).name), downloads / (payload[kind]["sha256"] + ".zip")))
+        seed_environment(root, environment, payload, runtime)
         ready = not repair and environment_ready(environment, payload, runtime)
         wheels = [] if ready else missing_wheels(environment, payload, runtime)
         items += [(wheel, downloads / "wheels" / wheel["name"]) for wheel in wheels]
@@ -789,13 +849,20 @@ def install(root: Path, envelope: dict, config: dict, cancel: threading.Event, p
         except Cancelled:
             raise
         except InstallError:
-            # Libraries are present by name but broken: rebuild them on the next attempt.
-            (environment / "rs-studio-environment.json").unlink(missing_ok=True)
-            shutil.rmtree(environment / ("Lib" if os.name == "nt" else "lib"), ignore_errors=True)
+            # Libraries this install set up are present by name but broken: rebuild them on the
+            # next attempt. An environment already verified for these wheels is left alone: it
+            # may be the one the running version uses, and the new app package failed, not it.
+            if not ready:
+                (environment / "rs-studio-environment.json").unlink(missing_ok=True)
+                shutil.rmtree(environment / ("Lib" if os.name == "nt" else "lib"), ignore_errors=True)
             raise
         check_cancel(cancel)
         atomic_json(environment / "rs-studio-environment.json", {"runtime": runtime, "wheels": wheels_digest(payload, runtime)})
-        atomic_json(root / "current.json", {**envelope, "runtime": runtime})
+        atomic_json(version_file(root, payload["version"]), {**envelope, "runtime": runtime})
+        if activate or default_version(root) is None:
+            atomic_json(root / "current.json", {**envelope, "runtime": runtime})
+        # What no version uses any more: in an installation from before 1.0, the old version.
+        collect(root)
         # Public setup configuration (manifest URL + key) for the app's update check.
         atomic_json(root / "bootstrap-release.json", config)
         # Installed and verified; partial installs keep their downloads for resuming.
@@ -803,11 +870,269 @@ def install(root: Path, envelope: dict, config: dict, cancel: threading.Event, p
         return active
 
 
-def launch(root: Path, active: dict, launcher: list[str] | None = None) -> subprocess.Popen:
-    """Start the installed app; launcher is the command the app runs to update itself."""
-    app = Path(active["app_dir"])
-    env = application_environment(root, app, Path(active["ffmpeg_dir"]))
-    if launcher:
-        env["RS_STUDIO_LAUNCHER"] = json.dumps(launcher)
-    return subprocess.Popen([str(environment_python(Path(active["environment"]), windowed=True)), str(app / "standalone.py")],
-                            cwd=app, env=env, creationflags=NO_WINDOW)
+def version_file(root: Path, version: str) -> Path:
+    """Where an installed version's signed manifest is kept, with its runtime."""
+    if not isinstance(version, str) or not ID.fullmatch(version):
+        raise InstallError("Invalid release version.")
+    return root / "versions" / "manifests" / (version + ".json")
+
+
+def version_order(version: str) -> tuple:
+    try:
+        return release_version(version)
+    except ValueError:
+        return (-1,)
+
+
+def default_version(root: Path) -> str | None:
+    """The version that starts unless another one is chosen (current.json)."""
+    try:
+        return json.loads((root / "current.json").read_text(encoding="utf-8"))["payload"]["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def kept_versions(root: Path, config: dict, *, allow_local: bool = False) -> dict[str, dict]:
+    """version -> signed manifest (with its runtime) of every installed version."""
+    found = {}
+    for path in [root / "current.json", *(root / "versions" / "manifests").glob("*.json")]:
+        try:
+            envelope = json.loads(path.read_text(encoding="utf-8"))
+            found[validate_manifest(envelope, config, allow_local=allow_local)["version"]] = envelope
+        except (OSError, ValueError, InstallError):
+            continue
+    return found
+
+
+def installed_versions(root: Path, config: dict, *, allow_local: bool = False) -> list[dict]:
+    """The versions in this installation, newest first."""
+    default = default_version(root)
+    rows = [{"version": version, "runtime": envelope.get("runtime", "core"), "default": version == default,
+             "ready": ready_release(root, envelope, config, allow_local=allow_local) is not None,
+             "notes": envelope["payload"].get("notes", "")}
+            for version, envelope in kept_versions(root, config, allow_local=allow_local).items()]
+    return sorted(rows, key=lambda row: version_order(row["version"]), reverse=True)
+
+
+def set_default(root: Path, version: str, config: dict, *, allow_local: bool = False, only: bool = False) -> list[str]:
+    """Make version the default; only: and remove every other version (an update that has
+    started once). Returns the folders that were in use, as remove() does."""
+    with installation_lock(root):
+        kept = kept_versions(root, config, allow_local=allow_local)
+        if version not in kept:
+            raise InstallError(f"RS Studio {version} is not installed.")
+        atomic_json(root / "current.json", kept[version])
+        if not only:
+            return []
+        for other in kept:
+            if other != version:
+                version_file(root, other).unlink(missing_ok=True)
+        return collect(root)
+
+
+def remove(root: Path, version: str, config: dict, *, allow_local: bool = False) -> list[str]:
+    """Remove a version and whatever no other version uses. The default falls to the
+    newest one left. Returns the folders that were in use, which go on a later removal."""
+    with installation_lock(root):
+        kept = kept_versions(root, config, allow_local=allow_local)
+        if kept.pop(version, None) is None:
+            raise InstallError(f"RS Studio {version} is not installed.")
+        version_file(root, version).unlink(missing_ok=True)
+        if default_version(root) == version:
+            if kept:
+                atomic_json(root / "current.json", kept[max(kept, key=version_order)])
+            else:
+                (root / "current.json").unlink()
+        return collect(root)
+
+
+def collect(root: Path) -> list[str]:
+    """Delete the packages and environments no kept version uses (and leftovers of
+    interrupted installs). Call it under the installation lock.
+
+    Every manifest here counts, also one this launcher would not trust (another key, a
+    newer schema): keeping too much is safe, deleting too much is not. A folder is first
+    moved aside, which Windows refuses while a running RS Studio has a file in it open:
+    then it stays, and is in use. ponytail: Linux allows the move, so the launcher must
+    not remove the version that is running.
+    """
+    used = set()
+    for path in [root / "current.json", *(root / "versions" / "manifests").glob("*.json")]:
+        try:
+            envelope = json.loads(path.read_text(encoding="utf-8"))
+            active = active_release(root, envelope["payload"], envelope.get("runtime", "core"))
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, InstallError):
+            return []  # a manifest that cannot be read may still need its folders: delete nothing
+        used |= {Path(active["app_dir"]), Path(active["ffmpeg_dir"]), Path(active["environment"])}
+    trash = root / "trash"
+    shutil.rmtree(trash, ignore_errors=True)
+    # The pywebview launcher of a version before 1.0, copied in by its setup; the window has its own.
+    for name in ("RS Studio.exe", "RS Studio"):
+        try:
+            (root / name).unlink(missing_ok=True)
+        except OSError:
+            pass   # still running: it goes next time
+    busy = []
+    for folder in [*(root / "versions" / "app").glob("*"), *(root / "versions" / "ffmpeg").glob("*"), *(root / "envs").glob("*")]:
+        if folder in used or not folder.is_dir():
+            continue
+        try:
+            trash.mkdir(exist_ok=True)
+            os.replace(folder, trash / uuid.uuid4().hex)
+        except OSError:
+            busy.append(str(folder))
+    shutil.rmtree(trash, ignore_errors=True)
+    return busy
+
+
+def saved_channel(root: Path, config: dict) -> str:
+    """The update channel chosen for this installation; the trust key never comes from there."""
+    try:
+        channel = json.loads((root / "bootstrap-release.json").read_text(encoding="utf-8"))["channel"]
+    except (OSError, ValueError, KeyError, TypeError):
+        channel = config.get("channel", "stable")
+    return channel if channel in {"stable", "preview"} else "stable"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """The launcher's interface to the versions of one installation.
+
+    Writes one JSON object per line: {"progress": stage, done, total, file, speed}
+    while working, then {"result": ...} or {"error": message, "cancelled": bool}.
+    Exits 0 on success. --cancel-file: cancel when that file appears (downloads resume).
+    """
+    import argparse
+    parser = argparse.ArgumentParser(description="RS Studio versions")
+    parser.add_argument("--root", type=Path, required=True, help="installation folder")
+    parser.add_argument("--config", type=Path, required=True, help="the launcher's bootstrap-release.json, with the trust key")
+    parser.add_argument("--cancel-file", type=Path)
+    if not getattr(sys, "frozen", False):
+        parser.add_argument("--allow-local", action="store_true", help="development only: loopback test releases")
+    actions = parser.add_subparsers(dest="action", required=True)
+    actions.add_parser("installed")
+    actions.add_parser("available").add_argument("--channel", choices=["stable", "preview"])
+    actions.add_parser("offer", help="the newest version of the channel, as setup shows it: sizes, CUDA, models")
+    fetching = actions.add_parser("models", help="download optional models with an installed version's own downloader")
+    fetching.add_argument("version")
+    fetching.add_argument("ids", nargs="+")
+    adding = actions.add_parser("install", help="a new version, or another runtime or a repair of an installed one")
+    adding.add_argument("version")
+    adding.add_argument("--from", dest="manifest_url", help="its manifest; looked up in the releases when not installed")
+    adding.add_argument("--runtime", choices=RUNTIMES, default="core")
+    adding.add_argument("--repair", action="store_true")
+    adding.add_argument("--default", action="store_true", help="make it the default (the first version always is)")
+    actions.add_parser("remove").add_argument("version")
+    defaulting = actions.add_parser("default")
+    defaulting.add_argument("version")
+    defaulting.add_argument("--only", action="store_true", help="and remove every other version")
+    starting = actions.add_parser("command", help="how the window starts a version's server: python, args, cwd, env, unset")
+    starting.add_argument("version", nargs="?", help="default: the default version")
+    checking = actions.add_parser("verify")
+    checking.add_argument("version")
+    checking.add_argument("--deep", action="store_true", help="also start its libraries, as after installing")
+    args = parser.parse_args(argv)
+    allow_local = getattr(args, "allow_local", False)
+    root = args.root.resolve()
+
+    def emit(**message):
+        print(json.dumps(message), flush=True)
+
+    cancel = threading.Event()
+    if args.cancel_file:
+        def watch():
+            while not cancel.wait(0.5):
+                if args.cancel_file.exists():
+                    cancel.set()
+                    args.cancel_file.unlink(missing_ok=True)   # the window may be gone already
+        threading.Thread(target=watch, daemon=True).start()
+
+    def progress(stage, done, total, **detail):
+        emit(progress=stage, done=done, total=total, file=detail.get("file", ""), speed=detail.get("speed", 0))
+
+    try:
+        config = json.loads(args.config.read_text(encoding="utf-8"))
+        if config.get("launcher_version") != LAUNCHER_VERSION or not isinstance(config.get("public_key"), dict):
+            raise InstallError("Invalid launcher configuration.")
+        config["channel"] = saved_channel(root, config)
+        if args.action == "installed":
+            result = installed_versions(root, config, allow_local=allow_local)
+        elif args.action == "available":
+            result = available_versions(args.channel or config["channel"])
+        elif args.action == "offer":
+            url = channel_manifest_url(config)
+            payload = fetch_manifest(config, allow_local=allow_local, url=url)["payload"]
+            if version_order(payload["version"]) < release_version(FIRST_VERSION):
+                raise InstallError("There is no release for this RS Studio launcher yet.")
+            runtimes, packages = payload["runtimes"], payload["app"]["bytes"] + payload["ffmpeg"]["bytes"]
+            cuda = runtimes.get("cuda")
+            kept = kept_versions(root, config, allow_local=allow_local).get(payload["version"])
+            result = {"version": payload["version"], "manifest_url": url, "notes": payload.get("notes", ""),
+                      # newer than the default version; ready: already installed here
+                      "newer": version_order(payload["version"]) > version_order(default_version(root) or ""),
+                      "ready": bool(kept and ready_release(root, kept, config, allow_local=allow_local)),
+                      "core": {"download_bytes": runtimes["core"]["download_bytes"] + packages},
+                      "cuda": {"download_bytes": cuda["download_bytes"] + packages, **cuda_check(cuda)} if cuda else None,
+                      "models": payload.get("models", [])}
+        elif args.action == "models":
+            envelope = kept_versions(root, config, allow_local=allow_local).get(args.version)
+            active = envelope and ready_release(root, envelope, config, allow_local=allow_local)
+            if not active:
+                raise InstallError(f"RS Studio {args.version} is not installed here.")
+            offered = {model["id"] for model in active.get("models", [])}
+            ids = [model for model in args.ids if model in offered]
+            result = {"failed": download_models(root, active, ids, cancel, progress) if ids else []}
+        elif args.action == "install":
+            envelope = None if args.manifest_url else kept_versions(root, config, allow_local=allow_local).get(args.version)
+            if envelope is None:
+                url = args.manifest_url or next((row["manifest_url"] for row in available_versions("preview")
+                                                 if row["version"] == args.version), None)
+                if url is None:
+                    raise InstallError(f"RS Studio {args.version} is not offered.")
+                envelope = fetch_manifest(config, allow_local=allow_local, url=url)
+            if envelope["payload"]["version"] != args.version:
+                raise InstallError(f"That manifest is for RS Studio {envelope['payload']['version']}, not {args.version}.")
+            install(root, envelope, config, cancel, progress, runtime=args.runtime, repair=args.repair,
+                    activate=args.default, allow_local=allow_local)
+            result = {"version": args.version, "runtime": args.runtime, "default": default_version(root) == args.version}
+        elif args.action == "remove":
+            result = {"version": args.version, "in_use": remove(root, args.version, config, allow_local=allow_local)}
+        elif args.action == "default":
+            busy = set_default(root, args.version, config, allow_local=allow_local, only=args.only)
+            result = {"version": args.version, "in_use": busy}
+        elif args.action == "command":
+            version = args.version or default_version(root)
+            envelope = kept_versions(root, config, allow_local=allow_local).get(version) if version else None
+            if envelope is None:
+                raise InstallError(f"RS Studio {version} is not installed here." if version else "RS Studio is not installed here.")
+            if version_order(version) < release_version(FIRST_VERSION):
+                raise InstallError(f"RS Studio {version} is from before this window. Update it in setup.")
+            active = ready_release(root, envelope, config, allow_local=allow_local)
+            if active is None:
+                raise InstallError(f"RS Studio {version} is not completely installed. Repair it in setup.")
+            app = Path(active["app_dir"])
+            # The server of the window (standalone.py --serve), from 0.5.0-rc.5 on.
+            result = {"version": version, "runtime": active["runtime"], "python": str(environment_python(Path(active["environment"]))),
+                      "args": [str(app / "standalone.py"), "--serve"], "cwd": str(app),
+                      "env": app_variables(root, app, Path(active["ffmpeg_dir"])), "unset": list(LEAKED_VARIABLES)}
+        else:
+            envelope = kept_versions(root, config, allow_local=allow_local).get(args.version)
+            active = envelope and ready_release(root, envelope, config, allow_local=allow_local)
+            result = {"version": args.version, "ready": bool(active)}
+            if active and args.deep:
+                try:
+                    health_check(root, Path(active["environment"]), Path(active["app_dir"]), Path(active["ffmpeg_dir"]), cancel, progress)
+                except Cancelled:
+                    raise
+                except InstallError as exc:
+                    result = {**result, "ready": False, "error": str(exc)}
+        emit(result=result)
+        return 0
+    except Exception as exc:
+        emit(error=str(exc) or type(exc).__name__, cancelled=isinstance(exc, Cancelled))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

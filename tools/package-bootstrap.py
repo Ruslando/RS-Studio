@@ -255,7 +255,7 @@ def main():
     for directory in ("src/rs_studio", "web", "assets", "licenses", "bootstrap", "docs", "presets"):
         app_files.update(source_files(ROOT / directory, directory + "/"))
     for file in ("LICENSE", "NOTICE", "README.md", "pyproject.toml", "uv.lock", "standalone.py", "tools/fetch-ffmpeg.py",
-                 "tools/fetch-fonts.py", "tools/package-bootstrap.py", "tools/try-bootstrap.py", "rs-bootstrap.spec"):
+                 "tools/fetch-fonts.py", "tools/package-bootstrap.py", "rs-installer.spec"):
         app_files[file] = ROOT / file
     ffmpeg_files = {name: path for name, path in source_files(args.ffmpeg, "").items() if name != "ffplay.exe"}
 
@@ -267,7 +267,7 @@ def main():
     ffmpeg_name = f"RS-Studio-ffmpeg-{platform_id()}.zip"
     ffmpeg = write_zip(args.output / ffmpeg_name, ffmpeg_files)
     ffmpeg.update(id="ffmpeg", url=base_url + ffmpeg_name)
-    payload = {"schema": 2, "launcher_min": 4 if args.channel == "preview" else 2, "channel": args.channel, "version": args.version, "platform": platform_id(), "python": python,
+    payload = {"schema": 3,"launcher_min": 4 if args.channel == "preview" else 2, "channel": args.channel, "version": args.version, "platform": platform_id(), "python": python,
                "app": app, "ffmpeg": ffmpeg, "runtimes": runtimes}
     if args.notes:
         payload["notes"] = args.notes.read_text(encoding="utf-8").strip()
