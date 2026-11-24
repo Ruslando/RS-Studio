@@ -20,11 +20,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Auto-restart the server when source code changes (development).",
     )
 
-    # Same server, in a native window instead of a browser tab. Worth having as a
-    # command and not only as the packaged build's entry point: a window can ask
-    # its own question before it closes, and a browser tab can only ever show the
-    # browser's "leave site?" prompt.
-    sub.add_parser("app", help="Run the desktop window (server + native window).")
+    # Same server, in RS Studio's window (launcher/, Electron) instead of a browser tab:
+    # a window can ask its own question before it closes, and a browser tab can only
+    # ever show the browser's "leave site?" prompt.
+    sub.add_parser("app", help="Open this checkout in RS Studio's window (needs Node.js: npm install in launcher/).")
 
     p_an = sub.add_parser("analyze", help="Analyze one file and write notes JSON.")
     p_an.add_argument("audio", help="Path to a song or already-separated stem.")
@@ -61,6 +60,23 @@ def _run_analyze(args: argparse.Namespace) -> None:
         print(f"  ! {w}")
 
 
+def _run_window() -> None:
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    launcher = Path(__file__).resolve().parents[2] / "launcher"
+    npm = shutil.which("npm")
+    if not npm or not (launcher / "node_modules" / "electron").is_dir():
+        raise SystemExit(f"The window needs Node.js and its packages: cd {launcher}, then npm install")
+    # The server runs on this Python, with the CPU or the NVIDIA libraries it has. Started
+    # from inside an editor that is an Electron app, Electron would run as plain Node.
+    env = {key: value for key, value in os.environ.items() if key != "ELECTRON_RUN_AS_NODE"}
+    env["RS_STUDIO_PYTHON"] = sys.executable
+    raise SystemExit(subprocess.call([npm, "start"], cwd=launcher, env=env))
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
@@ -71,9 +87,7 @@ def main() -> None:
         print(f"Serving on http://{args.host}:{args.port}")
         server.serve(host=args.host, port=args.port, reload=args.reload)
     elif args.command == "app":
-        from . import desktop
-
-        desktop.launch()
+        _run_window()
     elif args.command == "analyze":
         _run_analyze(args)
     else:

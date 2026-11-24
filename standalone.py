@@ -1,4 +1,4 @@
-"""Entry point for the installed app (bootstrap venv or PyInstaller build), or an audio worker."""
+"""Entry point for an installed version: the window's server (--serve), setup's checks, or an audio worker."""
 import json
 import multiprocessing
 import os
@@ -21,7 +21,7 @@ def _bootstrap_check(destination: Path) -> int:
         sys.stderr = sink
     modules = ("torch", "torchaudio", "torchcodec", "torchvision", "llvmlite.binding", "onnxruntime",
                "scipy", "librosa", "soundfile", "demucs", "basic_pitch", "torchcrepe",
-               "piano_transcription_inference", "transformers", "mt3_infer", "webview")
+               "piano_transcription_inference", "transformers", "mt3_infer")
     steps = 5 + len(modules)
     done = [0]
 
@@ -109,8 +109,7 @@ if __name__ == "__main__":
         raise SystemExit(_bootstrap_check(Path(sys.argv[2])))
     if len(sys.argv) == 4 and sys.argv[1] == "--download-models":
         raise SystemExit(_download_models(sys.argv[2].split(","), Path(sys.argv[3])))
-    if sys.argv[1:] == ["--serve"]:   # the Electron shell's server (launcher/main.js)
+    if sys.argv[1:] == ["--serve"]:   # the window's server (launcher/main.js)
         from rs_studio.desktop import serve_for_shell
         serve_for_shell()
-    from rs_studio.desktop import launch
-    launch()
+    raise SystemExit("RS Studio opens in its window, which starts this program with --serve.")

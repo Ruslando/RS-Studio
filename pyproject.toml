@@ -55,12 +55,6 @@ dependencies = [
     # both encrypted, and the format gives no unencrypted option. Imported
     # lazily, inside the export path.
     "cryptography>=50.0.0",
-    # Native desktop window. Windows resolves to the OS-provided WebView2.
-    # Linux has no system web view a Python package can count on, so it brings
-    # Qt WebEngine along (pywebview's qt extra); without a working backend
-    # desktop.launch() falls back to a browser.
-    "pywebview>=5",
-    "pywebview[qt]>=5; sys_platform == 'linux'",
 ]
 
 [project.scripts]
@@ -80,7 +74,7 @@ where = ["src"]
 # Rocksmith export: flat-model files, Wwise project templates, default tones.
 "rs_studio.rocksmith" = ["res/*"]
 
-# Build-time tooling for the standalone desktop build (PyInstaller .spec). Kept
+# Build-time tooling for the installer the window brings (rs-installer.spec). Kept
 # in a dev group so it's tracked and survives `uv sync` (which exact-syncs and
 # would otherwise prune anything not declared here), without weighing down the
 # runtime dependency set.
