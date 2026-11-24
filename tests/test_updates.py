@@ -34,32 +34,14 @@ class UpdateTests(unittest.TestCase):
                 state = updates.check()
             self.assertEqual((state["supported"], state["can_install"], state["available"]), (False, False, available))
 
-    def test_installation_config_and_launcher_are_found(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, "bootstrap-release.json").write_text(json.dumps({"manifest_url": "https://example.com/m.json"}))
-            env = {"RS_STUDIO_INSTALL_ROOT": tmp, "RS_STUDIO_LAUNCHER": json.dumps(["RS Studio.exe"])}
-            with patch.dict(os.environ, env, clear=True):
-                self.assertEqual(updates._config()["manifest_url"], "https://example.com/m.json")
-                self.assertEqual(updates._launcher(), ["RS Studio.exe"])
-
-    def test_runtime_reports_the_installed_build_and_whether_cuda_can_be_added(self):
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(updates.runtime(), {"supported": False})  # a source run
-        runtimes = {"core": {"download_bytes": 100}, "cuda": {"download_bytes": 350, "cuda_archs": [86]}}
-        with tempfile.TemporaryDirectory() as tmp:
-            Path(tmp, "current.json").write_text(json.dumps({"payload": {"runtimes": runtimes}, "runtime": "core"}))
-            env = {"RS_STUDIO_INSTALL_ROOT": tmp, "RS_STUDIO_LAUNCHER": json.dumps(["RS Studio"])}
-            for launcher_version, can_install in ((2, False), (3, True)):  # --runtime exists from launcher 3
-                Path(tmp, "bootstrap-release.json").write_text(json.dumps({"launcher_version": launcher_version}))
-                with patch.dict(os.environ, env, clear=True):
-                    state = updates.runtime()
-                self.assertEqual((state["runtime"], state["can_install"]), ("core", can_install))
-                self.assertEqual(state["cuda"]["extra_bytes"], 250)
-                self.assertIn("useful", state["cuda"])
-
-    def test_update_without_launcher_is_refused(self):
-        with patch.dict(os.environ, {}, clear=True), self.assertRaises(RuntimeError):
-            updates.start_install()
+    def test_an_installation_learns_of_a_newer_release_which_its_window_installs(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"RS_STUDIO_INSTALL_ROOT": tmp}, clear=True):
+            Path(tmp, "bootstrap-release.json").write_text(json.dumps({"launcher_version": 4, "channel": "stable"}))
+            with patch.object(updates, "_installer") as installer:
+                for latest, available in (("99.0.0", True), (updates.__version__, False), ("0.0.1", False)):
+                    installer.return_value.fetch_manifest.return_value = {"payload": {"version": latest, "notes": "New"}}
+                    state = updates.check()
+                    self.assertEqual((state["supported"], state["can_install"], state["available"]), (True, True, available))
 
     def test_channel_is_persisted_without_changing_installer_trust(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"RS_STUDIO_INSTALL_ROOT": tmp}, clear=True):
@@ -71,30 +53,15 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text()), {**config, "channel": "preview"})
             self.assertEqual(updates.set_channel("stable")["channel"], "stable")
 
-    def test_old_launcher_and_invalid_channel_are_rejected(self):
-        with patch.object(updates, "_config", return_value={"launcher_version": 3}):
-            self.assertFalse(updates.channel_state()["can_change_channel"])
-            with self.assertRaises(RuntimeError):
-                updates.set_channel("preview")
-            for invalid in ("nightly", None, []):
-                with self.assertRaises(ValueError):
-                    updates.set_channel(invalid)
+    def test_an_invalid_channel_is_rejected(self):
+        for invalid in ("nightly", None, []):
+            with self.assertRaises(ValueError):
+                updates.set_channel(invalid)
 
     def test_source_channel_survives_restart(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"RS_STUDIO_DATA_ROOT": tmp}, clear=True):
             updates.set_channel("preview")
-            self.assertEqual(updates.channel_state(), {"channel": "preview", "can_change_channel": True})
-
-    def test_returning_to_regular_releases_offers_older_stable(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"RS_STUDIO_INSTALL_ROOT": tmp}, clear=True):
-            Path(tmp, "bootstrap-release.json").write_text(json.dumps({"launcher_version": 4, "channel": "stable"}))
-            Path(tmp, "current.json").write_text(json.dumps({"payload": {"channel": "preview"}}))
-            with patch.object(updates, "_installer") as installer:
-                installer.return_value.fetch_manifest.return_value = {"payload": {"version": "0.2.3-alpha"}}
-                self.assertTrue(updates.check()["available"])
-                Path(tmp, "current.json").write_text(json.dumps({"payload": {"channel": "stable"}}))
-                self.assertFalse(updates.check()["available"])
-
+            self.assertEqual(updates.channel_state(), {"channel": "preview"})
 
 if __name__ == "__main__":
     unittest.main()

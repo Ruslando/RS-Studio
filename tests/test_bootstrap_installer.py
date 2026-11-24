@@ -1,14 +1,17 @@
 import base64
 import hashlib
 import http.server
+import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 import zipfile
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,9 +19,9 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bootstrap"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import installer
-import launcher
-from launcher import InstallerWindow
+import test_electron_shell
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -52,19 +55,6 @@ def fake_environment(root, runtime, environment, app, wheels, payload, cancel, p
 
 
 class InstallerTests(unittest.TestCase):
-    def test_launcher_uses_saved_channel_and_embedded_trust_key(self):
-        embedded = self.root / "embedded-config.json"
-        config = {"launcher_version": 4, "public_key": self.public, "manifest_url": "https://example.com/stable"}
-        embedded.write_text(json.dumps(config))
-        self.destination.mkdir()
-        (self.destination / "bootstrap-release.json").write_text(json.dumps({
-            "launcher_version": 3, "public_key": {"n": "untrusted"},
-            "manifest_url": "https://example.com/other", "channel": "preview"}))
-        with patch("sys.argv", ["launcher.py", "--config", str(embedded), "--install-root", str(self.destination), "--launch"]), \
-                patch("builtins.open"), \
-                patch.object(launcher, "InstallerWindow") as window:
-            launcher.main()
-        self.assertEqual(window.call_args.args[0], {**config, "channel": "preview"})
 
     def test_preview_version_order_matches_release_progression(self):
         versions = ["0.3.0-alpha", "0.5.0.dev20261018190000", "0.5.0.dev20261018190100", "0.5.0-alpha", "0.5.0-beta.2", "0.5.0-rc.1", "0.5.0"]
@@ -118,7 +108,7 @@ class InstallerTests(unittest.TestCase):
         self.destination = self.root / "installation"
         self.cancel = threading.Event()
         self.config = {"launcher_version": 2, "public_key": self.public, "manifest_url": self.base + "/manifest.json"}
-        self.payload = {"schema": 2, "launcher_min": 2, "platform": installer.platform_id(), "version": "1.0", "python": "3.12.13",
+        self.payload = {"schema": 2, "launcher_min": 2, "platform": installer.platform_id(), "version": "1.0.0", "python": "3.12.13",
                         "app": self.package("app", {"src/rs_studio/__init__.py": b"__version__ = '1.0'", "web/index.html": b"<html></html>",
                                                     "requirements/core.txt": b"numpy==1.26.4", "requirements/cuda.txt": b"torch @ cuda"}),
                         "ffmpeg": self.package("ffmpeg", {"ffmpeg.exe": b"ffmpeg", "avcodec.dll": b"codec"}),
@@ -150,137 +140,11 @@ class InstallerTests(unittest.TestCase):
         return installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
                                  runtime=runtime, allow_local=True, probe=probe, prepare=fake_environment)
 
-    def test_window_fetches_manifest_but_does_not_open_before_install(self):
-        window = InstallerWindow(self.config, self.destination, allow_local=True)
-        with patch('launcher.launch') as open_app:
-            window._perform()
-            self.assertEqual(window.status()['state'], 'ready')
-            open_app.assert_not_called()
-            with patch('launcher.install_release', side_effect=installer.InstallError('missing DLL')):
-                window._perform()
-            self.assertEqual(window.status()['state'], 'error')
-            open_app.assert_not_called()
-            with patch('launcher.install_release', return_value=self.payload):
-                window._perform()
-            # Installed: setup asks about shortcuts and opening instead of starting the app.
-            self.assertEqual(window.status()['state'], 'done')
-            open_app.assert_not_called()
-
-    @unittest.skipUnless(os.name == "nt", "Start menu and desktop shortcuts are Windows-only")
-    def test_finish_creates_chosen_shortcuts_and_opens_only_on_request(self):
-        window = InstallerWindow(self.config, self.destination, allow_local=True, relaunch=["--allow-local"])
-        window._active = {"app_dir": "app", "version": "1.0"}
-        for start_menu, desktop, open_app in ((True, False, False), (False, True, True)):
-            window._set("done", "RS Studio is installed.")
-            with patch("launcher.create_shortcut") as shortcut, patch("launcher.launch") as opened,                     patch("launcher.os.name", "nt"), patch.object(window, "_destroy") as closed:
-                window._finish(start_menu, desktop, open_app)
-            folders = [call.args[0] for call in shortcut.call_args_list]
-            self.assertEqual(folders, ["Programs"] * start_menu + ["Desktop"] * desktop)
-            self.assertEqual(shortcut.call_args.args[1][-4:], ["--allow-local", "--install-root", str(self.destination), "--launch"])
-            self.assertEqual(opened.called, open_app)
-            closed.assert_called_once()
-
-    def test_setup_recognises_what_is_in_the_folder(self):
-        window = InstallerWindow(self.config, self.destination, allow_local=True)
-        window._inspect()
-        self.assertEqual(window.status()["kind"], "install")
-        self.destination.mkdir()
-        (self.destination / "installer.lock").write_bytes(b"0")
-        window._inspect()
-        self.assertEqual(window.status()["kind"], "continue")
-        self.install()
-        with patch("launcher.fetch_manifest", side_effect=OSError("offline")):
-            other = InstallerWindow(self.config, self.destination, allow_local=True)
-            other._inspect()  # installed: Open works offline, Repair needs the release
-        self.assertEqual(other.status()["kind"], "installed")
-        self.assertEqual(other.status()["installed_version"], "1.0")
-        foreign = self.root / "foreign"
-        foreign.mkdir()
-        (foreign / "notes.txt").write_text("x")
-        window._destination = foreign
-        window._inspect()
-        self.assertEqual(window.status()["kind"], "occupied")
-
-    def test_chosen_folder_follows_installer_conventions(self):
-        import launcher
-        empty, used = self.root / "empty", self.root / "Programs"
-        empty.mkdir()
-        used.mkdir()
-        (used / "other.exe").write_bytes(b"x")
-        self.assertEqual(launcher.install_target(empty), empty)
-        self.assertEqual(launcher.install_target(self.root / "new"), self.root / "new")
-        self.assertEqual(launcher.install_target(used), used / "RS Studio")
-        self.install()
-        self.assertEqual(launcher.install_target(self.destination), self.destination)
-
-    def test_repair_rechecks_libraries(self):
-        window = InstallerWindow(self.config, self.destination, allow_local=True)
-        window._inspect()
-        with patch("launcher.install_release", return_value=self.payload) as install, patch("threading.Thread"):
-            window.repair()
-            window._perform(True)
-        self.assertTrue(install.call_args.kwargs["repair"])
-        self.assertEqual(window.status()["message"], "RS Studio is repaired.")
-
-    def test_window_ready_installation_starts_without_network(self):
-        active = self.install()
-        window = InstallerWindow(self.config, self.destination, fixed=True, allow_local=True)
-        with patch('launcher.fetch_manifest', side_effect=AssertionError('offline')), patch('launcher.launch') as open_app:
-            window._perform()
-            open_app.assert_called_once()
-            self.assertEqual(open_app.call_args.args[:2], (self.destination, active))
-            self.assertEqual(open_app.call_args.args[2][-1], "--launch")  # the app can start its own update
-
-    def test_update_mode_installs_newer_release_and_reopens(self):
-        self.install()
-        newer = dict(self.payload, version="1.1")
-        (self.server_root / "manifest.json").write_text(json.dumps(self.sign(newer)), encoding="utf-8")
-        window = InstallerWindow(self.config, self.destination, fixed=True, update=True, allow_local=True)
-        with patch("launcher.launch") as opened, patch.object(window, "_start") as start:
-            window._inspect()
-            start.assert_called_once_with(False, repair=False)  # core stays core; an update, not a repair
-            with patch("launcher.install_release", return_value=dict(newer, runtime="core")) as install:
-                window._perform(False)
-        self.assertEqual(install.call_args.args[1]["payload"]["version"], "1.1")
-        opened.assert_called_once()
-
-    def test_update_mode_without_newer_release_just_reopens(self):
-        self.install()
-        window = InstallerWindow(self.config, self.destination, fixed=True, update=True, allow_local=True)
-        with patch("launcher.launch") as opened, patch("launcher.install_release") as install:
-            window._inspect()
-        install.assert_not_called()
-        opened.assert_called_once()
 
     def test_installation_keeps_setup_configuration_for_update_checks(self):
         self.install()
         self.assertEqual(json.loads((self.destination / "bootstrap-release.json").read_text()), self.config)
 
-    def test_window_offers_cuda_with_check_result(self):
-        window = InstallerWindow(self.config, self.destination, allow_local=True)
-        with patch("launcher.cuda_check", return_value={"useful": True, "reason": "GPU found"}):
-            window._perform()
-        status = window.status()
-        packages = self.payload["app"]["bytes"] + self.payload["ffmpeg"]["bytes"]
-        self.assertEqual(status["core"]["download_bytes"], self.payload["runtimes"]["core"]["download_bytes"] + packages)
-        self.assertEqual(status["cuda"]["download_bytes"], self.payload["runtimes"]["cuda"]["download_bytes"] + packages)
-        self.assertTrue(status["cuda"]["useful"])
-        with patch("launcher.install_release", return_value=self.payload) as install, patch("launcher.launch"), \
-                patch("threading.Thread"):
-            window.install(cuda=True)
-            window._perform()
-        self.assertEqual(install.call_args.kwargs["runtime"], "cuda")
-
-    def test_window_refuses_cuda_without_a_usable_gpu(self):
-        window = InstallerWindow(self.config, self.destination, allow_local=True)
-        with patch("launcher.cuda_check", return_value={"useful": False, "reason": "No NVIDIA graphics card found."}):
-            window._perform()
-        self.assertFalse(window.status()["cuda"]["useful"])
-        with patch("launcher.install_release", return_value=self.payload) as install, patch("launcher.launch"), \
-                patch("threading.Thread"):
-            window.install(cuda=True)  # the page greys the box out; a stale page must not get past that
-            window._perform()
-        self.assertEqual(install.call_args.kwargs["runtime"], "core")
 
     def offer_models(self):
         self.payload["models"] = [{"id": "demucs", "label": "Demucs", "kind": "Stem separation", "size": 5},
@@ -296,48 +160,12 @@ class InstallerTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(installer.InstallError):
                 installer.validate_manifest(self.sign({**self.payload, "models": [bad]}), self.config, allow_local=True)
 
-    def test_chosen_models_are_fetched_after_the_installation_is_active(self):
-        self.offer_models()
-        window = InstallerWindow(self.config, self.destination, allow_local=True)
-        with patch("launcher.cuda_check", return_value={"useful": False, "reason": "none"}):
-            window._perform()
-        self.assertEqual([model["id"] for model in window.status()["models"]], ["demucs", "mt3"])
-        order = []
-        with patch("launcher.install_release", side_effect=lambda *a, **k: order.append("install") or self.payload), \
-                patch("launcher.download_models", side_effect=lambda *a: order.append(a[2]) or ["MR-MT3"]) as fetch, \
-                patch("threading.Thread"):
-            window.install(models=["mt3", "not-in-this-release"])
-            window._perform()
-        self.assertEqual(order, ["install", ["mt3"]])  # only what the release offers, and only afterwards
-        fetch.assert_called_once()
-        status = window.status()
-        self.assertEqual((status["state"], status["models_failed"]), ("done", ["MR-MT3"]))  # a failed model is not a failed install
-
-    def test_settings_can_add_cuda_to_the_installed_release(self):
-        self.install()
-        newer = dict(self.payload, version="2.0")  # what the network would offer: adding CUDA must not update
-        (self.server_root / "manifest.json").write_text(json.dumps(self.sign(newer)), encoding="utf-8")
-        for useful, expected in ((True, "cuda"), (False, None)):
-            with self.subTest(useful=useful):
-                window = InstallerWindow(self.config, self.destination, fixed=True, switch="cuda", allow_local=True)
-                with patch("launcher.cuda_check", return_value={"useful": useful, "reason": "GPU"}), \
-                        patch("launcher.install_release", return_value=self.payload) as install, \
-                        patch("launcher.launch") as opened, patch.object(window, "_destroy"), patch("threading.Thread"):
-                    window._inspect()
-                    if window._busy:  # _inspect started the installation; its thread is patched out
-                        window._perform()
-                if expected:
-                    self.assertEqual(install.call_args.kwargs["runtime"], expected)
-                    self.assertEqual(install.call_args.args[1]["payload"]["version"], "1.0")
-                else:
-                    install.assert_not_called()  # no usable GPU: nothing to install
-                opened.assert_called()           # either way RS Studio comes back
 
     def test_cuda_environment_is_separate_and_remembered(self):
         core = self.install()
         cuda = self.install(runtime="cuda")
         self.assertNotEqual(core["environment"], cuda["environment"])
-        self.assertEqual(Path(cuda["environment"]).name, "cuda")
+        self.assertTrue(Path(cuda["environment"]).name.startswith("cuda-"))
         self.assertEqual(installer.installed_release(self.destination, self.config, allow_local=True), cuda)
         with self.assertRaises(installer.InstallError):
             self.install(runtime="rocm")
@@ -440,11 +268,13 @@ class InstallerTests(unittest.TestCase):
                           allow_local=True, probe=lambda *args: None, prepare=fake_environment)
         self.assertEqual(set(fetched), {"torch-2.1-py3-none-any.whl"})
 
-    def test_failed_check_rebuilds_libraries_next_time(self):
+    def test_failed_check_after_setting_up_libraries_rebuilds_them_next_time(self):
         active = self.install()
         (self.destination / "current.json").unlink()
-        with self.assertRaises(installer.InstallError):
-            self.install(probe=lambda *args: (_ for _ in ()).throw(installer.InstallError("DLL load failed")))
+        with self.assertRaises(installer.InstallError):   # a repair sets the libraries up again
+            installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
+                              repair=True, allow_local=True, prepare=fake_environment,
+                              probe=lambda *args: (_ for _ in ()).throw(installer.InstallError("DLL load failed")))
         self.assertEqual(len(installer.missing_wheels(Path(active["environment"]), self.payload, "core")), 2)
 
     def test_repair_restores_a_library_the_receipt_still_lists(self):
@@ -570,12 +400,330 @@ class InstallerTests(unittest.TestCase):
                 installer.checked_url(url, allow_local=True)
         with self.assertRaisesRegex(installer.InstallError, "newer RS Studio installer"):
             installer.validate_manifest(self.envelope, dict(self.config, launcher_version=1), allow_local=True)
-        for field, value in (("platform", "another-system"), ("schema", self.payload["schema"] + 1)):
+        self.assertIn(2, installer.SCHEMAS, "an installation from before 1.0 is still read, to update it")
+        for field, value in (("platform", "another-system"), ("schema", max(installer.SCHEMAS) + 1)):
             with self.subTest(field), self.assertRaisesRegex(installer.InstallError, "not compatible with this computer"):
                 installer.validate_manifest(self.sign({**self.payload, field: value}), self.config, allow_local=True)
         self.payload["runtimes"]["core"]["requirements"] = "../outside.txt"
         with self.assertRaises(installer.InstallError):
             installer.validate_manifest(self.sign(self.payload), self.config, allow_local=True)
+
+    def release(self, version, torch=b"cpu torch" * 30, app=None):
+        """Sign another release; a torch of other bytes is another library set."""
+        self.payload["version"] = version
+        self.payload["runtimes"]["core"] = self.runtime("core.txt", {"numpy-1.0-py3-none-any.whl": b"numpy" * 40,
+                                                                     f"torch-{len(torch)}-py3-none-any.whl": torch})
+        if app:
+            self.payload["app"] = self.package(app, {"src/rs_studio/__init__.py": app.encode(), "web/index.html": b"<html></html>",
+                                                     "requirements/core.txt": b"numpy", "requirements/cuda.txt": b"torch"})
+        self.envelope = self.sign(self.payload)
+
+    def install_kept(self, activate=False, fetched=None):
+        report = (lambda stage, done, total, **detail: fetched.append(detail.get("file")) if stage == "Downloading" else None) \
+            if fetched is not None else (lambda *args, **detail: None)
+        return installer.install(self.destination, self.envelope, self.config, self.cancel, report, activate=activate,
+                                 allow_local=True, probe=lambda *args: None, prepare=fake_environment)
+
+    def versions(self):
+        return [(row["version"], row["default"], row["ready"])
+                for row in installer.installed_versions(self.destination, self.config, allow_local=True)]
+
+    def test_versions_are_kept_side_by_side_without_changing_each_other(self):
+        self.release("1.0.0")
+        first = self.install_kept()
+        self.release("1.1.0", torch=b"new torch" * 40)
+        fetched = []
+        second = self.install_kept(fetched=fetched)
+        self.assertEqual(set(fetched), {"torch-360-py3-none-any.whl"}, "only the changed library; the rest is linked")
+        self.assertNotEqual(first["environment"], second["environment"])
+        site = Path(first["environment"]) / SITE
+        self.assertEqual(sorted(path.name for path in site.iterdir()), ["numpy-1.0.dist-info", "torch-270.dist-info"])
+        self.assertEqual(self.versions(), [("1.1.0", False, True), ("1.0.0", True, True)], "the first stays the default")
+        installer.set_default(self.destination, "1.1.0", self.config, allow_local=True)
+        self.assertEqual(installer.installed_release(self.destination, self.config, allow_local=True)["version"], "1.1.0")
+        with self.assertRaises(installer.InstallError):
+            installer.set_default(self.destination, "9.9.9", self.config, allow_local=True)
+
+    def test_a_failed_update_leaves_the_libraries_it_shares_with_the_running_version(self):
+        self.release("1.0.0", app="app-1")
+        running = self.install_kept()
+        self.release("1.1.0", app="app-2")   # the same libraries, a new app package that fails its check
+        with self.assertRaises(installer.InstallError):
+            installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
+                              activate=False, allow_local=True, prepare=fake_environment,
+                              probe=lambda *args: (_ for _ in ()).throw(installer.InstallError("DLL load failed")))
+        self.assertEqual(self.versions(), [("1.0.0", True, True)], "the running version is still complete")
+        self.assertTrue((Path(running["environment"]) / SITE / "numpy-1.0.dist-info").is_dir())
+
+    def test_removing_a_version_deletes_only_what_no_other_uses(self):
+        self.release("1.0.0", app="app-1")
+        first = self.install_kept()
+        self.release("1.1.0", torch=b"new torch" * 40, app="app-2")
+        second = self.install_kept()
+        self.assertEqual(first["ffmpeg_dir"], second["ffmpeg_dir"])
+        self.assertEqual(installer.remove(self.destination, "1.0.0", self.config, allow_local=True), [])
+        self.assertEqual(self.versions(), [("1.1.0", True, True)], "the default falls to the one left")
+        self.assertFalse(Path(first["app_dir"]).exists())
+        self.assertFalse(Path(first["environment"]).exists())
+        self.assertTrue(Path(second["ffmpeg_dir"]).exists(), "still used by 1.1.0")
+        installer.remove(self.destination, "1.1.0", self.config, allow_local=True)
+        self.assertEqual(self.versions(), [])
+        self.assertFalse((self.destination / "current.json").exists())
+        self.assertEqual([path for kind in ("versions/app", "versions/ffmpeg", "envs") for path in (self.destination / kind).iterdir()], [])
+        with self.assertRaisesRegex(installer.InstallError, "not installed"):
+            installer.remove(self.destination, "1.1.0", self.config, allow_local=True)
+
+    def test_a_manifest_that_cannot_be_read_keeps_every_folder(self):
+        self.release("1.0.0", app="app-1")
+        first = self.install_kept()
+        self.release("1.1.0", app="app-2")
+        self.install_kept()
+        (self.destination / "versions/manifests/broken.json").write_text("{")
+        installer.remove(self.destination, "1.0.0", self.config, allow_local=True)
+        self.assertTrue(Path(first["app_dir"]).exists())
+
+    def old_installation(self):
+        """A folder as setup left it before 1.0: one environment per runtime (envs/core), the
+        version only in current.json, its pywebview launcher beside it, a project in data/."""
+        self.release("0.5.0-rc.4", app="app-old")
+        old = self.install_kept(activate=True)
+        os.replace(old["environment"], self.destination / "envs/core")
+        shutil.rmtree(self.destination / "versions/manifests")
+        (self.destination / "RS Studio.exe").write_bytes(b"old launcher")
+        (self.destination / "data").mkdir(exist_ok=True)
+        (self.destination / "data/song.chart").write_text("my song")
+        return old
+
+    def test_an_installation_from_before_1_0_is_updated_in_place(self):
+        old = self.old_installation()
+        self.assertEqual(self.versions(), [("0.5.0-rc.4", True, False)], "listed, but not started by the window")
+        self.release("1.0.0", torch=b"new torch" * 40, app="app-new")
+        fetched = []
+        new = self.install_kept(activate=True, fetched=fetched)
+        self.assertEqual(set(fetched), {"app-new.zip", "torch-360-py3-none-any.whl"},
+                         "the old libraries are the new environment's start: only what changed is downloaded")
+        self.assertEqual(self.versions(), [("1.0.0", True, True)])
+        for gone in (old["app_dir"], self.destination / "envs/core", self.destination / "RS Studio.exe"):
+            self.assertFalse(Path(gone).exists(), gone)
+        self.assertTrue(Path(new["ffmpeg_dir"]).exists(), "the same FFmpeg, still used")
+        self.assertEqual((self.destination / "data/song.chart").read_text(), "my song")
+
+    def test_offered_versions_start_at_the_first_with_the_format_guard(self):
+        def published(tag, prerelease=False, draft=False):
+            return {"tag_name": tag, "prerelease": prerelease, "draft": draft,
+                    "assets": [{"name": "bootstrap-manifest.json", "browser_download_url": f"https://example.com/{tag}"}]}
+        feed = [published("v0.5.0-rc.4", True), published("v0.5.0-rc.5", True), published("v0.6.0"), published("v0.7.0", draft=True)]
+        with patch.object(installer, "opener") as opener, patch.object(installer, "FIRST_VERSION", "0.5.0-rc.5"):
+            opener.return_value.open.return_value.__enter__.return_value.read.return_value = json.dumps(feed).encode()
+            self.assertEqual([row["version"] for row in installer.available_versions("preview")], ["0.6.0", "0.5.0-rc.5"])
+            self.assertEqual([row["version"] for row in installer.available_versions("stable")], ["0.6.0"])
+
+    def test_the_command_line_installs_lists_and_removes_versions(self):
+        config = self.root / "launcher-config.json"
+        config.write_text(json.dumps({**self.config, "launcher_version": installer.LAUNCHER_VERSION}))
+        def run(*args):
+            out = io.StringIO()
+            with redirect_stdout(out), patch.object(installer, "health_check"), \
+                    patch.object(installer, "install_environment", fake_environment):
+                code = installer.main(["--root", str(self.destination), "--config", str(config), "--allow-local", *args])
+            return code, [json.loads(line) for line in out.getvalue().splitlines()]
+        code, lines = run("install", "2.0", "--from", self.base + "/manifest.json")
+        self.assertEqual((code, lines[-1]), (1, {"error": "That manifest is for RS Studio 1.0.0, not 2.0.", "cancelled": False}))
+        code, lines = run("install", "1.0.0", "--from", self.base + "/manifest.json")
+        self.assertEqual(code, 0)
+        self.assertTrue({"progress", "done", "total", "file", "speed"} <= set(lines[0]))
+        self.assertEqual(lines[-1], {"result": {"version": "1.0.0", "runtime": "core", "default": True}})
+        self.assertEqual(run("installed")[1][-1]["result"][0]["version"], "1.0.0")
+        self.assertEqual(run("verify", "1.0.0")[1][-1], {"result": {"version": "1.0.0", "ready": True}})
+        self.assertEqual(run("models", "1.0.0", "not-in-this-release")[1][-1], {"result": {"failed": []}},
+                         "only the models the release offers are fetched")
+        command = run("command")[1][-1]["result"]
+        active = installer.installed_release(self.destination, self.config, allow_local=True)
+        self.assertEqual((command["version"], command["python"], command["args"][1:], command["cwd"]),
+                         ("1.0.0", str(installer.environment_python(Path(active["environment"]))), ["--serve"], active["app_dir"]))
+        self.assertEqual(command["env"]["RS_STUDIO_DATA_ROOT"], str(self.destination.resolve() / "data"))
+        self.assertIn("PYTHONHOME", command["unset"])
+        self.assertEqual(run("command", "9.9")[1][-1]["error"], "RS Studio 9.9 is not installed here.")
+        self.assertEqual(run("remove", "1.0.0")[1][-1], {"result": {"version": "1.0.0", "in_use": []}})
+        self.assertEqual(run("installed")[1][-1], {"result": []})
+
+    # A version whose app is a stand-in server, reporting how it was started.
+    STUB_APP = b"""import http.server, json, os, sys, threading
+assert sys.argv[1:] == ["--serve"], sys.argv
+seen = {name: os.environ.get(name) for name in ("RS_STUDIO_APP_ROOT", "RS_STUDIO_DATA_ROOT", "RS_STUDIO_SHELL_PID")}
+class Page(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = ("<title>stub</title><pre id=seen>" + json.dumps({**seen, "prefix": sys.prefix, "cwd": os.getcwd()}) + "</pre>").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *args):
+        pass
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+print("RS_STUDIO_READY", server.server_address[1], flush=True)
+threading.Timer(120, os._exit, [0]).start()
+server.serve_forever()
+"""
+
+    def stub_release(self, version, torch=None, app=None):
+        """A signed release of the stand-in app, served as the newest one, and the launcher's
+        config for it (in a file, as the window takes it). Another torch is another
+        environment; app, another standalone.py."""
+        if torch:
+            self.release(version, torch=torch)
+        self.payload["version"] = version
+        self.payload["app"] = self.package("app-" + version, {"standalone.py": app or self.STUB_APP,
+                                                              "src/rs_studio/__init__.py": b"", "web/index.html": b""})
+        self.config["launcher_version"] = installer.LAUNCHER_VERSION
+        self.envelope = self.sign(self.payload)
+        (self.server_root / "manifest.json").write_text(json.dumps(self.envelope), encoding="utf-8")
+        config = self.root / "launcher-config.json"
+        config.write_text(json.dumps(self.config))
+        return config
+
+    def electron_window(self, env=None):
+        """window(*launcher args, wait_for_app) -> (electron, inspector port, page)."""
+        from playwright.sync_api import sync_playwright
+        env = {**test_electron_shell._isolated_env(self.root / "electron"), "RS_STUDIO_ALLOW_LOCAL": "1", **(env or {})}
+        playwright = sync_playwright().start()
+        self.addCleanup(playwright.stop)
+
+        def window(*args, wait_for_app=True):
+            electron, inspect, _browser, page = test_electron_shell.start_electron(env, playwright, args=args, wait_for_app=wait_for_app)
+            self.addCleanup(lambda: electron.poll() is None and (electron.kill(), electron.wait(15)))
+            return electron, inspect, page
+        return window
+
+    @staticmethod
+    def real_environment(root, runtime, environment, app, wheels, payload, cancel, progress):
+        """A real (empty) virtual environment, for the stand-in app; no uv, no downloads. One
+        that is there (linked from another) is kept, as uv keeps it for the same Python."""
+        if not (environment / "pyvenv.cfg").is_file():
+            subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(environment)], check=True)
+
+    @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
+    def test_the_window_starts_the_installed_default_version(self):
+        self.stub_release("1.0.0")
+        active = installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
+                                   allow_local=True, probe=lambda *args: None, prepare=self.real_environment)
+        window = self.electron_window()
+        electron, inspect, page = window("--install-root", str(self.destination))
+        seen = json.loads(page.text_content("#seen"))
+        self.assertEqual(Path(seen["prefix"]).resolve(), Path(active["environment"]).resolve(), "the version's own Python")
+        self.assertEqual((seen["RS_STUDIO_APP_ROOT"], seen["cwd"]), (active["app_dir"], active["app_dir"]))
+        self.assertEqual(seen["RS_STUDIO_DATA_ROOT"], str(self.destination / "data"))
+        self.assertEqual(seen["RS_STUDIO_SHELL_PID"], str(electron.pid), "it goes when the window goes")
+        self.assertEqual(test_electron_shell.main_eval(inspect, "electron.app.getPath('userData')"),
+                         str(self.destination / "data" / ".electron"))
+        electron.kill()
+        electron.wait(15)
+
+        # A version that is not there: the window says so instead of starting anything.
+        _electron, _inspect, page = window("--install-root", str(self.destination), "--version", "9.9", wait_for_app=False)
+        page.wait_for_selector("text=RS Studio 9.9 is not installed here.", timeout=30000)
+        self.assertTrue(page.url.startswith("data:"))
+
+    def setup_window(self, config):
+        """The window on self.destination, in setup."""
+        window = self.window_with_installer()
+        _electron, _inspect, page = window("--install-root", str(self.destination), "--config", str(config), wait_for_app=False)
+        page.wait_for_selector("#install:not([disabled])", timeout=60000)
+        return page
+
+    def window_with_installer(self):
+        """window(...) as electron_window's, running the real installer command line with
+        only uv and the startup check stood in for."""
+        wrapper = self.root / "installer-without-uv.py"
+        wrapper.write_text(f"""import sys
+sys.path[:0] = [{str(Path(installer.__file__).parent)!r}, {str(Path(__file__).parent)!r}]
+import installer, test_bootstrap_installer
+installer.install_environment = test_bootstrap_installer.InstallerTests.real_environment
+installer.health_check = lambda *args, **kwargs: None
+sys.exit(installer.main())
+""")
+        return self.electron_window({"RS_STUDIO_INSTALLER": str(wrapper)})
+
+    def finish_setup_and_open(self, page):
+        page.click("#install")
+        page.wait_for_selector("#install:has-text('Finish'):not([disabled])", timeout=120000)
+        page.click("#install")   # Open RS Studio now
+        page.wait_for_url("http://127.0.0.1:*/", timeout=60000)
+        seen = json.loads(page.text_content("#seen"))
+        active = installer.installed_release(self.destination, self.config, allow_local=True)
+        self.assertEqual(active["version"], installer.FIRST_VERSION)
+        self.assertEqual(Path(seen["prefix"]).resolve(), Path(active["environment"]).resolve())
+
+    @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
+    def test_an_update_installs_in_the_background_and_takes_over_on_the_next_start(self):
+        config = self.stub_release("1.0.0")
+        installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
+                          allow_local=True, probe=lambda *args: None, prepare=self.real_environment)
+        self.stub_release("1.1.0", torch=b"new torch" * 40)
+        window, previous = self.window_with_installer(), []
+
+        def started(expected):
+            for electron in previous:   # one RS Studio at a time: a second start only brings it forward
+                electron.kill()
+                electron.wait(15)
+            electron, _inspect, page = window("--install-root", str(self.destination), "--config", str(config))
+            previous[:] = [electron]
+            seen = json.loads(page.text_content("#seen"))
+            row = next(row for row in installer.installed_versions(self.destination, self.config, allow_local=True)
+                       if row["version"] == expected)
+            active = installer.ready_release(self.destination, installer.kept_versions(
+                self.destination, self.config, allow_local=True)[expected], self.config, allow_local=True)
+            self.assertEqual(Path(seen["prefix"]).resolve(), Path(active["environment"]).resolve(), expected)
+            return page, row
+
+        def update_state(page):
+            return page.evaluate("() => window.desktop.app_update(() => {})")
+
+        page, _ = started("1.0.0")
+        test_electron_shell._until(lambda: update_state(page)["state"] == "ready", 120, "the update was not installed")
+        self.assertEqual(self.versions(), [("1.1.0", False, True), ("1.0.0", True, True)], "beside it, not yet the default")
+
+        # The next start opens the update; once it is up, it is the only version.
+        page, _ = started("1.1.0")
+        test_electron_shell._until(lambda: self.versions() == [("1.1.0", True, True)], 30, "the old version stayed")
+
+        # An update that cannot start: the version before it starts instead, and stays.
+        self.stub_release("1.2.0", torch=b"bad torch" * 50, app=b"raise SystemExit(3)")
+        page.evaluate("() => window.desktop.update_now()")   # this start's own check found nothing newer
+        test_electron_shell._until(lambda: update_state(page)["state"] == "ready", 120, "the update was not installed")
+        started("1.1.0")
+        self.assertEqual(json.loads((self.destination / "update-failed.json").read_text())["version"], "1.2.0")
+        self.assertEqual(self.versions(), [("1.2.0", False, True), ("1.1.0", True, True)])
+
+    @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
+    def test_setup_updates_an_installation_from_before_1_0_keeping_its_projects(self):
+        self.release("0.5.0-rc.4", app="app-old")
+        old = installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
+                                allow_local=True, probe=lambda *args: None, prepare=self.real_environment)
+        os.replace(old["environment"], self.destination / "envs/core")   # as setup left it before 1.0
+        shutil.rmtree(self.destination / "versions/manifests")
+        (self.destination / "data").mkdir(exist_ok=True)
+        (self.destination / "data/song.chart").write_text("my song")
+        page = self.setup_window(self.stub_release(installer.FIRST_VERSION))
+        self.assertEqual((page.text_content("#heading"), page.text_content("#install")), ("Update RS Studio", "Update"))
+        self.assertIn("0.5.0-rc.4 is installed here", page.text_content("#status"))
+        self.finish_setup_and_open(page)
+        self.assertEqual((self.destination / "data/song.chart").read_text(), "my song")
+        self.assertFalse((self.destination / "envs/core").exists())
+
+    @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
+    def test_setup_in_the_window_installs_the_newest_version_and_opens_it(self):
+        page = self.setup_window(self.stub_release(installer.FIRST_VERSION))
+        self.assertEqual((page.text_content("#heading"), page.text_content("#version")), ("Install RS Studio", "v" + installer.FIRST_VERSION))
+        self.assertEqual(page.text_content("#folder"), str(self.destination))
+        page.click("#install")
+        page.wait_for_selector("#install:has-text('Finish'):not([disabled])", timeout=120000)
+        page.click("#install")   # Open RS Studio now
+        page.wait_for_url("http://127.0.0.1:*/", timeout=60000)
+        seen = json.loads(page.text_content("#seen"))
+        active = installer.installed_release(self.destination, self.config, allow_local=True)
+        self.assertEqual(active["version"], installer.FIRST_VERSION)
+        self.assertEqual(Path(seen["prefix"]).resolve(), Path(active["environment"]).resolve())
 
     def test_concurrent_installation_is_rejected(self):
         with installer.installation_lock(self.destination):

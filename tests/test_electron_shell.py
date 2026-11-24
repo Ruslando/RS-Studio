@@ -67,13 +67,15 @@ def main_eval(inspect_port, expression):
                 return result["result"].get("value")
 
 
-def start_electron(env, playwright, output=None):
+def start_electron(env, playwright, output=None, args=(), wait_for_app=True):
     """Electron on launcher/, attached; returns (process, inspector port, browser, app page).
 
-    `output`, a file, takes Electron's and the server's console output.
+    `output`, a file, takes Electron's and the server's console output. `args` go to
+    the launcher (--install-root …). Without wait_for_app, the page may still be the
+    window's own (starting, or why it cannot).
     """
     inspect, cdp = _free_port(), _free_port()
-    electron = subprocess.Popen([str(ELECTRON), f"--inspect={inspect}", f"--remote-debugging-port={cdp}", str(LAUNCHER)],
+    electron = subprocess.Popen([str(ELECTRON), f"--inspect={inspect}", f"--remote-debugging-port={cdp}", str(LAUNCHER), *args],
                                 env=env, stdout=output, stderr=output and subprocess.STDOUT)
 
     def attach():
@@ -86,7 +88,8 @@ def start_electron(env, playwright, output=None):
         # The window opens on a loading page and moves to the app once the server is up.
         # Waited for through Playwright: its sync API only takes in events during its own calls.
         page = _until(lambda: browser.contexts and browser.contexts[0].pages, 30)[0]
-        page.wait_for_url("http://127.0.0.1:*/", timeout=120000)
+        if wait_for_app:
+            page.wait_for_url("http://127.0.0.1:*/", timeout=120000)
     except BaseException:
         electron.kill()
         raise
@@ -134,7 +137,7 @@ class ElectronShellTests(unittest.TestCase):
         self.data = Path(tempfile.mkdtemp(prefix="rs-electron-"))
         self.addCleanup(shutil.rmtree, self.data, ignore_errors=True)
         self.env = _isolated_env(self.data)
-        playwright = sync_playwright().start()
+        self.playwright = playwright = sync_playwright().start()
         self.addCleanup(playwright.stop)
         self.electron, self.inspect, self.browser, self.page = start_electron(self.env, playwright)
         self.addCleanup(self._stop_electron)
@@ -235,7 +238,7 @@ class ElectronShellTests(unittest.TestCase):
         target = self.data / "out" / "a_p.psarc"
         target.parent.mkdir()
         self.stub_save_dialog(str(target))
-        result = self.page.evaluate("""async () => { const api = window.pywebview.api;
+        result = self.page.evaluate("""async () => { const api = window.desktop;
             const chosen = await api.choose_save('a_p.psarc');
             await api.save_file(chosen.id, new Uint8Array([1, 2, 3]).buffer);
             let refused = false;
@@ -349,6 +352,22 @@ class ElectronShellTests(unittest.TestCase):
         page.click("#actionConfirmDiscard")
         self.assertEqual(self.electron.wait(20), 0)
         _until(lambda: _closed(server), 20, "the server outlived the window")
+
+    def test_a_chart_opened_with_rs_studio_opens_in_the_window(self):
+        """The file association starts RS Studio with the file: a second start hands it to
+        the running window, a first start opens it once the app is up."""
+        bundle = self.data / "opened with.chart"
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.write(ROOT / "examples/reference-showcase/project.json", "project.json")
+        loaded = "async () => !!(await import('/store.js')).S.state?.job"
+        subprocess.run([str(ELECTRON), str(LAUNCHER), str(bundle)], env=self.env, timeout=30)
+        self.page.wait_for_selector("#lanes .lane-row")
+        self.assertTrue(self.page.evaluate(loaded))
+
+        self._stop_electron()
+        self.electron, self.inspect, _browser, page = start_electron(self.env, self.playwright, args=[str(bundle)])
+        page.wait_for_selector("#lanes .lane-row", timeout=60000)
+        self.assertTrue(page.evaluate(loaded))
 
     def test_the_server_stops_when_electron_is_killed(self):
         server = self.page.url

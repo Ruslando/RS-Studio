@@ -27,13 +27,33 @@ function showUpdate(data) {
   $("welcomeUpdateVersion").textContent = latest ? latest.latest : "";
 }
 
-async function installUpdate(data) {
-  try {
-    await requestJSON("/api/update/install", { method: "POST" });
-    progressToast("Updating RS Studio", `Version ${data.latest}`).update({ stage: "Downloading", fraction: null });
-  } catch (error) {
-    toast(error.message, 6000, "error");
+// The desktop window installs updates (launcher/main.js): in the background after every
+// start, and through "Update now" while one is followed here, then RS Studio restarts.
+const shell = () => window.desktop;
+let following = null;   // the progress toast of the update "Update now" started
+
+function followUpdate(state) {
+  if (!following || !state) return;
+  if (state.state === "checking" || state.state === "downloading") {
+    following.update({ stage: state.stage || "Checking", fraction: state.total ? state.done / state.total : NaN });
+    return;
   }
+  following.finish();
+  following = null;
+  if (state.state === "ready") window.cwQuitRequested?.(() => shell().restart());   // asks about unsaved work first
+  else if (state.state === "failed") toast("Could not update RS Studio: " + state.message, 8000, "error");
+  else if (state.message) toast(state.message, 8000, "error");   // why it does not update
+  else toast("You are up to date.", 3000);
+}
+
+async function installUpdate(data) {
+  if (!shell()?.update_now) {
+    toast("Updates are installed from the RS Studio window.", 6000, "error");
+    return;
+  }
+  following ??= progressToast("Updating RS Studio", `Version ${data.latest}`);
+  following.update({ stage: "Checking", fraction: NaN });
+  followUpdate(await shell().update_now());
 }
 
 async function openUpdate() {
@@ -56,7 +76,7 @@ async function openUpdate() {
       onOpen: ({ update }) => {
         const controller = new AbortController();
         const { signal } = controller;
-        let savedChannel = "stable", canChange = false;
+        let savedChannel = "stable";
         const report = (error) => {
           if (signal.aborted) return;
           offered = null;
@@ -93,7 +113,7 @@ async function openUpdate() {
             channel.value = savedChannel;
             report(error);
           } finally {
-            if (!signal.aborted) channel.disabled = !canChange;
+            if (!signal.aborted) channel.disabled = false;
           }
         };
         channel.addEventListener("change", changeChannel);
@@ -102,14 +122,12 @@ async function openUpdate() {
             const state = await requestJSON("/api/update/channel", { signal });
             if (signal.aborted) return;
             savedChannel = state.channel;
-            canChange = state.can_change_channel;
             channel.value = savedChannel;
-            channel.title = canChange ? "" : "Run the new RS Studio Setup once to enable update channels.";
             await refresh();
           } catch (error) {
             report(error);
           } finally {
-            if (!signal.aborted) channel.disabled = !canChange;
+            if (!signal.aborted) channel.disabled = false;
           }
         })();
         return () => { channel.removeEventListener("change", changeChannel); controller.abort(); };
@@ -124,6 +142,7 @@ async function openUpdate() {
 
 export function init_updates() {
   $("welcomeUpdateBtn").addEventListener("click", openUpdate);
+  shell()?.app_update?.(followUpdate);
   const generation = checkGeneration;
   fetchUpdate().then(data => { if (generation === checkGeneration) showUpdate(data); }).catch(() => {});
 }

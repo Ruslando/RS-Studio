@@ -167,8 +167,7 @@ function init_theme() {
 }
 
 // Restore must happen before the feature inits read these inputs (see main.js).
-// Interface scale: native webview zoom through the desktop shell (no-op in a plain browser).
-// The shell isn't reachable until pywebview says so, so the saved value is applied then.
+// Interface scale: the window's own zoom, through its bridge (no-op in a plain browser).
 function init_ui_scale() {
   const input = $("uiScale");
   persistSetting(input);
@@ -181,11 +180,11 @@ function init_ui_scale() {
     onDefault: () => { input.value = "1"; input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); },
   }));
   const show = () => { $("uiScaleValue").textContent = `${Number(input.value)}x`; input.setAttribute("aria-valuetext", `${Number(input.value)} times`); };
-  const apply = () => window.pywebview?.api?.set_zoom?.(Number(input.value) || 1);
+  const apply = () => window.desktop?.set_zoom?.(Number(input.value) || 1);
   input.addEventListener("input", show);
   input.addEventListener("change", apply);   // on release: each zoom reflows the whole page
   show();
-  if (window.pywebview?.api) apply(); else window.addEventListener("pywebviewready", apply, { once: true });
+  apply();
 }
 
 export function init_settings() {

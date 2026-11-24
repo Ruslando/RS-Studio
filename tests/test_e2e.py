@@ -823,12 +823,32 @@ class EndToEndTests(unittest.TestCase):
         page.wait_for_function("async () => (await import('/separators.js')).separators.find(model => model.id === 'roformer')?.available")
         page.evaluate("document.getElementById('modelTest').remove()")
 
+    def stand_in_for_the_window(self):
+        """window.desktop as RS Studio's window has it, for its update calls: they are
+        recorded in window.desktopCalls, and window.desktopUpdate(state) reports a state
+        of the update as the window would. Takes effect on the next load."""
+        self.page.add_init_script("""(() => {
+            window.desktopCalls = [];
+            let listener = () => {};
+            window.desktopUpdate = (state) => listener(state);
+            window.desktop = {
+                app_update: (callback) => { listener = callback; return Promise.resolve({ state: 'idle' }); },
+                update_now: () => { window.desktopCalls.push('update_now');
+                    return Promise.resolve({ state: 'downloading', stage: 'Downloading', done: 1, total: 4 }); },
+                restart: () => window.desktopCalls.push('restart'),
+                quit: () => window.desktopCalls.push('quit'),
+            };
+        })()""")
+
+    def desktop_calls(self):
+        return self.page.evaluate("() => window.desktopCalls")
+
+    @unittest.skipIf(ELECTRON_SHELL, "stands in for the window's bridge, which the window has for real")
     def test_update_dialog_checks_both_channels_and_survives_reload(self):
         page = self.page
         page.request.post(self.url + 'api/update/channel', data={'channel': 'stable'})
         self.addCleanup(lambda: page.request.post(self.url + 'api/update/channel', data={'channel': 'stable'}))
-        installs = []
-        page.route('**/api/update/install', lambda route: (installs.append(True), route.fulfill(json={'ok': True})))
+        self.stand_in_for_the_window()
 
         def update_feed(route):
             state = json.loads((self.data / 'update-channel.json').read_text())
@@ -854,7 +874,7 @@ class EndToEndTests(unittest.TestCase):
         page.locator('#actionConfirmModal').screenshot(path=str(shots / 'updates-available.png'))
         self.assertEqual(page.locator('#updateDialogChannel').count(), 1)
         self.assertEqual(page.request.get(self.url + 'api/update/channel').json()['channel'], 'preview')
-        self.assertEqual(installs, [], 'Choosing a channel must not install an update')
+        self.assertEqual(self.desktop_calls(), [], 'Choosing a channel must not install an update')
         page.keyboard.press('Escape')
         expect(page.locator('#updateDialogChannel')).to_have_count(0)
         page.reload()
@@ -874,38 +894,44 @@ class EndToEndTests(unittest.TestCase):
         page.click('#actionConfirmAccept')
         expect(page.locator('#actionConfirmModal')).to_be_hidden()
         expect(page.locator('#settingsModal')).to_be_hidden()
-        self.assertEqual(installs, [])
+        self.assertEqual(self.desktop_calls(), [])
 
-    def test_update_dialog_installs_only_after_confirmation(self):
+    @unittest.skipIf(ELECTRON_SHELL, "stands in for the window's bridge, which the window has for real")
+    def test_update_now_follows_the_windows_download_then_restarts(self):
         page = self.page
-        installs = []
+        self.stand_in_for_the_window()
         page.route('**/api/update', lambda route: route.fulfill(json={
-            'supported': True, 'current': '0.3.0-alpha', 'latest': '0.5.0-rc.1',
+            'supported': True, 'current': '1.0.0', 'latest': '1.1.0',
             'available': True, 'notes': 'Release notes', 'can_install': True}))
-        def install(route):
-            installs.append(route.request.method)
-            route.fulfill(json={'ok': True})
-        page.route('**/api/update/install', install)
+        page.reload()
         page.click('#welcomeUpdateBtn')
         expect(page.locator('#actionConfirmAccept')).to_have_text('Update now')
-        self.assertEqual(installs, [])
         page.click('#actionConfirmCancel')
-        self.assertEqual(installs, [])
+        self.assertEqual(self.desktop_calls(), [], 'only after Update now')
         page.click('#welcomeUpdateBtn')
-        expect(page.locator('#actionConfirmAccept')).to_have_text('Update now')
-        with page.expect_request('**/api/update/install'):
-            page.click('#actionConfirmAccept')
-        self.assertEqual(installs, ['POST'])
+        page.click('#actionConfirmAccept')
+        toast = page.locator('.processing-toast')
+        expect(toast).to_contain_text('Updating RS Studio')
+        expect(toast.locator('.processing-stage')).to_have_text('Downloading · 25%')
+        page.evaluate("() => window.desktopUpdate({ state: 'downloading', stage: 'Installing libraries', done: 3, total: 4 })")
+        expect(toast.locator('.processing-stage')).to_have_text('Installing libraries · 75%')
+        page.evaluate("() => window.desktopUpdate({ state: 'ready', version: '1.1.0' })")
+        page.wait_for_function("() => window.desktopCalls.includes('restart')")
+        self.assertEqual(self.desktop_calls(), ['update_now', 'restart'], 'nothing unsaved: straight to the restart')
 
-    def test_update_dialog_disables_unsupported_channel_changes_and_cleans_up(self):
+    @unittest.skipIf(ELECTRON_SHELL, "stands in for the window's bridge, which the window has for real")
+    def test_a_failed_update_is_reported_and_rs_studio_stays_open(self):
         page = self.page
-        page.route('**/api/update/channel', lambda route: route.fulfill(json={
-            'channel': 'stable', 'can_change_channel': False}))
+        self.stand_in_for_the_window()
+        page.route('**/api/update', lambda route: route.fulfill(json={
+            'supported': True, 'current': '1.0.0', 'latest': '1.1.0',
+            'available': True, 'notes': 'Release notes', 'can_install': True}))
+        page.reload()
         page.click('#welcomeUpdateBtn')
-        expect(page.locator('#actionConfirmMsg')).to_have_text('You are up to date.')
-        expect(page.locator('#updateDialogChannel')).to_be_disabled()
-        expect(page.locator('#updateDialogChannel')).to_have_attribute('title', re.compile('Setup'))
-        page.keyboard.press('Escape')
+        page.click('#actionConfirmAccept')
+        page.evaluate("() => window.desktopUpdate({ state: 'failed', message: 'Not enough free disk space.' })")
+        expect(page.locator('.toast').filter(has_text='Could not update RS Studio: Not enough free disk space.')).to_be_visible()
+        self.assertEqual(self.desktop_calls(), ['update_now'])
 
     def test_update_dialog_shows_manual_update_for_source_copies(self):
         page = self.page

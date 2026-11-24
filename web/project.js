@@ -1234,23 +1234,28 @@ export function init_project() {
 
   // Closing the window. The desktop shell cancels its own close and calls this
   // instead, so the question gets asked in the app's own dialog; it then quits for
-  // real through the bridge. desktop.py asks every time rather than mirroring a
-  // dirty flag over — the page is the only thing that knows, and a mirror that goes
-  // stale loses work silently.
-  window.cwQuitRequested = () => {
+  // real through the bridge. The window (launcher/main.js) asks every time rather than
+  // mirroring a dirty flag over — the page is the only thing that knows, and a mirror that
+  // goes stale loses work silently. `then` is how it goes: quitting, or a restart into an update.
+  window.cwQuitRequested = (then = () => window.desktop.quit()) => {
     confirmLeave().then(async (ok) => {
       if (!ok) return;
       window.cwSaveProjectView?.();
       try { await window.cwFlushPreferences?.(); }
       catch (error) { toast(error.message, 5000, 'error'); return; }
-      window.pywebview.api.quit();
+      then();
     });
   };
   // A browser has no such hook: `beforeunload` buys nothing but its own native
   // prompt, which is all a tab will ever show. It stays for that case only — in
   // the desktop shell it would put a second dialog in front of the real one.
-  window.addEventListener("beforeunload", (e) => { if (!window.pywebview && isDirty()) e.preventDefault(); });
+  window.addEventListener("beforeunload", (e) => { if (!window.desktop && isDirty()) e.preventDefault(); });
 
   showWelcome();
+  // A .chart opened with RS Studio (the desktop window's file association): opened like
+  // File > Open, after the usual question about unsaved work.
+  window.desktop?.on_open_file?.(async (name, bytes) => {
+    if (await confirmLeave()) openProjectFile(new File([bytes], name));
+  });
 }
 import { placeFloating } from "./floating-position.js";

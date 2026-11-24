@@ -1,15 +1,46 @@
 {
   "name": "rs-studio",
   "productName": "RS Studio",
-  "version": "0.1.0",
+  "version": "1.0.0-alpha",
   "private": true,
-  "description": "RS Studio desktop window: starts the local server and shows the app",
+  "description": "RS Studio: installs, updates and opens the app in its own window",
+  "author": "RS Studio",
   "license": "Apache-2.0",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
-    "electron": "45.2.3"
+    "electron": "45.2.3",
+    "electron-builder": "26.18.1"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
+  "build": {
+    "appId": "com.rsstudio.app",
+    "productName": "RS Studio",
+    "directories": { "output": "../dist/launcher" },
+    "files": ["main.js", "preload.js", "setup.js"],
+    "extraResources": [
+      { "from": "../bootstrap/installer.html", "to": "installer.html" },
+      { "from": "../web/fonts", "to": "fonts", "filter": ["*.woff2", "*LICENSE.txt"] },
+      { "from": "../dist/rs-installer", "to": "installer" },
+      { "from": "../dist/bootstrap-release/bootstrap-release.json", "to": "bootstrap-release.json" },
+      { "from": "../LICENSE", "to": "LICENSE" },
+      { "from": "../NOTICE", "to": "NOTICE" }
+    ],
+    "fileAssociations": [
+      { "ext": "chart", "name": "RS Studio project", "description": "RS Studio project" }
+    ],
+    "win": { "target": "nsis", "icon": "../assets/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "RS-Studio-Setup-${version}.${ext}"
+    },
+    "publish": [{ "provider": "github", "owner": "Ruslando", "repo": "RS-Studio" }]
   }
 }

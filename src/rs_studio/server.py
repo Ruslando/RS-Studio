@@ -1465,15 +1465,6 @@ def api_update_check() -> JSONResponse:
         raise HTTPException(status_code=502, detail=f"Could not check for updates: {exc}") from exc
 
 
-@app.post("/api/update/install")
-def api_update_install() -> JSONResponse:
-    try:
-        updates.start_install()
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return JSONResponse({"ok": True})
-
-
 @app.get("/api/update/channel")
 def api_update_channel() -> JSONResponse:
     return JSONResponse(updates.channel_state())
@@ -1485,8 +1476,6 @@ def api_update_set_channel(body: dict) -> JSONResponse:
         return JSONResponse(updates.set_channel(body.get("channel")))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/api/projects/import")
@@ -1641,25 +1630,6 @@ def api_model_pause(model_id: str) -> JSONResponse:
     """Stop a download in flight. Its partial file stays and resumes on demand."""
     models.pause_download(model_id)
     return JSONResponse(models.status())
-
-
-@app.get("/api/runtime")
-def api_runtime() -> JSONResponse:
-    """The installed PyTorch build and whether NVIDIA CUDA can be added to it."""
-    return JSONResponse(updates.runtime())
-
-
-@app.post("/api/runtime/cuda")
-def api_runtime_cuda() -> JSONResponse:
-    """Close RS Studio, let setup add the CUDA build, and reopen."""
-    state = updates.runtime()
-    if not state.get("supported") or not (state.get("cuda") or {}).get("useful"):
-        raise HTTPException(status_code=409, detail="CUDA acceleration is not available on this computer.")
-    try:
-        updates.start_runtime("cuda")
-    except RuntimeError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return JSONResponse({"ok": True})
 
 
 @app.delete("/api/models/{model_id}")

@@ -182,7 +182,7 @@ export function downloadProjectBlob(blob, name) {
 // than one is a zip. A browser has no such question: its own download settings decide,
 // so the file is offered once built.
 export async function chooseExportFile(name) {
-  const shell = window.pywebview?.api;
+  const shell = window.desktop;
   if (!shell?.choose_save) return { name, save: (blob) => downloadProjectBlob(blob, name) };
   const chosen = await shell.choose_save(name);
   if (!chosen) return null;

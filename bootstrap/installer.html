@@ -138,8 +138,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--ring); outl
     </div>
   </div>
   <div class="list" id="finish" hidden>
-    <label class="row simple shortcut"><input type="checkbox" id="start-menu" checked><span>Add to the Start menu</span></label>
-    <label class="row simple shortcut"><input type="checkbox" id="desktop" checked><span>Create a desktop shortcut</span></label>
     <label class="row simple"><input type="checkbox" id="open" checked><span>Open RS Studio now</span></label>
   </div>
 </main>
@@ -154,6 +152,7 @@ const VIEWS = {
   install:   ['Install RS Studio', '', 'Install'],
   continue:  ['Continue installation', '', 'Continue'],
   installed: ['RS Studio is installed', '', 'Open'],
+  update:    ['Update RS Studio', '', 'Update'],
   occupied:  ['Folder is not empty', '', 'Install'],
 };
 const HEADINGS = { checking: 'Preparing setup', installing: 'Installing', error: 'Setup stopped', stopping: 'Stopping',
@@ -229,7 +228,8 @@ function render(data) {
     $('repair').hidden = !(kind === 'installed' && hasComponents);
     const [title, text, action] = VIEWS[kind];
     heading(title, kind === 'installed' ? DONE : '');
-    status(kind === 'installed' ? 'Version ' + data.installed_version + (data.installed_runtime === 'cuda' ? ' · CUDA' : '') : text);
+    status(kind === 'installed' ? 'Version ' + data.installed_version + (data.installed_runtime === 'cuda' ? ' · CUDA' : '')
+           : kind === 'update' ? 'Version ' + data.installed_version + ' is installed here. Your projects, models and settings stay.' : text);
     $('install').textContent = action;
     $('install').disabled = kind === 'occupied' || (kind !== 'installed' && !hasComponents);
     $('cuda').disabled = !cudaUsable;
@@ -244,7 +244,6 @@ function render(data) {
     heading(repaired ? 'Repair complete' : HEADINGS.done, ok ? DONE : '');
     const missed = (data.models_failed || []).join(', ');
     status(!ok ? data.message : missed ? 'Not downloaded: ' + missed + '. Get them in Settings > Models.' : '', ok ? '' : 'error');
-    for (const row of document.querySelectorAll('.shortcut')) row.hidden = !data.shortcuts;
     for (const box of document.querySelectorAll('#finish input')) box.disabled = state === 'finishing';
     $('install').textContent = 'Finish';
     $('install').disabled = state === 'finishing';
@@ -276,15 +275,16 @@ function render(data) {
   $('rate').textContent = data.speed > 0 ? (data.speed / 1048576).toFixed(1) + ' MB/s' + (data.eta != null ? ' · ' + duration(data.eta) : '') : '';
 }
 async function poll() {
-  try { render(await window.pywebview.api.status()); }
+  try { render(await window.desktop.status()); }
   catch (error) { status('Could not communicate with setup. Close this window and start it again.', 'error'); }
   setTimeout(poll, 250);
 }
-window.addEventListener('pywebviewready', () => {
-  const api = window.pywebview.api;
+// The window's bridge (launcher/preload.js) is there before this page's script runs.
+{
+  const api = window.desktop;
   $('install').addEventListener('click', async () => {
     $('install').disabled = true;
-    if (state === 'done') await api.finish($('start-menu').checked, $('desktop').checked, $('open').checked);
+    if (state === 'done') await api.finish($('open').checked);
     else if (state === 'ready' && kind === 'installed') await api.open();
     else {
       const models = kind === 'install' || kind === 'continue' ? chosenModels() : [];
@@ -296,7 +296,7 @@ window.addEventListener('pywebviewready', () => {
   $('browse').addEventListener('click', () => api.browse());
   $('close').addEventListener('click', () => api.quit());
   poll();
-});
+}
 </script>
 </body>
 </html>

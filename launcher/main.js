@@ -1,6 +1,9 @@
-// RS Studio's desktop window: starts the Python server (standalone.py --serve)
-// and shows the app from it. Development only for now: `npm start` here runs the
-// checkout's .venv. Version management and packaging come later.
+// RS Studio's desktop window: installs RS Studio (setup.js) when it is not, starts the
+// Python server (standalone.py --serve) and shows the app from it.
+//   installed (electron-builder): the installation setup chose, else setup
+//   npm start                     the checkout, with its .venv (development)
+//   npm start -- --install-root <folder> [--version <v>] [--config <bootstrap-release.json>]
+//                                 a version installed there (default: the default one), else setup
 "use strict";
 const { app, BrowserWindow, Menu, dialog, ipcMain, screen, session, shell } = require("electron");
 const { spawn } = require("node:child_process");
@@ -8,13 +11,31 @@ const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
+const { Setup } = require("./setup");
 
 const repo = path.resolve(__dirname, "..");
+const packaged = app.isPackaged;
+// A packaged build brings the installer, its trust key, the setup page and its fonts
+// (package.json, build.extraResources); a development run takes them from the checkout.
+const bundled = (...parts) => path.join(process.resourcesPath, ...parts);
 const python = process.env.RS_STUDIO_PYTHON
   || path.join(repo, ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
+const option = (name) => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : undefined; };
+
+// Where setup installed RS Studio, for the next start.
+const installationFile = path.join(app.getPath("appData"), "RS Studio", "installation.json");
+function rememberedRoot() {
+  try { return JSON.parse(fs.readFileSync(installationFile, "utf8")).root || null; } catch { return null; }
+}
+const defaultRoot = path.join(process.platform === "win32" ? process.env.LOCALAPPDATA || app.getPath("appData")
+  : path.join(app.getPath("home"), ".local", "share"), "RS Studio");
+// null: the checkout runs (development).
+const installRoot = option("--install-root") ? path.resolve(option("--install-root"))
+  : packaged ? rememberedRoot() || defaultRoot : null;
 // Chromium's profile (cache, localStorage) lives with the app's data, like the
 // server's (paths.data_root(): the checkout for a source run), not in %APPDATA%.
-app.setPath("userData", path.join(path.resolve(process.env.RS_STUDIO_DATA_ROOT || repo), ".electron"));
+const dataRoot = installRoot ? path.join(installRoot, "data") : path.resolve(process.env.RS_STUDIO_DATA_ROOT || repo);
+app.setPath("userData", path.join(dataRoot, ".electron"));
 app.setAppUserModelId("com.rsstudio.app");
 // No browser menu: its shortcuts (Ctrl+R reload, Ctrl+W close, Ctrl+plus zoom,
 // devtools, Alt for a menu bar) would act on the app behind its back.
@@ -34,14 +55,217 @@ function stopped(message) {
   quit();
 }
 
-function startServer() {
+// A plain page in the window: while starting, or why it could not.
+function showPage(title, text) {
+  const escaped = (value) => value.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(
+    `<title>RS Studio</title><body style="margin:0;height:100vh;display:grid;place-content:center;gap:8px;text-align:center;`
+    + `background:#0c121b;color:#a5abb7;font:14px system-ui,sans-serif"><b style="color:#e6e9ee">${escaped(title)}</b>`
+    + (text ? `<div style="max-width:60ch;white-space:pre-wrap">${escaped(text)}</div>` : "") + "</body>"));
+}
+
+// One action of the installer (bootstrap/installer.py) on an installation; resolves to its
+// result. onProgress gets its progress lines.
+function installer(args, { root = installRoot, onProgress } = {}) {
+  // The trust key comes with the launcher. A development run without --config trusts the
+  // installation's copy, which setup wrote there.
+  const config = option("--config") || (packaged ? bundled("bootstrap-release.json") : path.join(root, "bootstrap-release.json"));
+  // RS_STUDIO_INSTALLER: development and tests only, another script in place of installer.py.
+  const [program, ...base] = packaged ? [bundled("installer", process.platform === "win32" ? "rs-installer.exe" : "rs-installer")]
+    : [python, process.env.RS_STUDIO_INSTALLER || path.join(repo, "bootstrap", "installer.py")];
+  // RS_STUDIO_ALLOW_LOCAL: a test release on loopback, as the app's update check takes it.
+  const local = !packaged && process.env.RS_STUDIO_ALLOW_LOCAL === "1" ? ["--allow-local"] : [];
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, [...base, "--root", root, "--config", config, ...local, ...args],
+      { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+    let last = null;
+    readline.createInterface({ input: child.stdout }).on("line", (line) => {
+      let message;
+      try { message = JSON.parse(line); } catch { return; /* not ours */ }
+      if (!message || typeof message !== "object") return;   // a stray "5" or "null" from a library
+      last = message;
+      if ("progress" in last) onProgress?.(last);
+    });
+    child.on("error", reject);
+    child.on("close", () => (last && "result" in last ? resolve(last.result) : reject(new Error(last?.error || "The installer did not answer."))));
+  });
+}
+
+let setup = null;
+
+// An update that did not start (its version), so it is not tried or downloaded again.
+const failedFile = () => path.join(installRoot, "update-failed.json");
+function failedVersion() {
+  try { return JSON.parse(fs.readFileSync(failedFile(), "utf8")).version; } catch { return null; }
+}
+
+// The first page: the app when a version is ready, else setup. A version asked for by
+// name (--version) that is not there is only reported.
+async function start() {
+  if (!installRoot) {
+    startServer({ python, args: [path.join(repo, "standalone.py"), "--serve"], cwd: repo, env: {}, unset: [] });
+    return;
+  }
+  try {
+    if (option("--version")) {
+      startServer(await installer(["command", option("--version")]));
+      return;
+    }
+    // A newer version, installed beside the default by an update, takes over on this
+    // start. It becomes the default once it is up; the default starts if it cannot.
+    const rows = await installer(["installed"]);   // newest first
+    const current = rows.find((row) => row.default), newest = rows.find((row) => row.ready);
+    if (current && newest && rows.indexOf(newest) < rows.indexOf(current) && newest.version !== failedVersion()) {
+      try {
+        startServer(await installer(["command", newest.version]), { fallback: true });
+        return;
+      } catch (error) {
+        fs.writeFileSync(failedFile(), JSON.stringify({ version: newest.version, error: error.message }));
+      }
+    }
+    startServer(await installer(["command"]));
+  } catch (error) {
+    if (option("--version")) showPage("RS Studio cannot start", error.message);
+    else showSetup();
+  }
+}
+
+// ---- Updates of the app, in the background ------------------------------------------
+// After RS Studio is up, the newest version of its update channel is installed beside it
+// (installer offer / install), to take over on the next start (start above). "Update now"
+// in the app follows the same download and then restarts (bridge: update_now, restart).
+
+let running = null;   // the version this window shows: { version, runtime }
+let appUpdate = { state: "idle" };   // idle | checking | downloading | ready | failed | unsupported
+const updateReceivers = new Set();
+let updateCancelFile = null;
+
+function setUpdate(state) {
+  appUpdate = state;
+  for (const contents of updateReceivers) if (!contents.isDestroyed()) contents.send("app-update", state);
+}
+
+async function updateApp() {
+  if (!installRoot || !running || option("--version")) {
+    return setUpdate({ state: "unsupported", message: installRoot
+      ? "This window was opened on one version (--version); it does not update."
+      : "This copy runs from source. Update it with git pull." });
+  }
+  if (["checking", "downloading", "ready"].includes(appUpdate.state)) return;
+  setUpdate({ state: "checking" });
+  try {
+    const offer = await installer(["offer"]);
+    if (!offer.newer) return setUpdate({ state: "idle" });
+    if (offer.version === failedVersion()) {
+      return setUpdate({ state: "idle", message: `RS Studio ${offer.version} did not start here, so it is not installed again. `
+        + "A newer release will be." });
+    }
+    if (!offer.ready) {
+      const report = (stage, done = 0, total = 0) => setUpdate({ state: "downloading", version: offer.version, stage, done, total });
+      report("Downloading");
+      updateCancelFile = path.join(app.getPath("temp"), `rs-studio-update-${randomUUID()}`);
+      await installer(["--cancel-file", updateCancelFile, "install", offer.version, "--from", offer.manifest_url, "--runtime", running.runtime],
+        { onProgress: (m) => report(m.progress, m.done, m.total) });
+    }
+    setUpdate({ state: "ready", version: offer.version });
+  } catch (error) {
+    setUpdate({ state: "failed", message: error.message });
+  } finally {
+    if (updateCancelFile) fs.rmSync(updateCancelFile, { force: true });
+    updateCancelFile = null;
+  }
+}
+
+// The profile setup's window left in the folder it started on, when RS Studio was installed
+// elsewhere (openApp): removed with the folders it made, unless RS Studio is installed there.
+function forgetSetupProfile() {
+  const folder = option("--forget-profile");
+  if (!folder || folder === installRoot || fs.existsSync(path.join(folder, "installer.lock"))) return;
+  // The previous window may still be closing: its files can stay locked for a moment.
+  fs.promises.rm(path.join(folder, "data", ".electron"), { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
+    .then(() => { for (const empty of [path.join(folder, "data"), folder]) fs.rmdirSync(empty); })
+    .catch(() => { /* not empty or still in use: left as it is */ });
+}
+
+// Quitting stops a download; it resumes on the next start.
+function cancelUpdate() {
+  if (updateCancelFile) try { fs.writeFileSync(updateCancelFile, ""); } catch { /* already done */ }
+}
+
+function setupPage() {
+  const html = fs.readFileSync(packaged ? bundled("installer.html") : path.join(repo, "bootstrap", "installer.html"), "utf8");
+  // The app's UI fonts, inlined: the page may not fetch anything (its Content-Security-Policy).
+  const fonts = packaged ? bundled("fonts") : path.join(repo, "web", "fonts");
+  const faces = [["Atkinson Hyperlegible Next", "400 700", "atkinson-hyperlegible-next-400-700-latin.woff2"],
+    ["IBM Plex Mono", "400", "ibm-plex-mono-400-latin.woff2"]]
+    .filter(([, , file]) => fs.existsSync(path.join(fonts, file)))
+    .map(([family, weight, file]) => `@font-face { font-family: '${family}'; font-weight: ${weight}; `
+      + `src: url(data:font/woff2;base64,${fs.readFileSync(path.join(fonts, file)).toString("base64")}) format('woff2'); }`);
+  return "data:text/html;charset=utf-8," + encodeURIComponent(html.replace("/*fonts*/", () => faces.join("\n")));
+}
+
+function showSetup() {
+  setup = new Setup({
+    root: installRoot, installer,
+    chooseFolder: async (start) => {
+      const chosen = await dialog.showOpenDialog(win, { title: "Install RS Studio in", defaultPath: start, properties: ["openDirectory", "createDirectory"] });
+      return chosen.canceled ? null : chosen.filePaths[0];
+    },
+    openApp,
+    close: quit,
+  });
+  // Setup is smaller than the app but of the same proportions; openApp gives the app its size back.
+  const { width, height } = appSize();
+  const setupHeight = Math.min(640, height);
+  win.setMinimumSize(540, 560);
+  win.setSize(Math.round(setupHeight * width / height), setupHeight);
+  win.center();
+  win.loadURL(setupPage());
+  setup.inspect();
+}
+
+// The app's window size: most of the screen, up to 1500×950.
+function appSize() {
+  const area = screen.getPrimaryDisplay().workArea;
+  return { width: Math.min(1500, Math.round(area.width * 0.8)), height: Math.min(950, Math.round(area.height * 0.8)) };
+}
+
+// After setup: remember where RS Studio is, and start it. In another folder than the one
+// this window's profile is in (app.setPath above), a fresh start puts the profile there.
+function openApp(root) {
+  if (packaged) {
+    fs.mkdirSync(path.dirname(installationFile), { recursive: true });
+    fs.writeFileSync(installationFile, JSON.stringify({ root }));
+  }
+  if (root !== installRoot) {
+    const args = process.argv.slice(1);
+    for (const name of ["--install-root", "--forget-profile"]) {
+      const at = args.indexOf(name);
+      if (at >= 0) args.splice(at, 2);
+    }
+    // The profile this window used while in setup stays in the folder it was started on.
+    app.relaunch({ args: [...args, "--install-root", root, "--forget-profile", installRoot] });
+    quit();
+    return;
+  }
+  setup = null;
+  const { width, height } = appSize();
+  win.setMinimumSize(Math.min(1000, width), Math.min(640, height));
+  win.setSize(width, height);
+  win.center();
+  showPage("Starting RS Studio…");
+  start();
+}
+
+// fallback: this is an update's first start. Once it is up it becomes the only version;
+// if it ends before that, it is not tried again and the default starts instead.
+function startServer(command, { fallback = false } = {}) {
+  const env = { ...process.env, ...command.env, RS_STUDIO_SHELL_PID: String(process.pid) };
+  for (const name of command.unset) delete env[name];
   // The server quits once this process is gone (RS_STUDIO_SHELL_PID), also after a crash.
   // No stdin: a pipe there would be inherited by every FFmpeg and Wwise the server starts.
-  server = spawn(python, [path.join(repo, "standalone.py"), "--serve"], {
-    cwd: repo, stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
-    env: { ...process.env, RS_STUDIO_SHELL_PID: String(process.pid) },
-  });
-  server.on("error", (error) => stopped(`Could not start ${python}:\n${error.message}`));
+  server = spawn(command.python, command.args, { cwd: command.cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env });
+  server.on("error", (error) => stopped(`Could not start ${command.python}:\n${error.message}`));
   server.stderr.on("data", (chunk) => {
     process.stderr.write(chunk);
     errorTail.push(...chunk.toString().split(/\r?\n/).filter(Boolean));
@@ -53,11 +277,22 @@ function startServer() {
     if (ready && !appUrl) {
       appUrl = `http://127.0.0.1:${ready[1]}/`;
       win.loadURL(appUrl);
+      if (!installRoot) return;
+      running = { version: command.version, runtime: command.runtime };
+      const settled = fallback ? installer(["default", command.version, "--only"]).catch((error) => console.error(error.message))
+        : Promise.resolve();
+      settled.then(updateApp);
     }
   });
   server.on("exit", (code) => {
-    // 0 is a deliberate exit, e.g. handing over to the updater (updates._hand_over).
-    if (code === 0) quit();
+    if (fallback && !appUrl && !quitting) {
+      fs.writeFileSync(failedFile(), JSON.stringify({ version: command.version, error: errorTail.join("\n") }));
+      errorTail.length = 0;
+      installer(["command"]).then((previous) => startServer(previous))
+        .catch((error) => showPage("RS Studio cannot start", error.message));
+      return;
+    }
+    if (code === 0) quit();   // a deliberate exit
     else stopped(`The RS Studio server ended unexpectedly (exit code ${code}).\n\n${errorTail.join("\n")}`);
   });
 }
@@ -91,6 +326,17 @@ function saveDownload(item) {
 const destinations = new Map();
 
 const fromApp = (event) => !!appUrl && event.senderFrame?.url.startsWith(appUrl);
+const fromSetup = (event) => !!setup && !appUrl && event.senderFrame?.url.startsWith("data:");
+
+// .chart files RS Studio was opened with (the file association), for the page once it takes them.
+const charts = (args, cwd) => args.filter((arg) => /\.chart$/i.test(arg)).map((arg) => path.resolve(cwd, arg))
+  .filter((file) => fs.existsSync(file));
+const chartsWaiting = charts(process.argv.slice(1), process.cwd());
+let chartReceiver = null;
+function deliverCharts() {
+  if (!chartReceiver || chartReceiver.isDestroyed()) return;
+  for (const file of chartsWaiting.splice(0)) chartReceiver.send("open-file", path.basename(file), fs.readFileSync(file));
+}
 
 // Hand the close to the page, which asks about unsaved work in its own dialog and
 // answers through the bridge's quit. A page that can't take it (not loaded,
@@ -106,12 +352,12 @@ async function askPageToClose() {
 }
 
 function createWindow() {
-  const area = screen.getPrimaryDisplay().workArea;
-  const width = Math.min(1500, Math.round(area.width * 0.8)), height = Math.min(950, Math.round(area.height * 0.8));
+  const { width, height } = appSize();
   win = new BrowserWindow({
     width, height, minWidth: Math.min(1000, width), minHeight: Math.min(640, height), center: true, show: false,
     title: "RS Studio", backgroundColor: "#0c121b",   // tokens.css --workspace-ground
-    icon: path.join(repo, "assets", process.platform === "win32" ? "icon.ico" : "icon.png"),
+    // A packaged build has its icon in the executable.
+    icon: packaged ? undefined : path.join(repo, "assets", process.platform === "win32" ? "icon.ico" : "icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false,
       autoplayPolicy: "no-user-gesture-required",   // the sound engine starts before the first click
@@ -120,9 +366,7 @@ function createWindow() {
     },
   });
   win.once("ready-to-show", () => win.show());
-  win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(
-    "<title>RS Studio</title><body style=\"margin:0;height:100vh;display:grid;place-items:center;"
-    + "background:#0c121b;color:#a5abb7;font:14px system-ui,sans-serif\">Starting RS Studio…</body>"));
+  showPage("Starting RS Studio…");
 
   const contents = win.webContents;
   // Links leave for the browser; nothing opens a second app window.
@@ -141,21 +385,72 @@ function createWindow() {
     if (input.type === "keyDown" && input.key === "F12" && !app.isPackaged) contents.toggleDevTools();
   });
   win.on("close", (event) => {
-    if (quitting || !appUrl) return;
+    if (quitting) return;
+    if (setup?.busy) {   // an installation stops first, keeping its downloads
+      event.preventDefault();
+      setup.quit();
+      return;
+    }
+    if (!appUrl) return;
     event.preventDefault();
     askPageToClose();
   });
 }
 
+// The launcher updates itself from the GitHub releases (electron-updater): downloaded in
+// the background, installed when RS Studio quits. The installation's update channel decides
+// whether pre-releases count.
+function updateLauncher() {
+  if (!packaged || !installRoot) return;
+  let channel = "stable";
+  try { channel = JSON.parse(fs.readFileSync(path.join(installRoot, "bootstrap-release.json"), "utf8")).channel || channel; } catch { /* not installed yet */ }
+  const { autoUpdater } = require("electron-updater");
+  autoUpdater.allowPrerelease = channel === "preview";
+  autoUpdater.checkForUpdates().catch((error) => console.error("Launcher update check failed:", error.message));
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();   // already running: that window comes forward (second-instance)
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv, workingDirectory) => {
     if (!win) return;
     if (win.isMinimized()) win.restore();
     win.focus();
+    chartsWaiting.push(...charts(argv.slice(1), workingDirectory));
+    deliverCharts();
   });
-  ipcMain.on("quit", (event) => { if (fromApp(event)) quit(); });
+  ipcMain.on("quit", (event) => {
+    if (fromApp(event)) quit();
+    else if (fromSetup(event)) setup.quit();
+  });
+  ipcMain.handle("setup", (event, name, ...args) => {
+    if (!fromSetup(event) || !["status", "install", "repair", "open", "browse", "finish"].includes(name)) return null;
+    const result = setup[name](...args);
+    return name === "status" ? result : undefined;   // the page polls for what follows
+  });
+  // The app's update dialog: the background update's state, now and as it changes;
+  // update_now starts it if it is not under way; restart opens the new version.
+  ipcMain.handle("app-update", (event) => {
+    if (!fromApp(event)) return null;
+    updateReceivers.add(event.sender);
+    return appUpdate;
+  });
+  ipcMain.handle("update-now", (event) => {
+    if (!fromApp(event)) return null;
+    updateReceivers.add(event.sender);
+    if (["idle", "failed"].includes(appUpdate.state)) updateApp();
+    return appUpdate;
+  });
+  ipcMain.on("restart", (event) => {
+    if (!fromApp(event)) return;
+    app.relaunch();
+    quit();
+  });
+  ipcMain.on("open-file-ready", (event) => {
+    if (!fromApp(event)) return;
+    chartReceiver = event.sender;
+    deliverCharts();
+  });
   ipcMain.handle("choose-save", (event, name) => {
     if (!fromApp(event)) return null;
     const target = askWhere(path.basename(String(name)));
@@ -181,7 +476,12 @@ if (!app.requestSingleInstanceLock()) {
       callback(permission === "clipboard-sanitized-write"));
     session.defaultSession.on("will-download", (_event, item) => saveDownload(item));
     createWindow();
-    startServer();
+    start();
+    updateLauncher();
+    forgetSetupProfile();
   });
-  app.on("will-quit", () => { quitting = true; });
+  app.on("will-quit", () => {
+    quitting = true;
+    cancelUpdate();
+  });
 }
