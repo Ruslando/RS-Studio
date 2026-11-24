@@ -172,6 +172,12 @@ class ElectronShellTests(unittest.TestCase):
         self.page.keyboard.up("Control")
         self.page.wait_for_timeout(300)
         self.assertEqual(self.main_eval(zoom), 1.5)
+        # The slider ends at 2×, and so does the window, whatever a saved setting or a call says.
+        self.page.evaluate("""() => { const input = document.getElementById('uiScale');
+            input.value = '3'; input.dispatchEvent(new Event('change')); }""")
+        _until(lambda: self.main_eval(zoom) == 2, 10, "a scale above 2 was not held to 2")
+        self.assertEqual(self.page.evaluate("() => window.desktop.set_zoom(3).then(() => 0)"), 0)
+        self.assertEqual(self.main_eval(zoom), 2)
 
     def test_links_open_in_the_browser_and_the_window_stays_on_the_app(self):
         self.main_eval("""(() => { globalThis.opened = [];

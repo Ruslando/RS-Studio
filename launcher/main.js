@@ -467,7 +467,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.handle("zoom", (event, factor) => {
     if (!fromApp(event)) return false;
-    event.sender.setZoomFactor(Math.min(3, Math.max(0.5, Number(factor) || 1)));
+    event.sender.setZoomFactor(Math.min(2, Math.max(0.5, Number(factor) || 1)));   // the slider's range
     return true;
   });
   app.whenReady().then(() => {

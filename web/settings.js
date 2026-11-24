@@ -175,8 +175,8 @@ function init_ui_scale() {
   const slot = document.createComment("");   // the slider moves into its wrapper, so it can't replace itself
   input.replaceWith(slot);
   slot.replaceWith(parameterSlider(input, {
-    min: 0.5, max: 3, step: 0.05, defaultValue: 1, format: v => `${v}x`,
-    snapPoints: [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3],
+    min: 0.5, max: 2, step: 0.05, defaultValue: 1, format: v => `${v}x`,
+    snapPoints: [0.5, 0.75, 1, 1.25, 1.5, 2],
     onDefault: () => { input.value = "1"; input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); },
   }));
   const show = () => { $("uiScaleValue").textContent = `${Number(input.value)}x`; input.setAttribute("aria-valuetext", `${Number(input.value)} times`); };
