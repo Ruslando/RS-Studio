@@ -4,9 +4,14 @@ RS Studio is a local editor for audio transcription, and Rocksmith 2014 CDLC exp
 
 ## Windows: installer
 
-Download `RS Studio Setup.exe` from the
-[Releases page](https://github.com/Ruslando/RS-Studio/releases) and run it. It
-installs everything into one folder and keeps RS Studio up to date.
+Download `RS-Studio-Setup-<version>.exe` from the
+[Releases page](https://github.com/Ruslando/RS-Studio/releases) and run it. On
+its first start, RS Studio downloads what it needs into a folder you choose,
+and from then on keeps itself up to date.
+
+Coming from a version before 1.0? Choose that version's folder when RS Studio
+asks where to install: it updates it in place, and your projects, models and
+settings stay.
 
 Rocksmith export on Windows needs [Wwise](https://www.audiokinetic.com/download/).
 
@@ -17,6 +22,7 @@ Rocksmith export on Windows needs [Wwise](https://www.audiokinetic.com/download/
 | | Windows | Linux |
 | --- | --- | --- |
 | [git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/) | yes | yes |
+| [Node.js](https://nodejs.org/) 22.12 or newer, for the window | yes | yes |
 | FFmpeg 4–9 | step 3 fetches it | from your package manager |
 | Rust | no | yes, for Rocksmith export |
 
@@ -37,13 +43,23 @@ uv run --no-project tools/fetch-ffmpeg.py
 
 ### 4. Start
 
+Once, for the window (Electron):
+
+```text
+cd launcher
+npm install
+cd ..
+```
+
+Then:
+
 ```text
 uv run rs-studio app
 ```
 
 The first start downloads the libraries (about 2 GB) and, on Linux, builds the
 Rocksmith audio encoder. `uv run rs-studio serve` starts only the server; open
-the printed address in a browser.
+the printed address in a browser. In the window, F12 opens the developer tools.
 
 ### Update
 
@@ -72,28 +88,19 @@ to the CPU libraries:
 
 After `git pull`, run the `uv sync` line again.
 
-## Electron window (in development)
+## The window and its installer
 
-RS Studio is moving from the system web view to its own Electron window. To try
-it, with [Node.js](https://nodejs.org/) 22.12 or newer and the `.venv` from above:
+`launcher/` is RS Studio's window (Electron). From this checkout it runs the
+checkout's server; pointed at an installation, it runs the version installed
+there, or setup when there is none:
 
 ```text
 cd launcher
-npm install
-npm start
+npm start -- --install-root "C:\RS-Test"
 ```
 
-F12 opens the developer tools. `tests/test_electron_shell.py` drives this window.
-
-## Build a standalone folder
-
-```text
-uv run python -m PyInstaller rs-studio.spec --noconfirm
-```
-
-The result is `dist/RS Studio/`, about 2 GB, and runs without uv or the source.
-On Linux it uses the system's FFmpeg. With the NVIDIA libraries installed, run
-`.venv/bin/python` (Windows: `.venv\Scripts\python`) in place of `uv run python`.
+How installing, updating and releasing work: [docs/bootstrap-installer.md](docs/bootstrap-installer.md).
+`tests/test_electron_shell.py` drives the window.
 
 ## Good to know
 
