@@ -179,6 +179,93 @@ class ElectronShellTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate("() => window.desktop.set_zoom(3).then(() => 0)"), 0)
         self.assertEqual(self.main_eval(zoom), 2)
 
+    def test_the_window_has_its_own_title_bar_whose_buttons_follow_the_theme_and_the_scale(self):
+        bar = self.page.evaluate("""() => { const b = document.getElementById('titlebar'), r = b.getBoundingClientRect();
+            return { top: r.top, height: r.height, drag: getComputedStyle(b).webkitAppRegion,
+                     welcomeTop: document.getElementById('welcome').getBoundingClientRect().top }; }""")
+        self.assertEqual((bar["top"], bar["height"], bar["drag"], bar["welcomeTop"]), (0, 32, "drag", 32),
+                         "a bar the window is dragged by, with the page below it")
+        # The window's own buttons are native; what the page can see of them is what it asks for.
+        self.main_eval("""(() => { const win = electron.BrowserWindow.getAllWindows()[0]; globalThis.overlays = [];
+            win.setTitleBarOverlay = (options) => globalThis.overlays.push(options); })()""")
+        # Not "soon after": by the time the page's own change has been noticed, before it draws, the
+        # window has its buttons in the new colours, so they never trail the page.
+        self.page.evaluate("""async () => { document.documentElement.dataset.theme = 'light';
+            await new Promise((resolve) => queueMicrotask(resolve)); }""")
+        self.assertEqual(self.main_eval("globalThis.overlays.length"), 1, "the window had not applied them when the page went on")
+        light = self.main_eval("globalThis.overlays.at(-1)")
+        self.assertEqual(light["color"], "#eceef2", "the light theme's page colour")
+        self.assertEqual(light["height"], 31, "the bar less its 1px line")
+        # Nothing else changes the colours, so nothing else sends them: not other attributes or
+        # variables on the root, not transitions elsewhere on the page.
+        self.page.evaluate("""() => { document.documentElement.dataset.busy = '1'; document.documentElement.style.setProperty('--x', '1');
+            document.querySelector('.welcome-card').style.transition = 'opacity .1s'; document.querySelector('.welcome-card').style.opacity = '.99'; }""")
+        self.page.wait_for_timeout(500)
+        self.assertEqual(self.main_eval("globalThis.overlays.length"), 1)
+        self.page.evaluate("""() => { const input = document.getElementById('uiScale');
+            input.value = '1.5'; input.dispatchEvent(new Event('change')); }""")
+        # 32 css px at 1.5x = 48, less the bar's line (1 device pixel there), rounded down: never over the line.
+        _until(lambda: self.main_eval("globalThis.overlays.at(-1).height") == 46, 10, "the buttons did not grow with the scale")
+        self.page.evaluate("""() => { const input = document.getElementById('uiScale');
+            input.value = '0.5'; input.dispatchEvent(new Event('change')); }""")
+        _until(lambda: self.main_eval("globalThis.overlays.at(-1).height") == 15, 10, "the buttons did not shrink with the scale")   # 16 - 1, not 16
+
+    def test_the_window_opens_in_the_theme_the_app_last_had(self):
+        look = self.data / ".electron" / "look.json"
+        self.page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+        _until(lambda: look.is_file() and json.loads(look.read_text())["ground"] == "#e5e7eb", 10,
+               "the app did not tell the window how it looks")
+        self.assertEqual(json.loads(look.read_text())["color"], "#eceef2", "the light theme's bar")
+        self._stop_electron()
+        # Before the app has loaded again: the window and its start page already wear the light theme.
+        self.electron, self.inspect, _browser, page = start_electron(self.env, self.playwright, wait_for_app=False)
+        self.assertEqual(self.main_eval("electron.BrowserWindow.getAllWindows()[0].getBackgroundColor()").lower(), "#e5e7eb")
+        if page.url.startswith("data:"):
+            self.assertEqual(page.evaluate("() => getComputedStyle(document.body).backgroundColor"), "rgb(229, 231, 235)")
+
+    def test_the_app_tells_the_window_its_colours_before_its_modules_load(self):
+        # A plain script after the bar says them at the first paint, not the module graph at its end.
+        told = self.page.evaluate("""async () => (await fetch('/')).text()""")
+        self.assertLess(told.index('src="titlebar.js"'), told.index('type="module"'))
+        self.assertNotIn("titlebar", self.page.evaluate("""async () => (await fetch('/main.js')).text()"""))
+
+    def test_nothing_dims_the_title_bar_whose_buttons_cannot_be_dimmed(self):
+        page = self.page
+        # A dialog's scrim, the loading screen and the tour's spotlight all dim what is behind them.
+        page.click("#welcomeSettingsBtn")
+        page.wait_for_selector("#settingsModal", state="visible")
+        covered = """() => {
+            const bar = document.getElementById('titlebar');
+            const scrims = [...document.querySelectorAll('#settingsModalBackdrop, .project-loading-backdrop, .tour-spot')];
+            return { barOnTop: bar.contains(document.elementFromPoint(300, 10)),
+                     scrimTops: scrims.filter(el => el.offsetParent !== null || getComputedStyle(el).position === 'fixed')
+                                      .map(el => el.getBoundingClientRect().top) };
+        }"""
+        state = page.evaluate(covered)
+        self.assertTrue(state["barOnTop"], "the bar is above the dialog's scrim")
+        self.assertEqual(state["scrimTops"], [32], "the scrim starts under the bar")
+        page.keyboard.press("Escape")
+        # The loading screen and the tour's spotlight are styled the same way: the bar is above both too.
+        above = page.evaluate("""() => {
+            const z = (name) => Number(getComputedStyle(document.documentElement).getPropertyValue(name));
+            const loading = document.createElement('div'); loading.className = 'project-loading-backdrop'; document.body.append(loading);
+            const spot = document.createElement('div'); spot.className = 'tour-spot'; spot.style.cssText = 'left:300px;top:300px;width:50px;height:50px';
+            document.body.append(spot);
+            const out = { bar: Number(getComputedStyle(document.getElementById('titlebar')).zIndex),
+                          loading: Number(getComputedStyle(loading).zIndex), spot: Number(getComputedStyle(spot).zIndex),
+                          loadingTop: loading.getBoundingClientRect().top,
+                          barOnTop: document.getElementById('titlebar').contains(document.elementFromPoint(300, 10)) };
+            loading.remove(); spot.remove();
+            return out;
+        }""")
+        self.assertGreater(above["bar"], max(above["loading"], above["spot"]))
+        self.assertEqual((above["loadingTop"], above["barOnTop"]), (32, True))
+        # A modal <dialog> is in the top layer, above any z-index: its scrim has to start under the bar by itself.
+        backdrops = page.evaluate("""() => ['soundGearDialog', 'soundDeviceDialog'].map((id) => {
+            const dialog = document.getElementById(id); dialog.showModal();
+            const top = getComputedStyle(dialog, '::backdrop').top; dialog.close(); return top; })""")
+        self.assertEqual(backdrops, ["32px", "32px"])
+
     def test_links_open_in_the_browser_and_the_window_stays_on_the_app(self):
         self.main_eval("""(() => { globalThis.opened = [];
             electron.shell.openExternal = async (url) => { globalThis.opened.push(url); }; })()""")

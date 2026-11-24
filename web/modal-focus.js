@@ -44,7 +44,8 @@ export function initModalFocus() {
     const roots = top ? interactionRoots(top) : [];
     for (const child of document.body.children) {
       if (!priorInert.has(child)) priorInert.set(child, child.inert);
-      const inert = top ? !child.matches(".toasts") && !roots.some((root) => child.contains(root)) : priorInert.get(child);
+      // The toasts and the window's title bar (dragged to move it) stay live: nothing in either takes focus.
+      const inert = top ? !child.matches(".toasts, #titlebar") && !roots.some((root) => child.contains(root)) : priorInert.get(child);
       // Reapplying inert can dismiss native select popups in WebView2.
       // Leave the active control untouched while unrelated UI redraws.
       if (child.inert !== inert) child.inert = inert;

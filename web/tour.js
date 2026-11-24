@@ -13,6 +13,7 @@
 
 import { fretboardVisible, setFretboardVisible } from "./fretboard.js";
 import { icon } from "./icons.js";
+import { titlebarHeight } from "./floating-position.js";
 import { railBand, railsBottom, railsHidden } from "./marker-rails.js";
 import { firstMarkerViewportRect, openFirstMarkerPop } from "./markers.js";
 import { cancelPendingDetection, detectCompletionCount, openDetectPanel, requireDetectModel, updateDetectStatus } from "./detect.js";
@@ -473,6 +474,8 @@ const SPOTS = {
 const HALO = 4;
 const GAP = 8;          // card to target: the popover offset
 const EDGE = 8;         // card to viewport
+// The top edge is under the window's title bar, which paints over everything (web/titlebar.js).
+const topEdge = () => EDGE + titlebarHeight();
 
 let spot = null, extraSpot = null, card = null, els = null;
 let steps = [], at = 0, doneLabel = "", tracking = 0, waiting = 0, nextChapter = "", currentChapter = "";
@@ -636,7 +639,7 @@ function build() {
 function placeManualCard() {
   if (!manualCard || !card) return;
   const left = Math.max(EDGE, Math.min(manualCard.left, window.innerWidth - card.offsetWidth - EDGE));
-  const top = Math.max(EDGE, Math.min(manualCard.top, window.innerHeight - card.offsetHeight - EDGE));
+  const top = Math.max(topEdge(), Math.min(manualCard.top, window.innerHeight - card.offsetHeight - EDGE));
   card.style.left = `${Math.round(left)}px`;
   card.style.top = `${Math.round(top)}px`;
   manualCard = { left, top };
@@ -677,7 +680,7 @@ function place(r, step) {
   const w = card.offsetWidth, h = card.offsetHeight;
   if (step.placement === "top-right") {
     card.style.left = `${Math.round(window.innerWidth - w - EDGE)}px`;
-    const top = Math.max(EDGE, Math.min(r.top + HALO + GAP, window.innerHeight - h - EDGE));
+    const top = Math.max(topEdge(), Math.min(r.top + HALO + GAP, window.innerHeight - h - EDGE));
     card.style.top = `${Math.round(top)}px`;
     cardPlaced = true;
     return;
@@ -689,26 +692,26 @@ function place(r, step) {
       : r.left - sideGap - w >= EDGE ? r.left - sideGap - w : null;
     if (sideLeft !== null) {
       card.style.left = `${Math.round(sideLeft)}px`;
-      card.style.top = `${Math.round(Math.max(EDGE, Math.min(r.top, window.innerHeight - h - EDGE)))}px`;
+      card.style.top = `${Math.round(Math.max(topEdge(), Math.min(r.top, window.innerHeight - h - EDGE)))}px`;
       cardPlaced = true;
       return;
     }
   }
   if (step.placement === "right" && right + HALO + GAP + w + EDGE <= window.innerWidth) {
     card.style.left = `${Math.round(right + HALO + GAP)}px`;
-    card.style.top = `${Math.round(Math.max(EDGE, Math.min(r.top, window.innerHeight - h - EDGE)))}px`;
+    card.style.top = `${Math.round(Math.max(topEdge(), Math.min(r.top, window.innerHeight - h - EDGE)))}px`;
     cardPlaced = true;
     return;
   }
   const below = r.top + r.height + HALO + GAP;
   const above = r.top - HALO - GAP - h;
-  const top = below + h + EDGE <= window.innerHeight || above < EDGE ? below : above;
+  const top = below + h + EDGE <= window.innerHeight || above < topEdge() ? below : above;
 
   let left = r.left + r.width / 2 - w / 2;
   left = Math.max(EDGE, Math.min(left, window.innerWidth - w - EDGE));
 
   card.style.left = `${Math.round(left)}px`;
-  card.style.top = `${Math.round(Math.max(EDGE, Math.min(top, window.innerHeight - h - EDGE)))}px`;
+  card.style.top = `${Math.round(Math.max(topEdge(), Math.min(top, window.innerHeight - h - EDGE)))}px`;
   cardPlaced = true;
 }
 
@@ -770,7 +773,7 @@ function park() {
   spot.hidden = true;
   if (manualCard) return placeManualCard();
   card.style.left = `${Math.round(Math.max(EDGE, (window.innerWidth - card.offsetWidth) / 2))}px`;
-  card.style.top = `${Math.round(Math.max(EDGE, (window.innerHeight - card.offsetHeight) / 2))}px`;
+  card.style.top = `${Math.round(Math.max(topEdge(), (window.innerHeight - card.offsetHeight) / 2))}px`;
   cardPlaced = true;
 }
 

@@ -55,12 +55,57 @@ function stopped(message) {
   quit();
 }
 
+// The window has no frame: each page draws its title bar (web/titlebar.js for the app) and
+// the window's own minimise, maximise and close buttons are laid over its right end, in the
+// colours the page asks for, as tall as the bar is at the current interface scale, less its
+// bottom line, which they would otherwise cover.
+// ponytail: Windows only. The buttons' overlay, and where a Mac puts its own, are untested elsewhere,
+// so the system's frame stays there (Linux comes with its AppImage).
+const FRAMELESS = process.platform === "win32";
+const TITLEBAR_HEIGHT = 32;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+// How the app looked when it last ran (its title bar, its ground, its text: the theme),
+// which the app tells us (set_titlebar) and which is kept in the window's profile. The window
+// opens in those colours, and its start page wears them, instead of dark until the app has
+// loaded and said what it is.
+const lookFile = path.join(app.getPath("userData"), "look.json");
+const look = { color: "#101722", symbolColor: "#c0c4cc", ground: "#0c121b", text: "#e6e9ee" };   // the dark theme
+try {
+  for (const [key, value] of Object.entries(JSON.parse(fs.readFileSync(lookFile, "utf8")))) {
+    if (key in look && HEX.test(value)) look[key] = value;
+  }
+} catch { /* the first start */ }
+function rememberLook(colors) {
+  const changed = Object.keys(look).filter((key) => HEX.test(colors?.[key]) && colors[key] !== look[key]);
+  if (!changed.length) return;
+  for (const key of changed) look[key] = colors[key];
+  try { fs.mkdirSync(path.dirname(lookFile), { recursive: true }); fs.writeFileSync(lookFile, JSON.stringify(look)); } catch { /* only a convenience */ }
+}
+
+// What the window's buttons are drawn in now: the start page has no bar of its own, so they
+// blend into its ground; the app's page has one and says its colour.
+const overlay = { color: look.ground, symbolColor: look.symbolColor };
+function setTitleBar(colors = {}) {
+  Object.assign(overlay, colors);
+  if (!FRAMELESS) return;
+  // Under the bar's border-box (32 css px) and its line (at least one device pixel): rounded
+  // down, so that the buttons never cover the line at a half-pixel scale.
+  const zoom = win.webContents.getZoomFactor();
+  try {
+    win.setTitleBarOverlay({ ...overlay, height: Math.floor(TITLEBAR_HEIGHT * zoom - Math.max(1, zoom)) });
+  } catch { /* the window is closing */ }
+}
+
 // A plain page in the window: while starting, or why it could not.
 function showPage(title, text) {
   const escaped = (value) => value.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  setTitleBar({ color: look.ground, symbolColor: look.symbolColor });
   win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(
     `<title>RS Studio</title><body style="margin:0;height:100vh;display:grid;place-content:center;gap:8px;text-align:center;`
-    + `background:#0c121b;color:#a5abb7;font:14px system-ui,sans-serif"><b style="color:#e6e9ee">${escaped(title)}</b>`
+    + `background:${look.ground};color:${look.symbolColor};font:14px system-ui,sans-serif">`
+    + (FRAMELESS ? `<div style="position:fixed;top:0;left:0;right:0;height:${TITLEBAR_HEIGHT}px;-webkit-app-region:drag"></div>` : "")
+    + `<b style="color:${look.text}">${escaped(title)}</b>`
     + (text ? `<div style="max-width:60ch;white-space:pre-wrap">${escaped(text)}</div>` : "") + "</body>"));
 }
 
@@ -355,7 +400,8 @@ function createWindow() {
   const { width, height } = appSize();
   win = new BrowserWindow({
     width, height, minWidth: Math.min(1000, width), minHeight: Math.min(640, height), center: true, show: false,
-    title: "RS Studio", backgroundColor: "#0c121b",   // tokens.css --workspace-ground
+    title: "RS Studio", backgroundColor: look.ground,
+    ...(FRAMELESS ? { titleBarStyle: "hidden", titleBarOverlay: { ...overlay, height: TITLEBAR_HEIGHT - 1 } } : {}),
     // A packaged build has its icon in the executable.
     icon: packaged ? undefined : path.join(repo, "assets", process.platform === "win32" ? "icon.ico" : "icon.png"),
     webPreferences: {
@@ -468,7 +514,20 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle("zoom", (event, factor) => {
     if (!fromApp(event)) return false;
     event.sender.setZoomFactor(Math.min(2, Math.max(0.5, Number(factor) || 1)));   // the slider's range
+    setTitleBar();   // its buttons grow with the bar
     return true;
+  });
+  // The page's title bar colours (#rrggbb), for the window's buttons over it. The app also says
+  // its ground and text colours: how it looks, kept for the next start (rememberLook).
+  // Whether the pages draw the title bar (preload.js asks before any page runs).
+  ipcMain.on("frameless", (event) => { event.returnValue = FRAMELESS; });
+  // Answered at once (sendSync): the page waits for it.
+  ipcMain.on("titlebar", (event, colors) => {
+    event.returnValue = false;
+    if (event.sender !== win?.webContents || !HEX.test(colors?.color) || !HEX.test(colors?.symbolColor)) return;
+    setTitleBar({ color: colors.color, symbolColor: colors.symbolColor });
+    event.returnValue = true;
+    if (fromApp(event)) rememberLook(colors);
   });
   app.whenReady().then(() => {
     // Clipboard writes (copy buttons) only; no camera, microphone, location or notifications.

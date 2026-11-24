@@ -23,9 +23,11 @@
 html, body { height: 100%; }
 body { margin: 0; background: var(--panel); color: var(--text); font: 400 14px/1.5 var(--font-ui); display: flex; flex-direction: column; user-select: none; }
 
-header { display: flex; align-items: baseline; gap: 8px; padding: 18px 28px; border-bottom: 1px solid var(--line); background: var(--page); }
-header .name { font: 600 15px/1.2 var(--font-ui); letter-spacing: -.01em; }
-header .sub { color: var(--hint); font-size: 13px; }
+/* Where the window has no frame, the header is its title bar, as tall as the app's (32px) so the window's own
+   buttons fit it: dragged to move the window, with room at the right for them. */
+header { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + 28px) 0 28px; border-bottom: 1px solid var(--line); background: var(--page); -webkit-app-region: drag; }
+header .name { font: 600 14px/1 var(--font-ui); letter-spacing: -.01em; }
+header .sub { color: var(--hint); font-size: 13px; line-height: 1; }
 header .version { margin-left: auto; color: var(--hint); font: 400 11px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 
 main { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
@@ -282,6 +284,10 @@ async function poll() {
 // The window's bridge (launcher/preload.js) is there before this page's script runs.
 {
   const api = window.desktop;
+  // The header's own colours, for the window's buttons over it (as 'rgb(r, g, b)', made #rrggbb).
+  const hexOf = color => '#' + color.match(/\d+/g).slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('');
+  api.set_titlebar({ color: hexOf(getComputedStyle(document.querySelector('header')).backgroundColor),
+                     symbolColor: hexOf(getComputedStyle(document.querySelector('header .sub')).color) });
   $('install').addEventListener('click', async () => {
     $('install').disabled = true;
     if (state === 'done') await api.finish($('open').checked);

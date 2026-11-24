@@ -101,7 +101,23 @@ body {
   overflow: hidden;
 }
 
-#welcome { position: fixed; inset: 0; z-index: var(--z-launcher); display: grid; place-items: center; padding: var(--s-section); background: var(--page); }
+/* The desktop window has no frame (launcher/main.js): this is its title bar, dragged to
+   move the window. Its native minimise, maximise and close buttons are laid over the right
+   end, which the padding leaves free (the window sizes the overlay with the interface scale).
+   Those buttons cannot be dimmed, so nothing dims the bar: it is above every scrim, spotlight
+   and dialog, and the scrims start below it (--titlebar-h, 0 in a browser). */
+:root { --titlebar-h: 0px; --titlebar-bg: var(--page); --titlebar-fg: var(--label); }   /* titlebar.js tells the window these */
+#titlebar { display: none; }
+html[data-frameless] { --titlebar-h: 32px; }
+html[data-frameless] #titlebar {
+  display: flex; align-items: center; gap: var(--s-row); flex: none; height: var(--titlebar-h);
+  padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + var(--s-row)) 0 var(--s-row);
+  background: var(--titlebar-bg); color: var(--titlebar-fg); border-bottom: 1px solid var(--line);
+  font: 500 var(--text-caption)/1 var(--font-ui); -webkit-app-region: drag; user-select: none;
+  position: relative; z-index: var(--z-titlebar);
+}
+#titlebar img { width: 16px; height: 16px; flex: none; }
+#welcome { position: fixed; inset: var(--titlebar-h) 0 0 0; z-index: var(--z-launcher); display: grid; place-items: center; padding: var(--s-section); background: var(--page); }
 #welcome::before {
   content: ""; position: absolute; inset: var(--s-section); z-index: 0; pointer-events: none;
   border: 2px dashed transparent; border-radius: var(--r-container); background: transparent;
@@ -111,7 +127,7 @@ body {
   border-color: var(--accent);
   background: var(--control);
 }
-.welcome-card { zoom: var(--welcome-zoom, 1); position: relative; z-index: 1; width: min(900px, 100%); height: min(548px, calc(100dvh - 64px)); max-height: calc(100dvh - 64px); min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-container); box-shadow: var(--e2); overflow: hidden; }
+.welcome-card { position: relative; z-index: 1; width: min(900px, 100%); height: min(548px, calc(100dvh - 64px - var(--titlebar-h))); max-height: calc(100dvh - 64px - var(--titlebar-h)); min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-container); box-shadow: var(--e2); overflow: hidden; }
 .welcome-version {
   position: absolute; left: var(--s-empty); bottom: var(--s-section); z-index: 1;
   color: var(--hint); font: 400 var(--text-data)/1 var(--font-mono);
@@ -832,7 +848,9 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .sound-section-head > .sound-section-toggle { flex: 1; min-width: 0; }
 #soundDeviceDialog { position: fixed; max-width: none; max-height: none; margin: 0; padding: 0; box-sizing: border-box; }
 #soundDeviceDialog:not([open]) { display: none; }
-#soundDeviceDialog::backdrop { background: var(--scrim); }
+/* A modal <dialog> is in the top layer, above the window's title bar whatever its z-index: its
+   scrim starts below the bar (which nothing may dim), and it centres in the area under it. */
+#soundDeviceDialog::backdrop { background: var(--scrim); inset: var(--titlebar-h) 0 0 0; }
 #soundDeviceDialogBody { display: flex; flex: 1; min-height: 0; padding: var(--s-group); }
 #soundDeviceDialogBody > .sound-workbench { flex: 1; }
 .sound-gear-filters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-sibling); }
@@ -842,9 +860,9 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 #soundGearSelect option { padding: 4px 8px; border-radius: var(--r-compact); color: var(--text); }
 #soundGearSelect option:checked { background: var(--selection) linear-gradient(var(--selection), var(--selection)); color: var(--text); -webkit-text-fill-color: var(--text); box-shadow: inset 0 0 0 1px var(--selection-line); }
 #soundGearSelect optgroup { color: var(--hint); font: 600 var(--text-caption)/1.8 var(--font-ui); }
-#soundGearDialog { width: min(600px, calc(100vw - 48px)); margin: auto; padding: 0; }
+#soundGearDialog { width: min(600px, calc(100vw - 48px)); margin: auto; padding: 0; inset-block-start: var(--titlebar-h); max-height: calc(100dvh - var(--titlebar-h) - 16px); }
 #soundGearDialog:not([open]) { display: none; }
-#soundGearDialog::backdrop { background: var(--scrim); }
+#soundGearDialog::backdrop { background: var(--scrim); inset: var(--titlebar-h) 0 0 0; }
 /* Device controls: dials and switches in a wrapping row, faders side by side,
    an EQ curve over its band columns. */
 .sound-devices { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-section) var(--s-group); align-items: flex-start; min-width: 0; }
@@ -1250,7 +1268,7 @@ body.tour-active .ctxmenu-item:disabled:hover { background: transparent; }
 }
 
 .project-loading-backdrop {
-  position: fixed; inset: 0; z-index: var(--z-loading);
+  position: fixed; inset: var(--titlebar-h) 0 0 0; z-index: var(--z-loading);
   display: grid; place-items: center; padding: var(--s-section);
   background: var(--scrim);
 }
@@ -1430,8 +1448,8 @@ body.tour-active #actionConfirmBackdrop:not([hidden]) { z-index: var(--z-tour-co
 .fretboard-settings-preview { height: 164px; margin-bottom: var(--s-group); position: sticky; top: 0; z-index: 2; }
 .note-appearance-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: var(--s-sibling); margin-top: var(--s-sibling); }
 .note-appearance-options select { width: 100%; }
-#settingsModal.settings-window { width: min(var(--w-settings), calc(100vw - 2 * var(--s-section))); height: min(620px, calc(100dvh - 2 * var(--s-section))); max-height: calc(100dvh - 2 * var(--s-section)); transition: height var(--dur-panel) var(--ease-panel); }
-#settingsModal.project-window { width: min(var(--w-modal-wide), calc(100vw - 2 * var(--s-group))); max-height: calc(100dvh - 2 * var(--s-group)); }
+#settingsModal.settings-window { width: min(var(--w-settings), calc(100vw - 2 * var(--s-section))); height: min(620px, calc(100dvh - var(--titlebar-h) - 2 * var(--s-section))); max-height: calc(100dvh - var(--titlebar-h) - 2 * var(--s-section)); transition: height var(--dur-panel) var(--ease-panel); }
+#settingsModal.project-window { width: min(var(--w-modal-wide), calc(100vw - 2 * var(--s-group))); max-height: calc(100dvh - var(--titlebar-h) - 2 * var(--s-group)); }
 .project-window .dialog-header, .project-window .dialog-footer { padding-inline: var(--s-section); }
 .project-window .dialog-footer { min-height: var(--h-chrome); height: auto; padding-block: var(--s-sibling); }
 #spProject { gap: var(--s-section); }
@@ -1456,7 +1474,7 @@ body.tour-active #actionConfirmBackdrop:not([hidden]) { z-index: var(--z-tour-co
   #spProject .cover-row > .field-stack { width: 100%; }
   .project-pitch-row { grid-template-columns: 96px minmax(0, 1fr); gap: var(--s-sibling); }
 }
-#settingsModal.settings-window:has(:is(#spSounds, #spTrace):not([hidden])) { height: min(800px, calc(100dvh - 2 * var(--s-section))); }
+#settingsModal.settings-window:has(:is(#spSounds, #spTrace):not([hidden])) { height: min(800px, calc(100dvh - var(--titlebar-h) - 2 * var(--s-section))); }
 .settings-nav { flex: 0 0 190px; display: flex; flex-direction: column; gap: var(--s-pair); padding: var(--s-row); background: var(--surface-toolbar); border-right: 1px solid var(--line); overflow: auto; }
 .settings-layout > .dialog-body { min-width: 0; padding: var(--s-section); }
 @media (max-width: 1100px) {

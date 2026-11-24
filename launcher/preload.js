@@ -5,8 +5,13 @@ const { contextBridge, ipcRenderer } = require("electron");
 const setup = (name) => (...args) => ipcRenderer.invoke("setup", name, ...args);
 
 contextBridge.exposeInMainWorld("desktop", {
+  // The window has no system frame (main.js, FRAMELESS): the pages draw their own title bar.
+  frameless: ipcRenderer.sendSync("frameless") === true,
   quit: () => ipcRenderer.send("quit"),
   set_zoom: (factor) => ipcRenderer.invoke("zoom", factor),
+  // The colours of the page's title bar, for the window's own buttons over it. Returns once the
+  // window has applied them, so the page cannot draw its new colours before the buttons have theirs.
+  set_titlebar: (colors) => ipcRenderer.sendSync("titlebar", colors),
   // Exports: choose_save asks where the file goes (null when cancelled) before it is built;
   // save_file writes it there afterwards.
   choose_save: (name) => ipcRenderer.invoke("choose-save", name),

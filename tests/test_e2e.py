@@ -823,6 +823,11 @@ class EndToEndTests(unittest.TestCase):
         page.wait_for_function("async () => (await import('/separators.js')).separators.find(model => model.id === 'roformer')?.available")
         page.evaluate("document.getElementById('modelTest').remove()")
 
+    @unittest.skipIf(ELECTRON_SHELL, "a browser tab has no title bar; the window has one")
+    def test_a_browser_tab_has_no_title_bar(self):
+        expect(self.page.locator('#titlebar')).to_be_hidden()
+        self.assertEqual(self.page.evaluate("() => document.getElementById('welcome').getBoundingClientRect().top"), 0)
+
     def stand_in_for_the_window(self):
         """window.desktop as RS Studio's window has it, for its update calls: they are
         recorded in window.desktopCalls, and window.desktopUpdate(state) reports a state

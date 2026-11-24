@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { avoidingBounds, placeFloatingAvoiding } from '../../web/floating-position.js';
+import { avoidingBounds, placeFloating, placeFloatingAvoiding } from '../../web/floating-position.js';
 const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 const rectangle = (point, width, height) => ({ ...point, right: point.left + width, bottom: point.top + height });
@@ -22,7 +22,13 @@ const occupied = rectangle(first, 280, 180);
 const moved = avoidingBounds([occupied], 280, 180, 1000, 700, null, first);
 assert.equal(area(rectangle(moved, 280, 180), occupied), 0, 'a stale position is replaced when it would cover a new preview');
 
-const saved = { window: globalThis.window, ResizeObserver: globalThis.ResizeObserver };
+// The window's title bar paints over the top of the viewport: nothing is placed under it.
+for (const rects of [[], [{ left: 20, right: 200, top: 0, bottom: 30 }], [{ left: 20, right: 980, top: 0, bottom: 360 }]]) {
+  const under = avoidingBounds(rects, 280, 180, 1000, 700, null, null, 32);
+  assert.ok(under.top >= 40, `a card is not placed under the title bar (${under.top})`);
+}
+const saved = { window: globalThis.window, ResizeObserver: globalThis.ResizeObserver,
+  document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
 try {
   globalThis.window = Object.assign(new EventTarget(), { innerWidth: 1000, innerHeight: 700 });
   let resize;
@@ -44,5 +50,12 @@ try {
   window.innerWidth = 600; window.innerHeight = 400; window.dispatchEvent(new Event('resize'));
   assert.ok(parseFloat(panel.style.left) + panel.offsetWidth <= 592);
   assert.ok(parseFloat(panel.style.top) + panel.offsetHeight <= 392);
+
+  // A click near the top of a window with a title bar (--titlebar-h): the panel clears it.
+  globalThis.document = { documentElement: {} };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (name) => (name === '--titlebar-h' ? '32px' : '') });
+  const popover = { isConnected: true, hidden: false, offsetWidth: 230, offsetHeight: 120, style: {} };
+  placeFloating(popover, 100, 2);
+  assert.ok(parseFloat(popover.style.top) >= 40, 'a live editor opened at the top is not under the title bar');
 } finally { Object.assign(globalThis, saved); }
 console.log('Floating comparison cards avoid both previews and stay stable on updates');

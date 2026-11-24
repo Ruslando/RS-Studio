@@ -716,6 +716,7 @@ sys.exit(installer.main())
         page = self.setup_window(self.stub_release(installer.FIRST_VERSION))
         self.assertEqual((page.text_content("#heading"), page.text_content("#version")), ("Install RS Studio", "v" + installer.FIRST_VERSION))
         self.assertEqual(page.text_content("#folder"), str(self.destination))
+        self.assertEqual(page.evaluate("() => document.querySelector('header').offsetHeight"), 32, "the header is the window's title bar")
         page.click("#install")
         page.wait_for_selector("#install:has-text('Finish'):not([disabled])", timeout=120000)
         page.click("#install")   # Open RS Studio now
