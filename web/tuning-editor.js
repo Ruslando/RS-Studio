@@ -117,6 +117,21 @@ export const tuningDraftOpen = () => !!draft;
 export const tuningDraftDirty = () => !!draft && (JSON.stringify(draft) !== draftBaseline || forkDirty());
 export function dropTuningDraft() { draft = null; fork = null; sel = null; silence(); }
 
+// Back to the saved tunings, staying on the one on show. One that was only in the draft is gone:
+// the first preset of its shape takes its place.
+export function revertTuningDraft() {
+  if (!draft) return;
+  const keep = sel, { midis, instrument } = current();
+  silence();
+  beginTuningDraft(keep.id || keep.key);
+  if (keep.shape) sel = keep;
+  else if (keep.id && !draft.some((t) => t.id === keep.id)) {
+    const key = builtins(instrument, midis.length)[0];
+    sel = key ? { key } : { shape: { instrument, count: midis.length } };
+  }
+  render();
+}
+
 // Apply: false when an unsaved built-in edit made the user stay.
 export async function saveTuningDraft({ keepOpen = false } = {}) {
   if (!draft) return true;

@@ -17,8 +17,8 @@ import { setTimelineScrollPreviewVisible } from "./timeline-scroll-preview.js";
 import { redo, undo, updateUndoButtons } from "./edit-history.js";
 import { resetZoom, zoomCenter } from "./geometry.js";
 import { FIXED_SHORTCUTS, KEY_COMMANDS, conflictOf, eventKey, keyOf, keySnapshot, resetKeys, restoreKeys, setKey, shortcutTitle } from "./keymap.js";
-import { beginTuningDraft, dropTuningDraft, saveTuningDraft, tuningDraftOpen, tuningDraftDirty } from "./tuning-editor.js";
-import { beginSoundDraft, dropSoundDraft, saveSoundDraft, selectToneSound, soundDraftDirty } from "./sound-designer.js";
+import { beginTuningDraft, dropTuningDraft, revertTuningDraft, saveTuningDraft, tuningDraftOpen, tuningDraftDirty } from "./tuning-editor.js";
+import { beginSoundDraft, dropSoundDraft, revertSoundDraft, saveSoundDraft, selectToneSound, soundDraftDirty } from "./sound-designer.js";
 import { railScale, railsHidden, setRailScale, setRailsHidden } from "./marker-rails.js";
 import { panelMotion } from "./panel-motion.js";
 import { applyCoverChange, coverStatus, latinFields, metadataPayload, normalizeMetadata, uploadDroppedProjectCover, uploadProjectCover } from "./metadata.js";
@@ -85,7 +85,7 @@ function syncSettingsActions() {
   $("settingsApply").disabled = project && (!dirty || !S.state || S.state.job === "tutorial");
   $("settingsApply").classList.toggle("primary", project);   // elsewhere "Apply & close" leads
   $("settingsApplyClose").hidden = project || $("settingsApply").hidden;
-  $("settingsProjectCancel").hidden = !project;
+  $("settingsCancel").hidden = !project && $("settingsApply").hidden;
   const footer = $("settingsApply").closest(".dialog-footer");
   footer.hidden = $("settingsApply").hidden && $("keymapReset").hidden;
 }
@@ -167,6 +167,17 @@ function setKeyTab(name) {
     b.setAttribute("aria-selected", String(active));
     b.tabIndex = active ? 0 : -1;
   });
+}
+
+// Cancel: every page goes back to how it was when the window opened or was last applied. The
+// window stays open, on the same page and the same tuning or tone preset.
+function discardSettings() {
+  revertSettings();
+  revertTuningDraft();
+  if (spSection === "sounds") revertSoundDraft();
+  else dropSoundDraft();
+  showSettingsPane(spSection);
+  snapshotSettings();
 }
 
 // Closing stops the Models poll: a closed window that keeps asking the server
@@ -623,7 +634,8 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
     $("projCoverInput").value = "";
   });
   $("projCoverClear").addEventListener("click", (e) => { e.stopPropagation(); clearProjectSettingsCover(); });
-  $("settingsProjectCancel").addEventListener("click", cancelSettingsModal);
+  // Project details is a dialog of its own, so its Cancel closes it.
+  $("settingsCancel").addEventListener("click", () => (spSection === "project" ? cancelSettingsModal() : discardSettings()));
   $("projPitchTarget").addEventListener("input", renderTuningNotes);
   $("projPitchShiftAudio").addEventListener("change", renderTuningNotes);
   $("projPitchApply").addEventListener("click", applyProjectPitchShift);

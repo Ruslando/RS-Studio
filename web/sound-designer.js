@@ -15,6 +15,7 @@ import { snapshotEdit, commitStructure } from "./edit-history.js";
 import { initCollapsibleSections, setSection } from './collapsible-sections.js';
 
 let library = null, selected = "clean", sound = null, activeSlot = "Amp";
+let picked = null;   // the preset chosen from the list; editing a shipped one moves on to a copy of it
 let filter = "", category = "all";
 let pendingBank = null, pickerKey = null;
 let librarySnapshot = null, libraryBaseline = "";
@@ -54,18 +55,27 @@ function changed({ keepName = false } = {}) {
   remember(); refreshStatus();
 }
 function choose(key) {
-  remember(); selected = key;
+  remember(); selected = picked = key;
   sound = cloneSound(entry()?.tone || startingPoints[key]); baseline = cloneSound(sound); activeSlot = "Amp";
   filter = ""; category = "all"; render();
 }
-export function beginSoundDraft() {
+export function beginSoundDraft({ initial = true } = {}) {
   if (library) return;
+  if (initial) picked = null;
   librarySnapshot = readSoundLibraryState(); library = cloneSound(librarySnapshot.presets);
   projectState = S.state; projectLibrary = projectSoundPresets(projectState);
   libraryBaseline = JSON.stringify(library); selected = library[0]?.id || "clean";
   sound = cloneSound(own()?.tone || SOUND_BASES[selected]); baseline = cloneSound(sound); activeSlot = "Amp";
   filter = ""; category = "all"; render();
-  loadPresetFolder({ initial: true });
+  loadPresetFolder({ initial });
+}
+// Back to the saved presets, staying on the one on show if it is one of them.
+export function revertSoundDraft() {
+  const wanted = [selected, picked];
+  dropSoundDraft();
+  beginSoundDraft({ initial: false });   // the folder reload then leaves the choice alone
+  const back = wanted.find((id) => [...library, ...projectLibrary].some((preset) => preset.id === id) || startingPoints[id]);
+  if (back) choose(back);
 }
 export function selectToneSound(laneId, markerId) {
   const marker = S.state?.editLanes.find(lane => lane.id === laneId)?.toneMarkers?.find(marker => marker.id === markerId);
