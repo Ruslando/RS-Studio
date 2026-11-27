@@ -1,5 +1,5 @@
-// The volume control of a layer row and of the two sidebar headers (design.md
-// 4.18): the speaker and the level. A click mutes, a sideways drag sets the level
+// The volume control of a layer row and of the two sidebar headers:
+// the speaker and the level. A click mutes, a sideways drag sets the level
 // (like the marker's Position field), the arrow keys step it by 5 %.
 //
 // The headers are the two buses: every note layer plays through S.state.mix.notes,

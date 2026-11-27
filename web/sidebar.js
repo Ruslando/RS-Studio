@@ -86,12 +86,25 @@ export function init_sidebar() {
     toggle: () => panelControls("sidebar")[0]?.click(),
   });
 
+  const tokenMs = name => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 240;
+
   // Clicking a section label collapses / expands just that section's item list.
   document.querySelectorAll(".side-label[data-sec]").forEach((label) => {
     label.addEventListener("click", () => {
       const sec = label.closest(".side-section");
-      const open = !sec.classList.toggle("collapsed");
-      label.setAttribute("aria-expanded", String(open));
+      const from = sec.offsetHeight;
+      sec._fold?.cancel(); sec.classList.remove("folding");
+      // A dragged height lives inline; park it while folded so the section can shrink to its header.
+      const opening = sec.classList.contains("collapsed");
+      if (opening) sec.style.height = sec.dataset.h || ""; else { sec.dataset.h = sec.style.height; sec.style.height = ""; }
+      sec.classList.toggle("collapsed");
+      label.setAttribute("aria-expanded", String(opening));
+      const to = sec.offsetHeight;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches || from === to) return;
+      sec.classList.add("folding");   // keeps the list drawn (and clipped) while the height moves
+      const frame = h => ({ height: h + "px", flex: "0 0 auto" });
+      const fold = sec._fold = sec.animate([frame(from), frame(to)], { duration: tokenMs("--dur-panel"), easing: getComputedStyle(document.documentElement).getPropertyValue("--ease-panel").trim() });
+      fold.onfinish = fold.oncancel = () => { if (sec._fold === fold) sec.classList.remove("folding"); };
     });
   });
 

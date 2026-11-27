@@ -9,7 +9,7 @@ import { issueInstanceKey } from './issue-identity.js';
 // starts once edits have settled; a newer one cancels the one in flight.
 // Results are listed for the active layer in the artifact pane under Errors and
 // Warnings, with the editor's own note problems (note-issues.js) and the flags'
-// (design.md 10), and framed on the stage around the notes they concern.
+//, and framed on the stage around the notes they concern.
 import { issueTone, toneRank } from './issue-tone.js';
 import { issueId } from './issue-identity.js';
 import { $, scroll } from './dom.js';

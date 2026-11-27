@@ -33,7 +33,8 @@ export function projectCardInfo(project = {}) {
   const context = songDetails.join(" · ") || (
     filename && !sameLabel(filename, title) ? filename : ""
   );
-  const utility = durationLabel(project.duration);
+  const exported = Number.isFinite(project.export_version) ? `Export v${project.export_version}` : "Not exported";
+  const utility = [durationLabel(project.duration), exported].filter(Boolean).join(" · ");
 
   return {
     title,

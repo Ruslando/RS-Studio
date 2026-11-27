@@ -255,6 +255,12 @@ export function previewNotes(notes, lane, { start } = {}) {
   }
 }
 
+// Build a layer's voice ahead of its first note, and wait until its samples are in: a sampler
+// that is still loading is silent.
+export async function loadVoice(lane) {
+  if (laneSynth(lane)) await Tone.loaded();
+}
+
 // Play a single note's pitch the moment you click/select it, so you can confirm
 // by ear what you're about to edit — not only while dragging. Falls back to the
 // active/first lane's voice if none is passed. ensureTone() resolves once audio

@@ -7,9 +7,11 @@ import { convertGpScore, gpProjectionSignature, inspectGpScore, packLaneSource, 
 import { currentGridState, setSubdiv } from "./grid-controls.js";
 import { rebuildLanes, refreshCounts, renderLanes } from "./lanes.js";
 import { loadWithScreen } from "./project-loading.js";
-import { applyProject, mapLane, saveToServer } from "./project.js";
+import { openNewProject } from "./new-project.js";
+import { mapLane, saveToServer } from "./project.js";
 import { markSaved, refreshSaveState } from "./save-state.js";
 import { S } from "./store.js";
+import { TUNINGS } from "./tunings.js";
 import { dedupeIds } from "./ids.js";
 import { projectShiftPlan, projectStart } from "./project-position-core.js";
 import { addTiming, syncTiming, timingIdOf } from "./timing.js";
@@ -70,15 +72,34 @@ function closeImport() {
   setImportStatus();
 }
 
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const GM_GUITARS = { 24: "Nylon guitar", 25: "Steel guitar", 26: "Jazz guitar", 27: "Clean guitar", 28: "Muted guitar", 29: "Overdriven guitar", 30: "Distortion guitar", 31: "Guitar harmonics",
+  32: "Acoustic bass", 33: "Finger bass", 34: "Pick bass", 35: "Fretless bass", 36: "Slap bass", 37: "Slap bass", 38: "Synth bass", 39: "Synth bass" };
+const mmss = (seconds) => { const t = Math.round(seconds); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+
+// Tuning is always said: the app's own name when the strings match one, else the note letters,
+// lowest string first. Guitar Pro's own name is often empty.
 function tuningLabel(track) {
-  const counts = track.staves.map((staff) => staff.tuning.length).filter(Boolean);
-  const tuning = counts.length ? counts.map((count) => `${count}-string`).join(" + ") : "no tablature tuning";
-  const capos = track.staves.map((staff) => staff.capo).filter((capo) => capo > 0);
-  return capos.length ? `${tuning}, capo ${[...new Set(capos)].join("/")}` : tuning;
+  const staff = track.staves.find((st) => st.tuning.length);
+  if (!staff) return "";
+  const known = Object.values(TUNINGS).find((t) => t.tuning.length === staff.tuning.length && t.tuning.every((n, i) => n === staff.tuning[i]));
+  const name = known ? known.label : [...staff.tuning].reverse().map((n) => NOTE_NAMES[((n % 12) + 12) % 12]).join(" ");
+  return staff.capo > 0 ? `${name} · capo ${staff.capo}` : name;
 }
 
-function renderTracks(inspection) {
-  gpImportTracks.replaceChildren();
+const picked = (list) => [...list.querySelectorAll('input[type="checkbox"]:checked')].map((input) => Number(input.value));
+
+function syncCount() {
+  const total = gpImportTracks.querySelectorAll('input[type="checkbox"]:not(:disabled)').length, n = picked(gpImportTracks).length;
+  const count = document.getElementById("gpImportCount");
+  if (count) count.textContent = `${n} of ${total} selected`;
+  gpImportConfirm.disabled = n === 0;
+  gpImportConfirm.textContent = `Add ${n} track${n === 1 ? "" : "s"}`;
+}
+
+// The track rows, in whichever list asks: this window's, or the New project window's right column.
+function renderTracks(inspection, list, onChange) {
+  list.replaceChildren();
   for (const track of inspection.tracks) {
     const row = document.createElement("label");
     row.className = `gp-import-track${track.supported ? "" : " unsupported"}`;
@@ -87,6 +108,7 @@ function renderTracks(inspection) {
     check.value = String(track.index);
     check.checked = track.supported;
     check.disabled = !track.supported;
+    check.addEventListener("change", onChange);
     const main = document.createElement("span");
     main.className = "gp-import-track-main";
     const name = document.createElement("span");
@@ -94,23 +116,43 @@ function renderTracks(inspection) {
     name.textContent = track.name;
     const detail = document.createElement("span");
     detail.className = track.supported ? "gp-import-track-detail" : "gp-import-track-reason";
-    const voices = track.voiceIndexes.length ? `voices ${track.voiceIndexes.map((v) => v + 1).join(", ")}` : "empty";
     detail.textContent = track.supported
-      ? `${track.noteCount.toLocaleString()} notes · ${tuningLabel(track)} · ${voices}`
+      ? [GM_GUITARS[track.program] || "", tuningLabel(track)].filter(Boolean).join(" · ")
       : track.reason;
-    const kind = document.createElement("span");
-    kind.className = "gp-import-track-kind";
-    kind.textContent = track.family;
+    const count = document.createElement("span");
+    count.className = "gp-import-track-kind";
+    count.textContent = track.supported ? track.noteCount.toLocaleString("en-US") : "";
     main.append(name, detail);
-    row.append(check, main, kind);
-    gpImportTracks.append(row);
+    row.append(check, main, count);
+    list.append(row);
+  }
+}
+
+function renderSummary(inspection, file) {
+  gpImportSummary.replaceChildren();
+  const title = document.createElement("b"); title.className = "gp-sum-title"; title.textContent = inspection.title || file.name;
+  const who = [inspection.artist, inspection.album].filter(Boolean).join(" · ");
+  const facts = document.createElement("span"); facts.className = "gp-sum-facts";
+  facts.textContent = [inspection.duration ? mmss(inspection.duration) : "", inspection.tempo ? `${Math.round(inspection.tempo)} BPM` : ""].filter(Boolean).join(" · ");
+  gpImportSummary.append(title);
+  if (who) { const w = document.createElement("span"); w.className = "gp-sum-who"; w.textContent = who; gpImportSummary.append(w); }
+  if (facts.textContent) gpImportSummary.append(facts);
+  // Only when the lengths really differ: the score will not line up with the audio.
+  const audio = Number(S.state?.duration) || 0;
+  if (audio && inspection.duration && Math.abs(audio - inspection.duration) > 2) {
+    const warn = document.createElement("span"); warn.className = "gp-sum-warn";
+    warn.textContent = `The score is ${mmss(inspection.duration)} long, the audio is ${mmss(audio)}.`;
+    gpImportSummary.append(warn);
   }
 }
 
 async function chooseFile(file) {
-  setImportStatus(`Reading ${file.name}…`);
-  gpImportBackdrop.hidden = false;
-  gpImportConfirm.disabled = true;
+  const standalone = !S.state;   // no project open: the file starts one, in the New project window
+  if (!standalone) {
+    setImportStatus(`Reading ${file.name}…`);
+    gpImportBackdrop.hidden = false;
+    gpImportConfirm.disabled = true;
+  }
   try {
     await loadAlphaTab();
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -118,15 +160,18 @@ async function chooseFile(file) {
     const version = alphaTab.Environment?.version || "";
     const inspection = inspectGpScore(score, version);
     pending = { file, score, inspection, version };
+    if (standalone) return await startProjectFromScore(file, inspection);
     const supported = inspection.tracks.filter((track) => track.supported).length;
-    gpImportSummary.textContent = `${inspection.title || file.name} · ${inspection.bars} bars · ` +
-      `${inspection.tracks.length} tracks (${supported} guitar/bass available)` +
-      (S.state ? " · added as new layers" : "");
-    renderTracks(inspection);
+    document.getElementById("gpImportTitle").textContent = "Add from Guitar Pro";
+    renderSummary(inspection, file);
+    renderTracks(inspection, gpImportTracks, syncCount);
     setImportStatus();
-    gpImportConfirm.disabled = supported === 0;
+    syncCount();
+    if (supported === 0) gpImportConfirm.disabled = true;
   } catch (error) {
     pending = null;
+    gpImportBackdrop.hidden = false;
+    document.getElementById("gpImportTitle").textContent = "Import Guitar Pro";
     gpImportSummary.textContent = file.name;
     gpImportTracks.replaceChildren();
     setImportStatus(`Could not read this Guitar Pro file: ${error.message}`, true);
@@ -145,91 +190,103 @@ function applyImportedGrid(grid) {
   S.appliedOffset = S.appliedGrid.offset;
 }
 
+// The New project window with the score's details filled in and its tracks to choose from.
+// Create makes the project (with or without audio), then the chosen tracks come into it.
+async function startProjectFromScore(file, inspection) {
+  const list = document.createElement("div");
+  list.className = "gp-import-tracks";
+  const { score } = pending;
+  const draft = {
+    title: inspection.title || file.name.replace(/\.(?:gp|gpx|gp[345])$/i, ""), artist: inspection.artist, album: inspection.album,
+    facts: [inspection.duration ? mmss(inspection.duration) : "", inspection.tempo ? `${Math.round(inspection.tempo)} BPM` : ""].filter(Boolean).join(" · "),
+    finalize: { scoreDuration: inspection.duration, tempo: inspection.tempo, filename: file.name },
+    list, selected: () => picked(list),
+    total: () => list.querySelectorAll('input[type="checkbox"]:not(:disabled)').length,
+    afterCreate: (tracks) => importScore(tracks, true),
+    dispose: () => { if (pending?.score === score) pending = null; },
+  };
+  const render = (onChange) => renderTracks(inspection, list, onChange);
+  draft.render = render;
+  if (!await openNewProject({ gp: draft })) pending = null;
+}
+
+// `fresh`: the project was just made from this file (New project window), so the file's
+// timing is the project's. Otherwise the layers come into an open project with their own.
+async function importScore(selected, fresh) {
+  const converted = convertGpScore(pending.score, selected, pending.version);
+  const startAt = projectStart(S.state);
+  if (startAt) {
+    // A newly imported score starts at the project's boundary too.
+    const importedState = { ...converted, scoreDuration: converted.duration, stems: [] };
+    projectShiftPlan(importedState, [{ grid: converted.grid, tempoMap: converted.grid.tempoMap,
+      scoreBars: converted.guitarPro.score.masterBars }]).apply(startAt);
+    converted.duration = importedState.duration;
+  }
+  if (fresh) {
+    // The window already filled these in; the score only supplies what is still empty.
+    const mine = S.state.metadata || {};
+    for (const [key, value] of Object.entries(converted.metadata || {})) if (value && !mine[key]) mine[key] = value;
+    S.state.metadata = mine;
+  }
+
+  // Every layer already in the project stays; the file's layers come in beside them.
+  const retained = S.state.editLanes;
+  // Remove only the untouched initial placeholder. Empty user-created/configured
+  // lanes are real project content and should survive an import.
+  const lonePlaceholder = retained.length === 1 && !retained[0].notes.length
+    && /^Layer 1$/i.test(retained[0].name || "") && /^edit(?:_|$)/.test(retained[0].id || "");
+  const base = lonePlaceholder ? [] : retained;
+  for (const lane of base) lane.active = false;
+  const imported = converted.editLanes.map(lane => mapLane(lane, projectStart(S.state)));
+  if (imported[0]) imported[0].active = true;
+  // Each layer keeps its staff of the file (guitar-pro-core.js packLaneSource);
+  // the file itself is not kept. The staves of one track stay one part.
+  const full = JSON.parse(alphaTab.model.JsonConverter.scoreToJson(pending.score));
+  const importId = Date.now().toString(36);
+  const sources = await Promise.all(converted.editLanes.map((lane) =>
+    packLaneSource(full, lane.sourceTrackIndex, lane.sourceStaffIndex)));
+  // Into an existing project the file's layers bring their own timing, so the
+  // song's tempo markers and sections stay untouched (Layer settings can make
+  // them follow the song). A project made from the file takes the file's timing.
+  const own = !fresh;
+  if (own) ownImportedTiming(converted, imported);
+  imported.forEach((lane, i) => {
+    lane.gpSource = { data: sources[i], part: `${importId}:${converted.editLanes[i].sourceTrackIndex}`,
+      timing: timingIdOf(lane), projection: gpProjectionSignature(lane) };
+  });
+  S.state.editLanes = [...base, ...imported];
+  S.state.comments = [...(S.state.comments || []), ...textComments(imported, S.state.comments)];
+  dedupeIds();   // the same file again brings the same layer and note ids; the new copies get fresh ones
+  syncTiming();   // live: the first imported layer's timing
+  if (!own) { installImportedScoreBars(converted); applyImportedGrid(converted.grid); }
+
+  S.selection = new Set();
+  S.voicingRevision++;
+  rebuildLanes();
+  renderLanes();
+  refreshCounts();
+  draw();
+  refreshSaveState();
+  await saveToServer();
+  markSaved();
+  pending = null;
+  refreshTabIfOpen();
+}
+
 async function confirmImport() {
   if (!pending) return;
-  const selected = [...gpImportTracks.querySelectorAll('input[type="checkbox"]:checked')]
-    .map((input) => Number(input.value));
+  const selected = picked(gpImportTracks);
   if (!selected.length) { setImportStatus("Select at least one guitar or bass track.", true); return; }
   importing = true;
   gpImportConfirm.disabled = true;
   gpImportClose.disabled = true;
   setImportStatus();
-  // The loading screen (design.md 4.17): the window cannot be used while this
-  // runs, and for a new project it ends in the project opening. A failure is
+  // The loading screen: the window cannot be used while this runs. A failure is
   // said there, and Back returns to this window.
   try {
     await loadWithScreen(async () => {
-      const converted = convertGpScore(pending.score, selected, pending.version);
-      const startAt = projectStart(S.state);
-      if (startAt) {
-        // A newly imported score starts at the project's boundary too.
-        const importedState = { ...converted, scoreDuration: converted.duration, stems: [] };
-        projectShiftPlan(importedState, [{ grid: converted.grid, tempoMap: converted.grid.tempoMap,
-          scoreBars: converted.guitarPro.score.masterBars }]).apply(startAt);
-        converted.duration = importedState.duration;
-      }
-      const standalone = !S.state;
-      let job = S.state?.job;
-      if (standalone) {
-        const created = await fetch("/api/projects/new", { method: "POST" });
-        if (!created.ok) throw new Error("Could not create the project");
-        job = (await created.json()).job;
-      }
-      if (standalone) {
-        const title = converted.guitarPro.score?.title || pending.file.name.replace(/\.(?:gp|gpx|gp[345])$/i, "");
-        const finalized = await fetch(`/api/projects/${job}/finalize`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: title, filename: pending.file.name,
-            scoreDuration: converted.duration, tempo: converted.guitarPro.score?.tempo }),
-        });
-        if (!finalized.ok) throw new Error((await finalized.json().catch(() => ({}))).detail || "Could not finalize the project");
-        await applyProject(await finalized.json());
-        S.state.metadata = { ...S.state.metadata, ...(converted.metadata || {}) };
-      }
-
-      // Every layer already in the project stays; the file's layers come in beside them.
-      const retained = S.state.editLanes;
-      // Remove only the untouched initial placeholder. Empty user-created/configured
-      // lanes are real project content and should survive an import.
-      const lonePlaceholder = retained.length === 1 && !retained[0].notes.length
-        && /^Layer 1$/i.test(retained[0].name || "") && /^edit(?:_|$)/.test(retained[0].id || "");
-      const base = lonePlaceholder ? [] : retained;
-      for (const lane of base) lane.active = false;
-      const imported = converted.editLanes.map(lane => mapLane(lane, projectStart(S.state)));
-      if (imported[0]) imported[0].active = true;
-      // Each layer keeps its staff of the file (guitar-pro-core.js packLaneSource);
-      // the file itself is not kept. The staves of one track stay one part.
-      const full = JSON.parse(alphaTab.model.JsonConverter.scoreToJson(pending.score));
-      const importId = Date.now().toString(36);
-      const sources = await Promise.all(converted.editLanes.map((lane) =>
-        packLaneSource(full, lane.sourceTrackIndex, lane.sourceStaffIndex)));
-      // Into an existing project the file's layers bring their own timing, so the
-      // song's tempo markers and sections stay untouched (Layer settings can make
-      // them follow the song). A project made from the file takes the file's timing.
-      const own = !standalone;
-      if (own) ownImportedTiming(converted, imported);
-      imported.forEach((lane, i) => {
-        lane.gpSource = { data: sources[i], part: `${importId}:${converted.editLanes[i].sourceTrackIndex}`,
-          timing: timingIdOf(lane), projection: gpProjectionSignature(lane) };
-      });
-      S.state.editLanes = [...base, ...imported];
-      S.state.comments = [...(S.state.comments || []), ...textComments(imported, S.state.comments)];
-      dedupeIds();   // the same file again brings the same layer and note ids; the new copies get fresh ones
-      syncTiming();   // live: the first imported layer's timing
-      if (!own) { installImportedScoreBars(converted); applyImportedGrid(converted.grid); }
-
-      S.selection = new Set();
-      S.voicingRevision++;
-      rebuildLanes();
-      renderLanes();
-      refreshCounts();
-      draw();
-      refreshSaveState();
-      await saveToServer();
-      markSaved();
+      await importScore(selected, false);
       gpImportBackdrop.hidden = true;
-      pending = null;
-      refreshTabIfOpen();
     }, { title: "Importing Guitar Pro", failureTitle: "Could not import the file" });
   } finally {
     importing = false;
@@ -252,6 +309,11 @@ export function init_guitar_pro_import() {
   });
   gpImportClose.addEventListener("click", closeImport);
   gpImportConfirm.addEventListener("click", confirmImport);
+  document.getElementById("gpImportAll")?.addEventListener("click", () => {
+    gpImportTracks.querySelectorAll('input[type="checkbox"]:not(:disabled)').forEach((box) => { box.checked = true; });
+    syncCount();
+  });
+  document.getElementById("gpImportCancel")?.addEventListener("click", closeImport);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !gpImportBackdrop.hidden) closeImport();
   });

@@ -1,6 +1,12 @@
 // Entry point: imports every feature module and runs their init (event wiring,
 // initial render) in the original top-to-bottom order.
 
+import "./slider-fill.js";
+import "./compare-nav.js";
+import { initLibraryPreview } from "./library-preview.js";
+import { initSegments } from "./segments.js";
+import { initTimeFields } from "./time-field.js";
+import { initGridSegments } from "./grid-segments.js";
 import { init_project } from "./project.js";
 import { init_detect } from "./detect.js";
 import { init_ui, openSettingsModal } from "./ui.js";
@@ -44,6 +50,10 @@ import { initComments } from './comments.js';
 
 init_project();
 init_detect();
+initTimeFields();
+initGridSegments();
+initSegments();
+initLibraryPreview();
 init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings });
 init_grid();
 init_lanes({ refreshTabIfOpen });

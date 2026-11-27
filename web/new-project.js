@@ -56,6 +56,9 @@ let draftTuning = { estimate: null, reference: 0, shift: 0 };
 let draftTargetHz = 440;
 let draftShiftAudio = false;
 let uploadedSong = false;
+// A score from Guitar Pro starting the project (guitar-pro-import.js): its tracks fill a
+// right-hand column, and the audio becomes optional.
+let gpDraft = null;
 const metadataInputs = { title: npSongTitleInput, artist: npArtistInput, album: npAlbumInput, year: npYearInput };
 for (const [key, input] of Object.entries(metadataInputs)) {
   input.addEventListener("input", () => {
@@ -73,7 +76,8 @@ let formBusy = false;
 function refreshCreateEnabled() {
   // A project is named after its song, so it cannot be created without one.
   const named = npSongTitleInput.value.trim() && npArtistInput.value.trim();
-  goBtn.disabled = mainUploading || formBusy || !uploadedSong || !named
+  goBtn.disabled = mainUploading || formBusy || !(uploadedSong || gpDraft) || !named
+    || (gpDraft && !gpDraft.selected().length)
     || !npTuningRef.checkValidity() || draftPitchPending();
 }
 
@@ -88,9 +92,6 @@ function setFormBusy(busy) {
 
 function setUploadStep(hasAudio) {
   uploadedSong = !!hasAudio;
-  npFormFields.classList.toggle("has-audio", uploadedSong);
-  $("newProjModal").classList.toggle("audio-step", !uploadedSong);
-  $("newProjModal").classList.toggle("audio-ready", uploadedSong);
   npAudioPreviewRow.hidden = !uploadedSong;
   npPitch.hidden = !uploadedSong;
   if (!uploadedSong) { npPitchStatus.textContent = ""; npPitchStatus.hidden = true; }
@@ -346,7 +347,7 @@ export async function setMainFile(file) {
 // belongs here rather than at Create — by then the answer "cancel" is a lie.
 // True once the modal is up and reset — a caller seeding it with a dropped file
 // has to wait for that, and gets nothing when the question was answered "cancel".
-export async function openNewProject() {
+export async function openNewProject({ gp = null } = {}) {
   if (!await canLeaveOpenProject()) return false;
   mainUploading = false;
   setFormBusy(false);
@@ -371,17 +372,35 @@ export async function openNewProject() {
   npDropSub.textContent = NP_SUB_DEFAULT;
   npClear.hidden = true;
   draftJob = null; draftJobPromise = null;
+  gpDraft = gp;
+  $("newProjModal").classList.toggle("gp-mode", !!gp);
+  $("npGp").hidden = !gp;
+  if (gp) {
+    npSongTitleInput.value = gp.title || ""; npArtistInput.value = gp.artist || ""; npAlbumInput.value = gp.album || "";
+    npLatin.fill(collectNewProjectMetadata());
+    $("npGpFacts").textContent = gp.facts || "";
+    $("npGpTracks").replaceChildren(gp.list);
+    gp.render(syncGpCount);
+    syncGpCount();
+  }
   modalBackdrop.hidden = false;
   refreshCreateEnabled();
-  if (npDrop) npDrop.focus();
+  (gp ? npSongTitleInput : npDrop)?.focus();
   return true;
 }
 
 // Any draft job that never made it to Create is abandoned server-side. onClosed
 // then decides what to show instead — closing with nothing open falls back to
 // the launcher, which is project.js's call to make, not this module's.
+function syncGpCount() {
+  if (!gpDraft) return;
+  $("npGpCount").textContent = `${gpDraft.selected().length} of ${gpDraft.total()} selected`;
+  refreshCreateEnabled();
+}
+
 function closeNewProject() {
   modalBackdrop.hidden = true;
+  gpDraft?.dispose?.(); gpDraft = null;
   npAudioPreview.pause();
   if (draftJob) {
     const abandoned = draftJob;
@@ -392,10 +411,10 @@ function closeNewProject() {
 }
 
 async function createProject() {
-  if (!uploadedSong) return;
+  if (!uploadedSong && !gpDraft) return;
   warnEl.innerHTML = "";   // a previous project's warnings must not survive the wait
   goBtn.disabled = true;
-  // The loading screen (design.md 4.17): this ends in the project opening, and
+  // The loading screen: this ends in the project opening, and
   // nothing can be done until it has. A failure is said there, and Back returns
   // to this window with everything still in it.
   setFormBusy(true);
@@ -405,7 +424,7 @@ async function createProject() {
       draftMetadata = collectNewProjectMetadata();
       const res = await fetch(`/api/projects/${job}/finalize`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ metadata: metadataPayload(draftMetadata) }),
+        body: JSON.stringify({ metadata: metadataPayload(draftMetadata), ...(gpDraft?.finalize || {}) }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ detail: res.statusText }));
@@ -413,8 +432,11 @@ async function createProject() {
       }
       const data = await res.json();
       draftJob = null; draftJobPromise = null;   // it's a real project now — closeNewProject must not delete it
+      const gp = gpDraft; gpDraft = null;
+      const tracks = gp?.selected();
       closeNewProject();
       await onProjectCreated(data);
+      if (gp) await gp.afterCreate(tracks);
     }, { title: "Creating project", failureTitle: "Could not create the project" });
   } finally {
     setFormBusy(false);
@@ -434,7 +456,11 @@ export function initNewProject({ onCreated, onClosed, canLeave }) {
   if (canLeave) canLeaveOpenProject = canLeave;
 
   form.addEventListener("submit", (e) => { e.preventDefault(); createProject(); });
-  newProjBtn.addEventListener("click", openNewProject);
+  newProjBtn.addEventListener("click", () => openNewProject());
+  $("npGpAll").addEventListener("click", () => {
+    $("npGpTracks").querySelectorAll('input[type="checkbox"]:not(:disabled)').forEach((box) => { box.checked = true; });
+    syncGpCount();
+  });
   $("npClose").addEventListener("click", closeNewProject);
   registerEscapeLayer(ESC_DEPTH.modal, () => {
     if (modalBackdrop.hidden) return false;

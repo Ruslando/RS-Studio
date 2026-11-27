@@ -22,6 +22,10 @@ export function wireMenuAnchors(root, onOpen = () => {}) {
     window.addEventListener('resize', closeFloating);
     // Menu buttons keep no focus (modal-focus.js), so ↑ ↓ enter an open list from anywhere.
     window.addEventListener('keydown', (event) => {
+      // Escape closes an open menu first, wherever the focus is.
+      if (event.key === 'Escape' && document.querySelector('.menu-anchor .menu-btn[aria-expanded="true"]')) {
+        event.preventDefault(); event.stopPropagation(); closeMenus(); return;
+      }
       if (!['ArrowDown', 'ArrowUp'].includes(event.key) || document.activeElement.closest?.('.menu-list')) return;
       const list = [...document.querySelectorAll('.menu-anchor .menu-list')].find((l) => !l.hidden);
       const items = list ? [...list.querySelectorAll('.menu-item')].filter((item) => !item.disabled && !item.hidden) : [];

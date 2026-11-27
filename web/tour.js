@@ -301,7 +301,7 @@ const ACTIONS = {
   },
   [ACT.fileMenuOpen]: () => { if (document.getElementById("fileMenu")?.hidden) click("fileMenuBtn"); },
   [ACT.fileMenuClose]: () => closeMenus(),
-  [ACT.options]: () => click("menuTraceSettings"),
+  [ACT.options]: () => document.querySelector('#settingsMenu [data-open-pane="trace"]')?.click(),
   [ACT.optionsClose]: () => click("settingsModalClose"),
   [ACT.fbEdit]: () => {
     pauseTransport();

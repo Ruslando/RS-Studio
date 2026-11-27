@@ -15,7 +15,7 @@ const NAMES = [
   "ground", "toolbar", "ink", "paper", "chrome", "chrome-hover", "text", "label", "hint", "accent", "ok", "warn", "error",
   "line", "grid-bar", "grid-beat", "grid-sub",
   "marker", "marker-idle", "section", "phrase", "tone", "motif", "shape", "arpeggio", "trace", "ref", "comment",
-  "string-0", "string-1", "string-2", "string-3", "string-4", "string-5",
+  "string-low", "string-0", "string-1", "string-2", "string-3", "string-4", "string-5",
 ];
 
 // Deferred module scripts run after the stylesheet is parsed, so :root is

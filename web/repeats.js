@@ -673,6 +673,9 @@ function fillHoverRows(state) {
     }
     tr.append(cells[0].cell, buttons, cells[1].cell); body.append(tr);
   }
+  const stops = changeStops(state), at = stops.findIndex(stop => stop.key === review.changeKey);
+  $('repeatHoverPosition').textContent = at >= 0 ? `${at + 1} / ${stops.length}` : `${stops.length}`;
+  $('repeatHoverPrevious').disabled = $('repeatHoverNext').disabled = stops.length < 2;
   const ignoreButton = $('repeatHoverIgnore');
   if (ignoreButton) ignoreButton.disabled = !canEditLane(state.lane) || !!state.group.unmatched;
 }
@@ -881,6 +884,8 @@ export function init_repeats(dependencies) {
   actions = dependencies;
   initRepeatDock($('repeatNavigator'), $('repeatDrag'));
   $('repeatHoverClose').addEventListener('click', hideRepeatHover);
+  $('repeatHoverPrevious').addEventListener('click', () => stepChange(-1));
+  $('repeatHoverNext').addEventListener('click', () => stepChange(1));
   $('repeatHoverIgnore')?.addEventListener('click', ignoreCurrentDifference);
   $('repeatGroupDone')?.addEventListener('click', toggleGroupDone);
   $('repeatClose').addEventListener('click', closeRepeats);

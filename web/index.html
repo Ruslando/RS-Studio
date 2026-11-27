@@ -73,7 +73,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
               <span class="wo-icon" data-ui-icon="score" data-icon-size="18" aria-hidden="true"></span>
               <span class="wo-copy">
                 <span class="wo-title">Open Guitar Pro</span>
-                <span class="wo-desc">Start a score-only guitar or bass project</span>
+                <span class="wo-desc">Start a project from a score, with or without audio</span>
               </span>
             </button>
             <!-- The walkthrough lives here and not in the editor's Help menu,
@@ -137,8 +137,8 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
       </div>
       <div class="dialog-body">
         <div class="setup-progress" aria-label="Setup progress">
-          <span id="setupProgressAudio" aria-current="step">01&nbsp; Rocksmith audio</span>
-          <span id="setupProgressModels">02&nbsp; Models</span>
+          <span id="setupProgressAudio" aria-current="step">Rocksmith audio</span>
+          <span id="setupProgressModels">Models</span>
         </div>
         <div id="setupStepAudio" class="sp-pane">
           <h2 class="setup-heading">Rocksmith audio export</h2>
@@ -157,12 +157,12 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
           <h2 class="setup-heading">Choose your models</h2>
           <p class="sp-note">Download what you need now. You can get any model later from Settings → Models.</p>
           <div id="setupModels">
-            <div class="field-group block">
-              <span class="field-label">Audio separation</span>
+            <div class="section">
+              <div class="section-head"><span>Audio separation</span></div>
               <div class="model-list model-list-separation"></div>
             </div>
-            <div class="field-group block">
-              <span class="field-label">Note detection</span>
+            <div class="section">
+              <div class="section-head"><span>Note detection</span></div>
               <div class="model-list model-list-detection"></div>
             </div>
             <p class="sp-note model-status" hidden></p>
@@ -244,17 +244,10 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
           <button class="menu-item" id="menuFretboard">Fretboard<span class="chkmark" id="menuFretboardCheck" data-ui-icon="check" data-icon-size="14"></span></button>
         </div>
       </div>
-      <div hidden>
-
-        <div class="menu-list" id="settingsMenu" hidden>
-          <button class="menu-item" id="menuTraceSettings">Editor options…</button>
-          <button class="menu-item" id="menuKeySettings">Keyboard shortcuts…</button>
-          <button class="menu-item" id="menuModels">Models…</button>
-          <div class="menu-sep"></div>
-          <button class="menu-item" id="menuAppearance">Appearance…</button>
-        </div>
+      <div class="menu-anchor" data-floating-menu>
+        <button type="button" id="settingsMenuBtn" class="menu-btn icon-btn" aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings"><span data-ui-icon="settings" aria-hidden="true"></span></button>
+        <div class="menu-list" id="settingsMenu" hidden></div>
       </div>
-      <button type="button" id="settingsMenuBtn" class="icon-btn" aria-label="Settings" title="Settings"><span data-ui-icon="settings" aria-hidden="true"></span></button>
     </nav>
 
     <span id="status"></span>
@@ -413,8 +406,8 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
                 <div class="stage-channel-row" title="Time-frequency reassignment: moves energy to where it actually comes from, so lines get thinner. Available for CQT and HPS."><span id="stageSharpLabel">Reassignment</span>
                   <input type="checkbox" id="stageSharp" aria-labelledby="stageSharpLabel" />
                 </div>
-                <label>Intensity min <input id="stageIntensityMin" type="range" min="0" max="100" step="1" value="0" aria-label="Minimum spectrogram intensity" /><output id="stageIntensityMinValue" for="stageIntensityMin">0%</output></label>
-                <label>Intensity max <input id="stageIntensityMax" type="range" min="0" max="100" step="1" value="100" aria-label="Maximum spectrogram intensity" /><output id="stageIntensityMaxValue" for="stageIntensityMax">100%</output></label>
+                <label>Intensity min <input id="stageIntensityMin" type="range" min="0" max="100" step="1" value="0" data-ends="0|100%" aria-label="Minimum spectrogram intensity" /><output id="stageIntensityMinValue" for="stageIntensityMin">0%</output></label>
+                <label>Intensity max <input id="stageIntensityMax" type="range" min="0" max="100" step="1" value="100" data-ends="0|100%" aria-label="Maximum spectrogram intensity" /><output id="stageIntensityMaxValue" for="stageIntensityMax">100%</output></label>
                 </div>
                 <div id="stagePaneView" class="stage-pane" role="tabpanel" aria-labelledby="stageTabView" hidden>
                   <div class="stage-channel-row"><span>Zoom</span><div class="group zoom-cluster" id="zoomCluster">
@@ -433,7 +426,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
                 <div id="stagePaneDraw" class="stage-pane" role="tabpanel" aria-labelledby="stageTabDraw" hidden>
                   <div class="stage-channel-row"><label class="chk"><input type="checkbox" id="quickTraceSnap" checked /> Snap to pitch</label><span class="kbd" id="quickTraceSnapKey">T</span></div>
                   <div class="stage-channel-row"><span>Range</span><select id="quickTraceRange" class="trace-range-ctl" aria-label="Drawing search range"><option value="1">±1</option><option value="2" selected>±2</option><option value="3">±3</option></select></div>
-                  <label title="How bright the spectrogram must be for a drawn note to snap to it. While you use the slider, the stage shows in green what passes.">Snap threshold <input type="range" id="quickTraceThreshold" class="trace-heat-ctl" min="0" max="100" step="1" value="18" aria-label="Snap threshold" /><output class="trace-thresh-val" for="quickTraceThreshold">18%</output></label>
+                  <label title="How bright the spectrogram must be for a drawn note to snap to it. While you use the slider, the stage shows in green what passes.">Snap threshold <input type="range" id="quickTraceThreshold" class="trace-heat-ctl" min="0" max="100" step="1" value="18" data-ends="0|100%" aria-label="Snap threshold" /><output class="trace-thresh-val" for="quickTraceThreshold">18%</output></label>
                 </div>
                 <!-- Split view settings (split-view.js); the tab shows while the split is open. -->
                 <div id="stagePaneSplit" class="stage-pane" role="tabpanel" aria-labelledby="stageTabSplit" hidden>
@@ -462,28 +455,36 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
                 </select>
               </div>
               <div class="repeat-nav-group repeat-shared" role="group" aria-label="Groups">
+                <span class="gl">Group</span>
                 <button type="button" id="repeatGroupPrevious" aria-label="Previous group" title="Previous group (Shift+←)">‹</button>
                 <select id="repeatGroup" aria-label="Repeat group"></select>
                 <button type="button" id="repeatGroupNext" aria-label="Next group" title="Next group (Shift+→)">›</button>
                 <button type="button" id="repeatGroupDone" aria-pressed="false" aria-label="Mark group as done" title="Mark group as done">✓</button>
               </div>
               <div class="repeat-nav-group" role="group" aria-label="Instances">
+                <span class="gl">Bar</span>
                 <button type="button" id="repeatPrevious" aria-label="Previous instance" title="Previous instance (Alt+←)">‹</button>
                 <select id="repeatInstance" aria-label="Instance"></select>
                 <output id="repeatPosition" aria-live="polite">0 / 0</output>
                 <button type="button" id="repeatNext" aria-label="Next instance" title="Next instance (Alt+→)">›</button>
               </div>
               <div id="repeatChangeNavigation" class="repeat-nav-group repeat-shared" role="group" aria-label="Changed notes" hidden>
+                <span class="gl">Changes</span>
                 <button type="button" id="repeatChangePrevious" aria-label="Previous difference" title="Previous difference">‹</button>
                 <select id="repeatChangePosition" aria-label="Changed note"></select>
                 <button type="button" id="repeatChangeNext" aria-label="Next difference" title="Next difference">›</button>
               </div>
+              <button type="button" id="repeatModeBtn" class="icon-btn repeat-shared" aria-haspopup="true" aria-expanded="false" aria-label="Grouping" title="Grouping: Fine, Balanced or Whole"><span data-ui-icon="settings" data-icon-size="15" aria-hidden="true"></span></button>
               <button type="button" id="repeatClose" class="repeat-shared" aria-label="Close compare view" title="Close compare view">×</button>
               <section id="repeatHover" role="dialog" aria-label="Note comparison" hidden>
-                <button type="button" id="repeatHoverClose" aria-label="Close note comparison">×</button>
+                <div class="rh-head">
+                  <b>Difference</b>
+                  <span class="rh-step"><button type="button" id="repeatHoverPrevious" aria-label="Previous difference" title="Previous difference">‹</button><output id="repeatHoverPosition" aria-live="polite"></output><button type="button" id="repeatHoverNext" aria-label="Next difference" title="Next difference">›</button></span>
+                  <button type="button" id="repeatHoverClose" aria-label="Close note comparison"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
+                </div>
                 <table><thead><tr id="repeatHoverHead"></tr></thead><tbody id="repeatHoverRows"></tbody></table>
                 <div class="repeat-hover-foot">
-                  <button type="button" id="repeatHoverIgnore" class="btn--compact" title="Ignore this difference in this group">Ignore</button>
+                  <button type="button" id="repeatHoverIgnore" title="Ignore this difference in this group"><span data-ui-icon="eyeOff" data-icon-size="15" aria-hidden="true"></span>Ignore this difference</button>
                 </div>
               </section>
             </nav>
@@ -626,7 +627,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
        active edit layer (whole stem, or a dragged time range). -->
   <div id="detectPanel" class="live-editor" hidden role="dialog" aria-label="Detect notes">
     <!-- A popover like the marker editors, with one difference: it starts a job,
-         so it ends in the one primary that names it (design.md 3, rule 7). -->
+         so it ends in the one primary that names it. -->
     <div class="pop-head">
       <span class="pop-title">Detect notes</span>
       <button id="detectClose" class="pop-x" title="Close (Esc)" aria-label="Close"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
@@ -635,17 +636,23 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
       <!-- The marker editors' rows: what it reads, where the notes go, with what,
            and over which stretch of the song. The result of a run is a line beside
            the button, not a value in the form. -->
-      <div class="field-group block"><span class="label">Audio</span>
-        <span class="chip"><span class="chip-dot"></span><span id="detectStemName">stem</span></span>
-      </div>
-      <div class="field-group block"><span class="label">Note layer</span>
-        <span class="chip" id="detectTargetLayerChip"><span class="chip-dot"></span><span id="detectTargetLayer">—</span></span>
-      </div>
+      <label class="field-group block"><span class="label">Audio</span>
+        <select id="detectStemSelect"></select>
+      </label>
+      <label class="field-group block"><span class="label">Note layer</span>
+        <select id="detectLayerSelect"></select>
+      </label>
       <label class="field-group block"><span class="label">Model <span class="info" role="img" tabindex="0" title="Detection model" aria-label="Detection model">i</span></span>
         <select id="detectModel"></select>
       </label>
       <div class="field-group block"><span class="label">Range <span class="info" role="img" tabindex="0" title="Hold Alt and drag on the spectrogram to detect only that part of the song." aria-label="Hold Alt and drag on the spectrogram to detect only that part of the song.">i</span></span>
-        <span id="detectRange" class="dp-range">Whole song</span>
+        <label class="chk"><input type="checkbox" id="detectWhole" checked /> Whole song</label>
+      </div>
+      <div class="field-group block"><span class="label">From</span>
+        <span class="pop-field"><input type="number" id="detectFrom" min="0" step="0.01" /><span class="pop-unit">s</span></span>
+      </div>
+      <div class="field-group block"><span class="label">To</span>
+        <span class="pop-field"><input type="number" id="detectTo" min="0" step="0.01" /><span class="pop-unit">s</span></span>
       </div>
       <div class="dp-actions">
         <span id="detectStatus" class="dp-result" role="status"></span>
@@ -848,10 +855,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
             <div class="section-head"><span>Identity</span></div>
             <div class="field-pair">
               <label class="field-group block">Name
-                <input type="text" id="layerName" maxlength="80" title="Note layer name" />
-              </label>
-              <label class="field-group block is-narrow layer-color-control">Color
-                <input type="color" id="layerColor" title="Note layer color" />
+                <span class="name-swatch"><input type="text" id="layerName" maxlength="80" title="Note layer name" /><input type="color" id="layerColor" title="Note layer color" /></span>
               </label>
             </div>
           </div>
@@ -900,10 +904,14 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
             <div class="field-pair">
             <div class="field-group block is-narrow">
               <span class="label"><label for="layerScrollSpeed">Scroll speed</label> <span class="info" role="img" tabindex="0" title="How fast the notes come toward you in Rocksmith. Lower is faster; 1.3 is the usual." aria-label="How fast the notes come toward you in Rocksmith. Lower is faster; 1.3 is the usual.">i</span></span>
-              <span class="stepper"><input type="number" id="layerScrollSpeed" class="num-4" min="0.5" max="5" step="0.1" value="1.3" data-stepper /></span>
+              <span class="stepper"><input type="number" id="layerScrollSpeed" class="num-4" min="0.5" max="5" step="0.1" value="1.3" data-stepper="joined" /></span>
             </div>
             </div>
             <label class="chk" hidden><input type="checkbox" id="layerBassPicked" /> Picked bass <span class="info" role="img" tabindex="0" title="Rocksmith marks this bass arrangement as played with a pick instead of fingers." aria-label="Rocksmith marks this bass arrangement as played with a pick instead of fingers.">i</span></label>
+          </div>
+
+          <div class="section" id="layerTiming">
+            <div class="section-head"><span>Timing</span></div>
             <label class="chk"><input type="checkbox" id="layerOwnTempo" /> Own tempo <span class="info" role="img" tabindex="0" title="Off: this layer follows the song&#39;s tempo, meter and bars, and changing them changes every layer that follows the song. On: this layer has its own, for a part in another tempo or meter." aria-label="Off: this layer follows the song&#39;s tempo, meter and bars, and changing them changes every layer that follows the song. On: this layer has its own, for a part in another tempo or meter.">i</span></label>
             <label class="chk"><input type="checkbox" id="layerOwnSections" /> Own sections <span class="info" role="img" tabindex="0" title="Off: this layer follows the song&#39;s sections. On: this layer has its own sections, for an arrangement split differently." aria-label="Off: this layer follows the song&#39;s sections. On: this layer has its own sections, for an arrangement split differently.">i</span></label>
           </div>
@@ -971,8 +979,8 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
           <span id="settingsModalTitle">Trace options</span></span>
         <button id="settingsModalClose" class="sp-x" title="Close (Esc)" aria-label="Close"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
       </div>
-<div class="settings-layout"><nav id="settingsNav" class="settings-nav" aria-label="Settings categories"><button type="button" class="navigation-item" data-settings-pane="appearance">Appearance</button><button type="button" class="navigation-item" data-settings-pane="trace">Editor</button><button type="button" class="navigation-item" data-settings-pane="tunings">Tunings</button><button type="button" class="navigation-item" data-settings-pane="sounds">Tone presets</button><button type="button" class="navigation-item" data-settings-pane="export">Rocksmith export</button><button type="button" class="navigation-item" data-settings-pane="keys">Keyboard shortcuts</button><button type="button" class="navigation-item" data-settings-pane="models">Models</button></nav>      <div class="dialog-body">
-        <div class="sp-pane" id="spSounds" hidden>
+<div class="settings-layout"><nav id="settingsNav" class="settings-nav" aria-label="Settings categories"><span class="nav-group">General</span><button type="button" class="navigation-item" data-settings-pane="appearance">Appearance</button><button type="button" class="navigation-item" data-settings-pane="keys">Keyboard shortcuts</button><span class="nav-group">Editor</span><button type="button" class="navigation-item" data-settings-pane="trace">Spectrogram</button><button type="button" class="navigation-item" data-settings-pane="fretboard">Fretboard</button><span class="nav-group">Library</span><button type="button" class="navigation-item" data-settings-pane="tunings">Tunings</button><button type="button" class="navigation-item" data-settings-pane="sounds">Tone presets</button><button type="button" class="navigation-item" data-settings-pane="models">Models</button><span class="nav-group">Export</span><button type="button" class="navigation-item" data-settings-pane="export">Rocksmith export</button></nav>      <div class="dialog-body">
+        <div class="sp-pane" id="spSounds" hidden><div class="pane-intro"><h2>Tone presets</h2></div>
           <section class="sound-section" data-section="preset">
           <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="soundSectionPreset"><span class="sound-section-title">Preset</span><span id="soundDraftStatus" class="sp-note" role="status"></span><span id="soundPresetSummary" class="sp-note sound-section-summary"></span></button>
           <div class="sound-section-body" id="soundSectionPreset"><div class="sound-section-inner">
@@ -1084,7 +1092,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
             <option value="3">±3</option>
           </select>
 
-          </div><div class="pane-intro"><h2>Editor</h2></div>
+          </div><div class="pane-intro"><h2 id="spTraceTitle">Spectrogram</h2></div>
           <section class="sound-section" id="spectrogramSettings" data-section="spectrogram">
             <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="editorSectionSpectrogram"><span class="sound-section-title">Spectrogram</span></button>
             <div class="sound-section-body" id="editorSectionSpectrogram"><div class="sound-section-inner">
@@ -1112,7 +1120,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
               <label class="field-group"><span class="label">Finger position</span><select id="spectrogramPositions"><option value="off">Off</option><option value="always" selected>Always</option><option value="hover">On hover</option></select></label>
               <label class="field-group"><span class="label">Effects</span><select id="spectrogramEffects"><option value="off">Off</option><option value="always" selected>Always</option><option value="hover">On hover</option></select></label>
               </div>
-              <label class="field-slider"><span class="label">Font size</span><input id="noteLabelSize" type="range" min="10" max="16" step="2" value="12" aria-label="Note label font size" /><output class="ro" id="noteLabelSizeValue" for="noteLabelSize">12 px</output></label>
+              <label class="field-slider"><span class="label">Font size</span><input id="noteLabelSize" type="range" min="10" max="16" step="1" value="12" aria-label="Note label font size" /><output class="ro" id="noteLabelSizeValue" for="noteLabelSize">12 px</output></label>
             </fieldset>
           <fieldset class="editor-subsection" id="tracePlacement">
             <legend>Note placement</legend>
@@ -1199,12 +1207,12 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
              label above still governs it — and rule 17's "an action fires":
              Download names a job and runs, it is not a value awaiting Apply. -->
         <div class="sp-pane" id="spModels" hidden><div class="pane-intro"><h2>Models</h2></div>
-          <div class="field-group block">
-            <span class="field-label">Audio separation</span>
+          <div class="section">
+            <div class="section-head"><span>Audio separation</span></div>
             <div id="modelListSeparation" class="model-list model-list-separation"></div>
           </div>
-          <div class="field-group block">
-            <span class="field-label">Note detection</span>
+          <div class="section">
+            <div class="section-head"><span>Note detection</span></div>
             <div id="modelListDetection" class="model-list model-list-detection"></div>
           </div>
           <p id="modelStatus" class="sp-note model-status" hidden></p>
@@ -1265,18 +1273,13 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
           </section>
           <p id="projMetaStatus" class="sp-note" role="status" hidden></p>
         </div>
-        <!-- Tunings: the list on the left, the selected tuning's editor on the right.
+        <!-- Tunings: the tunings as tiles, the selected one as a tuner under them.
              Edits a draft (tuning-editor.js) that Apply saves and Cancel drops. -->
-        <div class="sp-pane" id="spTunings" hidden><div class="pane-intro"><h2>Tunings</h2></div>
-          <div class="tuning-manager">
-            <div class="tuning-side">
-              <div id="tuningList" class="tuning-list" role="listbox" aria-label="Tunings"></div>
-              <div class="tuning-new">
-                <button type="button" id="tuningNewBtn" class="tuning-new-btn"><span data-ui-icon="plus" aria-hidden="true"></span>New tuning</button>
-              </div>
-            </div>
-            <div id="tuningEditor" class="tuning-editor"></div>
+        <div class="sp-pane" id="spTunings" hidden><div class="pane-intro tuning-intro"><h2>Tunings</h2><div id="tuningShape" class="tuning-shape-bar"></div></div>
+          <div id="tuningList" class="tuning-tiles" role="listbox" aria-label="Tunings">
+            <button type="button" id="tuningNewBtn" class="tuning-new-btn"><span data-ui-icon="plus" aria-hidden="true"></span>New tuning</button>
           </div>
+          <div id="tuningEditor" class="tuning-stage"></div>
         </div>
         <!-- The Rocksmith export window starts from these, for every project, and
              saves what it exported with back here. -->
@@ -1315,7 +1318,8 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
         <button type="button" id="keymapReset" class="danger" hidden>Reset to defaults</button>
         <div class="dialog-actions">
           <button type="button" id="settingsProjectCancel" hidden>Cancel</button>
-          <button type="button" id="settingsApply" class="primary" hidden>Apply</button>
+          <button type="button" id="settingsApply" hidden>Apply</button>
+          <button type="button" id="settingsApplyClose" class="primary" hidden>Apply &amp; close</button>
         </div>
       </div>
     </div>
@@ -1334,7 +1338,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
              before you fill it. -->
         <div class="dialog-body dialog-body--sectioned project-create-body" id="npFormFields">
           <div class="section np-details">
-          <div class="section-head"><span>Project details</span></div>
+          <div class="section-head"><span>Details</span></div>
 
           <div class="cover-row">
           <div class="field-group block">
@@ -1385,7 +1389,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
               </span>
               <span class="np-copy">
                 <span class="np-title" id="npDropTitle">Drop the full song, or click to browse</span>
-                <span class="np-sub" id="npDropSub"></span>
+                <span class="np-sub" id="npDropSub">FLAC, WAV, MP3, OGG</span>
               </span>
               <button type="button" class="np-clear" id="npClear" hidden aria-label="Remove file">
                 <span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span>
@@ -1419,6 +1423,12 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
             </div>
           </div>
 
+          </div>
+
+          <!-- Only when a Guitar Pro score starts the project (guitar-pro-import.js). -->
+          <div class="section np-gp" id="npGp" hidden>
+            <div class="section-head"><span>Tracks</span><output id="npGpFacts" class="gp-import-count"></output><output id="npGpCount" class="gp-import-count"></output><button type="button" id="npGpAll" class="link">Select all</button></div>
+            <div id="npGpTracks"></div>
           </div>
 
         </div>
@@ -1467,10 +1477,17 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
         <h2 class="dialog-title" id="openProjTitle">Open project</h2>
         <button type="button" id="openProjClose" class="op-close" title="Close (Esc)" aria-label="Close"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
       </div>
-      <!-- Rule 21, selectable list: the row IS the control, so the body runs the
-           rows edge to edge (pads 8, gaps 4) instead of insetting them 16. -->
-      <div id="openProjList" class="op-list dialog-body--flush"></div>
-      <div class="dialog-footer">
+      <!-- The list on the left, the project under the pointer (or selected) on the right. -->
+      <div class="op-split">
+        <div id="openProjList" class="op-list"></div>
+        <div id="openProjPreview" class="op-preview"></div>
+      </div>
+      <div class="dialog-footer op-footer">
+        <nav id="openProjPager" class="op-pager" aria-label="Project pages" hidden>
+          <button type="button" id="openProjPrev" class="icon-btn" aria-label="Previous page"><span data-ui-icon="chevronLeft" data-icon-size="14" aria-hidden="true"></span></button>
+          <span id="openProjPage" aria-live="polite"></span>
+          <button type="button" id="openProjNext" class="icon-btn" aria-label="Next page"><span data-ui-icon="chevronRight" data-icon-size="14" aria-hidden="true"></span></button>
+        </nav>
         <div class="dialog-actions">
           <button type="button" id="openProjOpen" class="primary" disabled>Open</button>
         </div>
@@ -1486,12 +1503,14 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
         <button type="button" id="gpImportClose" class="op-close" title="Close (Esc)" aria-label="Close"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
       </div>
       <div class="dialog-body">
-        <p id="gpImportSummary" class="gp-import-summary"></p>
-        <div id="gpImportTracks" class="gp-import-tracks"></div>
+        <div id="gpImportSummary" class="gp-import-summary"></div>
+        <div class="section"><div class="section-head"><span>Tracks</span><output id="gpImportCount" class="gp-import-count"></output><button type="button" id="gpImportAll" class="link">Select all</button></div>
+        <div id="gpImportTracks" class="gp-import-tracks"></div></div>
         <p id="gpImportStatus" class="gp-import-status" hidden></p>
       </div>
       <div class="dialog-footer">
         <div class="dialog-actions">
+          <button type="button" id="gpImportCancel">Cancel</button>
           <button type="button" id="gpImportConfirm" class="primary">Import tracks</button>
         </div>
       </div>

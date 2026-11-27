@@ -1,14 +1,17 @@
-"""Measure the running app against the design system in docs/design.md.
+"""Measure the running app against the 1.0 design system.
 
 Opens every screen, window, menu and popover in the engine the desktop window
 uses (Edge), reads the computed style of each visible element and reports every
-value that is not one of the tokens in web/tokens.css. Writes a screenshot per
-screen, a crop per finding and findings.json into design-shots/ (git-ignored).
+value that is not one of the tokens in web/tokens.css or one of the sizes the
+system uses (see the constants in MEASURE). Writes a screenshot per screen, a
+crop per finding and findings.json into design-shots/ (git-ignored).
 
     .venv/Scripts/python tools/design-audit.py
 
-It prints the number of findings per category. It is a report, not a gate: some
-findings are deliberate and are listed as such in docs/design.md.
+It prints the number of findings per category. It is a report, not a gate.
+The system, in short: outlined 30 px buttons (plum primary), 38 px dialog
+fields, 28 px compact rows, 4 px controls and 6 px containers, one hairline
+colour, no uppercase, no letter-spacing.
 """
 import json
 import os
@@ -46,7 +49,7 @@ MEASURE = r"""
   shadows.delete('none');
   const num = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
   const SIZES = ['small', 'data', 'caption', 'control', 'body', 'heading', 'title'].map((n) => num('--text-' + n));
-  const SPACE = [0, 4, 8, 12, 16, 24, 32], RADII = [0, 4, 6, 10], HEIGHTS = [24, 32, 44];
+  const SPACE = [0, 2, 4, 6, 8, 10, 12, 14, 16, 24, 32], RADII = [0, 4, 6, 10], HEIGHTS = [22, 28, 30, 32, 34, 38, 44, 48];
   const clear = (c) => c === 'transparent' || /(, 0\)|\/ 0\))$/.test(c);
   const near = (v, list) => list.some((t) => Math.abs(v - t) < 0.06);
   const sig = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + [...el.classList].slice(0, 3).map((c) => '.' + c).join('');
@@ -77,7 +80,7 @@ MEASURE = r"""
       if (!/Atkinson|IBM Plex Mono/.test(cs.fontFamily.split(',')[0])) add(el, 'type', 'font-family', cs.fontFamily.split(',')[0], '--font-ui / --font-mono');
       if (!['400', '500', '600', '700'].includes(cs.fontWeight)) add(el, 'type', 'font-weight', cs.fontWeight, '400 500 600 700');
       const track = parseFloat(cs.letterSpacing) / px;
-      if (track && !near(track, [-.02, -.01, .02])) add(el, 'type', 'letter-spacing', track.toFixed(2) + 'em', '-.02 -.01 .02em');
+      if (track && !near(track, [-.01])) add(el, 'type', 'letter-spacing', track.toFixed(2) + 'em', 'none');
       if (cs.textTransform !== 'none') add(el, 'type', 'text-transform', cs.textTransform, 'none');
       const lh = parseFloat(cs.lineHeight) / px;
       if (lh && !near(lh, [1, 1.2, 1.4, 1.5])) add(el, 'type', 'line-height', lh.toFixed(2), '1 1.2 1.4 1.5');
@@ -98,10 +101,10 @@ MEASURE = r"""
       break;
     }
     if (!inert && el.matches('button, select, input, textarea, a[class], [role=button]') && tag !== 'textarea'
-        && !near(r.height, HEIGHTS)) add(el, 'height', 'height', Math.round(r.height * 10) / 10 + 'px', '24 32 44');
+        && !near(r.height, HEIGHTS)) add(el, 'height', 'height', Math.round(r.height * 10) / 10 + 'px', '22 28 30 32 34 38 44 48');
     for (const prop of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'rowGap', 'columnGap']) {
       const v = parseFloat(cs[prop]);
-      if (v && !near(v, SPACE)) { add(el, 'space', prop.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()), v + 'px', '4 8 12 16 24 32'); }
+      if (v && !near(v, SPACE)) { add(el, 'space', prop.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()), v + 'px', '2 4 6 8 10 12 14 16 24 32'); }
     }
     if (cs.boxShadow !== 'none' && !shadows.has(cs.boxShadow)) add(el, 'shadow', 'box-shadow', cs.boxShadow, '--e1 --e2 --e-card or the focus ring');
   }
@@ -140,7 +143,10 @@ class Audit:
             clip = {"x": left, "y": top, "width": max(8, min(size["width"] - left, min(w, 520) + 32)),
                     "height": max(8, min(size["height"] - top, min(h, 200) + 32))}
             finding["scene"], finding["shot"] = name, f"f{len(self.findings):03d}.png"
-            page.screenshot(path=OUT / finding["shot"], clip=clip)
+            if x >= size["width"] or y >= size["height"] or x + w <= 0 or y + h <= 0:
+                finding["shot"] = ""                         # off screen: nothing to crop
+            else:
+                page.screenshot(path=OUT / finding["shot"], clip=clip)
             self.findings.append(finding)
 
     def step(self, name, action):
@@ -174,11 +180,10 @@ def run(page, audit, data, audio):
 
     def new_project():
         click("#welcomeNew"); scene("new-project-empty", "#newProjModal")
-        click("#addStemBtn"); scene("new-project-stem-card", "#newProjModal")
-        page.locator("#stemsList .sc-remove").first.click()
-        page.fill("#npSongTitle", "Audit Song"); page.fill("#npArtist", "Audit Artist")
         page.set_input_files("#file", audio)
-        page.wait_for_timeout(1500); scene("new-project-filled", "#newProjModal")
+        page.wait_for_selector("#npPitch:not([hidden])", timeout=60000)
+        page.fill("#npSongTitle", "Audit Song"); page.fill("#npArtist", "Audit Artist")
+        page.wait_for_timeout(500); scene("new-project-filled", "#newProjModal")
         click("#go", timeout=60000)
         page.wait_for_selector("#lanes .lane-row", timeout=60000)
         page.wait_for_selector(".project-loading-backdrop", state="detached")   # it takes the clicks while it fades
@@ -206,12 +211,12 @@ def run(page, audit, data, audio):
         click("#stemSettingsClose")
         click("#fileMenuBtn"); click("#menuExportRocksmith"); scene("window-rocksmith-export", "#rocksmithExportModal"); click("#rsExportClose")
         click("#fileMenuBtn"); click("#menuProjectSettings"); scene("window-project-details", "#settingsModal"); click("#settingsModalClose")
-        click("#fileMenuBtn"); click("#openProjMenu"); scene("window-open-project", "#openProjModal"); click("#openProjClose")
+        click("#fileMenuBtn"); click("#openProjMenu"); page.hover("#openProjList .recent-item"); scene("window-open-project", "#openProjModal"); click("#openProjClose")
         click("#fileMenuBtn"); click("#menuPreviewTab"); page.wait_for_selector("#tabRender svg", timeout=30000)
         scene("window-tablature", "#tabView"); click("#tabViewClose")
         for box, modal in [("confirmBackdrop", "confirmModal"), ("actionConfirmBackdrop", "actionConfirmModal"), ("pasteBackdrop", "pasteModal"), ("setupBackdrop", "setupModal")]:
             audit.show("#" + box, "window-" + modal, "#" + modal)
-        click("#settingsMenuBtn"); settings("editor")
+        click("#settingsMenuBtn"); click("#settingsMenu [data-open-pane=trace]"); settings("editor")
         page.evaluate("""import('./notify.js').then((m) => { m.toast('Saved', 60000, 'ok'); m.toast('Could not read the file', 60000, 'error');
             m.progressToast('Separating audio', 'Bass · htdemucs', () => {}); })""")
         scene("toasts", ".toasts")
@@ -220,9 +225,10 @@ def run(page, audit, data, audio):
         with page.expect_file_chooser() as chooser:
             click("#welcomeGp")
         chooser.value.set_files(data / "song.gp5")
-        page.wait_for_selector("#gpImportTracks .gp-import-track"); scene("window-gp-import", "#gpImportModal"); click("#gpImportClose")
+        page.wait_for_selector("#npGpTracks .gp-import-track"); scene("window-new-project-from-gp", "#newProjModal"); click("#npClose")
 
     def tour():
+        if page.locator("#welcomeTour:disabled").count(): return   # the walkthrough is switched off
         click("#welcomeTour"); page.wait_for_selector(".tour-card", timeout=60000); scene("tour-card", ".tour-card")
 
     scene("welcome-empty", "#welcome")

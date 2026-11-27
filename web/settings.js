@@ -15,6 +15,7 @@ import { initEditorPreviews, refreshEditorPreviews } from "./editor-previews.js"
 import { migrateNoteAppearanceSettings } from "./spectrogram-labels.js";
 import { normalizeTraceRange } from './drawing-options.js';
 import { createLaneRow } from './lanes.js';
+import { volumeControl } from './volume.js';
 import { icon } from './icons.js';
 import { parameterSlider } from './parameter-slider.js';
 
@@ -63,16 +64,20 @@ function setTheme(t) {
 }
 
 // The theme previews show a slice of the editor built from its real parts: the
-// toolbar and note layer section use the editor's real markup and row renderer,
-// drawn as a skeleton (style.css); their content is fixed example data, never the open project's. The stage strip
+// toolbar and the two layer sections use the editor's real markup and row renderer,
+// with their text drawn as grey bars (style.css, icons kept); their content is fixed example data, never the open project's. The stage strip
 // is painted by the stage's own painters (its colours are the spectral palette,
 // which is the same in both themes). The clones live in a closed shadow root with
 // the app's stylesheets, so they keep their ids, and with them their real styling,
 // without clashing with the app's. They are laid out at a fixed natural width
 // and zoomed to fit.
-// The sidebar keeps its real 300px; padding and gap are --s-sibling (8px) each.
-const STAGE_W = 520, STAGE_H = 150, PREVIEW_W = 300 + STAGE_W + 3 * 8;
-const previewRoots = new WeakMap();
+// Both side panels are equally wide; padding and gap are --s-sibling (8px) each.
+// The picture is 16:10, which makes its card, with the theme's name under it, 4:3; the editor takes what the toolbar leaves of it.
+// The stage, its fretboard under it and the artifacts panel make the editor's four parts.
+// As in the editor, the three columns are as tall as each other: the layers, the overview over the stage over the neck, the artifacts.
+const STAGE_W = 430, OVERVIEW_H = 34, FRET_H = 96, EDITOR_H = 529, STAGE_H = EDITOR_H - OVERVIEW_H - FRET_H - 2 * 8;
+const SIDE_W = 250, PREVIEW_W = 2 * SIDE_W + STAGE_W + 4 * 8;
+const previews = new WeakMap();   // surface -> its picture, built once
 const PREVIEW_LAYERS = [
   { name: 'Lead guitar', color: EDIT_PALETTE[0], active: true, previewDescription: 'Lead · E Standard · 128 notes' },
   { name: 'Rhythm guitar', color: EDIT_PALETTE[1], previewDescription: 'Rhythm · E Standard · 96 notes' },
@@ -102,56 +107,150 @@ function paintPreviewStage(canvas, color) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dp, 0, 0, dp, 0, 0);
   ctx.fillStyle = PAINT.ground; ctx.fillRect(0, 0, STAGE_W, STAGE_H);
-  const half = 15, rowH = 12;
+  const half = 15, rowH = 20, spacing = 22;
   for (let i = 0; i * half < STAGE_W; i++) paintTimeGridLine(ctx, i * half, 0, STAGE_H, i % 8 ? i % 2 ? 'sub' : 'beat' : 'bar');
-  for (const [beat, row, beats] of [[0, 6, 2], [2, 4, 1], [3, 3, 1], [4, 5, 3], [8, 2, 2], [10, 4, 2], [12, 1, 4]])
-    paintNoteRow(ctx, beat * 2 * half, 10 + row * rowH, beats * 2 * half, rowH, color);
+  for (const [beat, row, beats] of [[0, 15, 2], [2, 11, 1], [3, 9, 1], [4, 13, 3], [8, 6, 2], [10, 10, 2], [12, 3, 4]])
+    paintNoteRow(ctx, beat * 2 * half, 20 + row * spacing, beats * 2 * half, rowH, color);
   for (let bar = 0; bar * 8 * half < STAGE_W; bar++) paintBarNumber(ctx, bar * 8 * half, STAGE_H - 3, String(bar + 1));
   ctx.strokeStyle = PAINT.accent; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(5 * 2 * half, 0); ctx.lineTo(5 * 2 * half, STAGE_H); ctx.stroke();
 }
 
+// The overview strip over the stage: the whole song small, with the part the stage shows boxed.
+function paintPreviewOverview(canvas, color) {
+  const dp = dpr();
+  canvas.width = Math.round(STAGE_W * dp); canvas.height = Math.round(OVERVIEW_H * dp);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dp, 0, 0, dp, 0, 0);
+  ctx.fillStyle = PAINT.ground; ctx.fillRect(0, 0, STAGE_W, OVERVIEW_H);
+  ctx.fillStyle = color;
+  for (let x = 6; x < STAGE_W - 6; x += 7) { const h = 2 + ((x * 7919) % 11); ctx.fillRect(x, OVERVIEW_H - 4 - h, 4, h); }
+  ctx.strokeStyle = PAINT.accent; ctx.lineWidth = 1.5; ctx.strokeRect(150.5, 3.5, 110, OVERVIEW_H - 7);
+}
+
+// A neck: six strings, frets, and a few notes in the layer's colour.
+function paintPreviewFretboard(canvas, color) {
+  const dp = dpr();
+  canvas.width = Math.round(STAGE_W * dp); canvas.height = Math.round(FRET_H * dp);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dp, 0, 0, dp, 0, 0);
+  ctx.fillStyle = PAINT.ground; ctx.fillRect(0, 0, STAGE_W, FRET_H);
+  const gap = (FRET_H - 12) / 5;
+  ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(0, 6 + i * gap); ctx.lineTo(STAGE_W, 6 + i * gap); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,255,255,.16)';
+  for (let f = 1; f < 14; f++) { const x = Math.round(STAGE_W * (1 - 0.94 ** (f * 3.4)) * 1.1); ctx.beginPath(); ctx.moveTo(x, 6); ctx.lineTo(x, FRET_H - 6); ctx.stroke(); }
+  ctx.fillStyle = color;
+  for (const [x, string] of [[70, 4], [140, 3], [215, 2], [215, 4], [300, 1], [365, 3]]) {
+    ctx.beginPath(); ctx.arc(x, 6 + string * gap, 5.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// The artifacts panel: its real section headers over rows of grey bars with a marker dot.
+function previewArtifacts() {
+  const panel = document.createElement('div');
+  panel.className = 'theme-preview-artifacts';
+  panel.style.width = SIDE_W + 'px'; panel.style.height = EDITOR_H + 'px';
+  for (const [toggle, rows] of [['artifactReferencesToggle', 5], ['artifactMotifsToggle', 4]]) {
+    const head = $(toggle).closest('.side-header').cloneNode(true);
+    head.querySelector('.artifact-count').textContent = '';
+    panel.append(head);
+    for (let i = 0; i < rows; i++) {
+      const row = document.createElement('div'); row.className = 'tp-row';
+      row.append(Object.assign(document.createElement('i'), { className: 'tp-dot' }), Object.assign(document.createElement('span'), { className: 'tp-line' }));
+      panel.append(row);
+    }
+  }
+  return panel;
+}
+
+// A copy of a sidebar section with only its title: not the open project's bus volume, rows,
+// folded state or dragged height.
+function previewSection(id) {
+  const section = $(id).cloneNode(true);
+  section.classList.remove('collapsed', 'folding');
+  section.removeAttribute('style');
+  section.querySelector('.side-header').replaceChildren(section.querySelector('.side-label'));
+  section.querySelector('.side-items').removeAttribute('style');
+  return section;
+}
+
+function previewAdd() {
+  const actions = document.createElement('div');
+  actions.className = 'layer-actions';
+  const add = document.createElement('button');
+  add.className = 'icon-btn icon-btn--compact layer-add';
+  add.innerHTML = icon('plus', 16);
+  actions.append(add);
+  return actions;
+}
+
+// The audio layer rows, in the markup the project's stem list builds: the full song, then two parts.
+function previewStemRow(name, index) {
+  const row = document.createElement('div');
+  row.className = 'stem-row' + (index ? '' : ' stem-master viewing');
+  const title = Object.assign(document.createElement('button'), { className: 'stem-name', textContent: name });
+  const edit = Object.assign(document.createElement('button'), { className: 'stem-btn edit', innerHTML: icon('edit', 14) });
+  const solo = Object.assign(document.createElement('button'), { className: 'stem-btn solo', textContent: 'S' });
+  const mute = volumeControl({ id: `preview-stem-${index}`, volume: 1, muted: false },
+    { name, onChange() {}, onMute() {}, onDone() {} });
+  const ctrls = document.createElement('div');
+  ctrls.className = 'stem-ctrls';
+  ctrls.append(edit, ...(index ? [solo] : []), mute);
+  row.append(title, ctrls);
+  return row;
+}
+
 function renderThemePreviews() {
   const sheets = [...document.querySelectorAll('link[rel="stylesheet"]')];
   for (const surface of document.querySelectorAll('.theme-preview-surface')) {
-    let root = previewRoots.get(surface);
-    if (!root) previewRoots.set(surface, root = surface.attachShadow({ mode: 'closed' }));
+    const built = previews.get(surface);
+    if (built) { built.style.zoom = String(surface.clientWidth / PREVIEW_W); continue; }
+    const root = surface.attachShadow({ mode: 'closed' });
     const content = document.createElement('div');
+    previews.set(surface, content);
     content.className = 'theme-preview-content';
+    content.style.visibility = 'hidden';   // until its stylesheets arrive and show it (style.css)
     content.inert = true;
     content.style.width = PREVIEW_W + 'px';
     content.style.zoom = String(surface.clientWidth / PREVIEW_W);
     const side = document.createElement('aside');
     side.id = 'sidebar';
-    const section = $('layersSection').cloneNode(true);
-    // The header may contain the live project's bus-volume control.
-    section.querySelector('.side-header').replaceChildren(section.querySelector('.side-label'));
-    const lanes = section.querySelector('#lanes');
-    lanes.replaceChildren(...PREVIEW_LAYERS.map((sample, index) => createLaneRow({
+    const audio = previewSection('stemsSection');
+    audio.querySelector('.side-items').replaceChildren(...['Full song', 'Guitar', 'Bass'].map(previewStemRow), previewAdd());
+    const notes = previewSection('layersSection');
+    notes.querySelector('.side-items').replaceChildren(...PREVIEW_LAYERS.map((sample, index) => createLaneRow({
       ...sample, id: `preview-${index}`, visible: true, locked: false, muted: false, volume: 1,
-    }, { preview: true })));
-    const actions = document.createElement('div');
-    actions.id = 'noteLayerActions'; actions.className = 'layer-actions';
-    const add = document.createElement('button');
-    add.id = 'addLane'; add.className = 'icon-btn icon-btn--compact layer-add';
-    add.innerHTML = icon('plus', 16);
-    actions.append(add); lanes.append(actions); side.append(section);
+    }, { preview: true })), previewAdd());
+    side.append(audio, $('sepDrag').cloneNode(true), notes);
     const stage = document.createElement('canvas');
     stage.className = 'theme-preview-stage';
     stage.style.width = STAGE_W + 'px'; stage.style.height = STAGE_H + 'px';
     const editor = document.createElement('div');
     editor.className = 'theme-preview-editor';
-    editor.append(side, stage);
+    const overview = document.createElement('canvas');
+    overview.className = 'theme-preview-stage';
+    overview.style.width = STAGE_W + 'px'; overview.style.height = OVERVIEW_H + 'px';
+    side.style.setProperty('--sidebar-w', SIDE_W + 'px');   // the sections are sized from it too
+    side.style.height = EDITOR_H + 'px';
+    const fret = document.createElement('canvas');
+    fret.className = 'theme-preview-stage';
+    fret.style.width = STAGE_W + 'px'; fret.style.height = FRET_H + 'px';
+    const middle = document.createElement('div');
+    middle.className = 'theme-preview-middle';
+    middle.append(overview, stage, fret);
+    editor.append(side, middle, previewArtifacts());
     content.append(previewToolbar(), editor);
     root.replaceChildren(...sheets.map(link => link.cloneNode()), content);
     paintPreviewStage(stage, PREVIEW_LAYERS[0].color);
+    paintPreviewFretboard(fret, PREVIEW_LAYERS[0].color);
+    paintPreviewOverview(overview, PREVIEW_LAYERS[0].color);
   }
 }
 
 function init_theme() {
-  // Only a new width needs new previews (their scale follows it). A re-render clones the
-  // stylesheets in again, and until those apply the previews are taller: re-rendering on
-  // that height change looped, every frame, for as long as the pane was open.
+  // A new width only rescales the previews. Rebuilding them loads the stylesheets again, and
+  // an unstyled picture changes the pane's size, which asked for another rebuild, endlessly.
   let renderedWidth = 0;
   new ResizeObserver(([entry]) => {
     const width = entry.contentRect.width;
@@ -176,7 +275,7 @@ function init_ui_scale() {
   input.replaceWith(slot);
   slot.replaceWith(parameterSlider(input, {
     min: 0.5, max: 2, step: 0.05, defaultValue: 1, format: v => `${v}x`,
-    snapPoints: [0.5, 0.75, 1, 1.25, 1.5, 2],
+    snapPoints: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
     onDefault: () => { input.value = "1"; input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); },
   }));
   const show = () => { $("uiScaleValue").textContent = `${Number(input.value)}x`; input.setAttribute("aria-valuetext", `${Number(input.value)} times`); };
@@ -223,6 +322,14 @@ export function init_settings() {
     $(id).addEventListener('input', () => { refreshEditorPreviews(); draw(); });
   }
   persistSetting($("noteLabelSize"));
+  {
+    const input = $("noteLabelSize"), slot = document.createComment("");
+    input.replaceWith(slot);
+    slot.replaceWith(parameterSlider(input, {
+      min: 10, max: 16, step: 1, defaultValue: 12, format: v => `${v} px`, snapPoints: [10, 11, 12, 13, 14, 15, 16],
+      onDefault: () => { input.value = "12"; input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); },
+    }));
+  }
   const showNoteSize = () => {
     const input = $("noteLabelSize");
     $("noteLabelSizeValue").textContent = `${input.value} px`;

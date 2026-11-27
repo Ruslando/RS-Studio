@@ -76,7 +76,7 @@ const WARN_ICON = icon("warning", 14);
 // silently disappearing from the picker.
 let rsModalLanes = [];
 
-// A card per layer (design.md 4.13): the head says what goes out (name, notes,
+// A card per layer: the head says what goes out (name, notes,
 // tuning, capo) and takes the one choice made here, the arrangement; the body
 // lists that layer's issues once it is ticked (renderRsIssues).
 function renderRsArrangements(lanes) {
@@ -106,13 +106,15 @@ function renderRsArrangements(lanes) {
         ${enabled ? "" : `<span class="rs-arr-warn" role="img" title="${OFF_REASON}" aria-label="${OFF_REASON}">${WARN_ICON}</span>`}
         <div class="rs-arr-status">
           <span class="rs-arr-tally"></span>
-          <label class="chk" title="Ignores each kind of error and warning listed here, in this layer" hidden><input type="checkbox" class="rs-issue-all"> Ignore all</label>
         </div>
         <select class="rs-arr-kind">
           ${(fits.length ? fits : RS_KIND_OPTIONS).map(([value, label]) => `<option value="${value}" ${value === kind ? "selected" : ""}>${label}</option>`).join("")}
         </select>
       </div>
-      <div class="rs-arr-issues rs-issue-grid" hidden></div>
+      <div class="rs-arr-issues" hidden>
+        <div class="rs-issues-head"><span>Issues</span><label class="chk" title="Ignores each kind of error and warning listed here, in this layer" hidden><input type="checkbox" class="rs-issue-all"> Ignore all</label></div>
+        <div class="rs-issue-list rs-issue-grid"></div>
+      </div>
     `;
     const trackName = track.name || `Layer ${i + 1}`;
     row.querySelector(".lane-dot").style.background = lane.color || "";
@@ -455,7 +457,7 @@ function rsIssueRow(lane, key, { title, help, count, tone }, ignored) {
   row.dataset.tone = tone;
   row.dataset.issueId = key;
   row.toggleAttribute("data-ignored", ignored);
-  // design.md 3, rule 19: the sentence is the row's tooltip; DLC Builder's codes stay internal.
+  // The sentence is the row's tooltip; DLC Builder's codes stay internal.
   row.dataset.tip = help ? `${title}\n${help}` : title;
   row.dataset.tipTone = tone;
   const mark = document.createElement("span");
@@ -502,12 +504,19 @@ function renderRsIssues() {
     // A triangle (or info mark) in the worst open tone, like the rows; a dot when all is clear.
     const tone = open.length ? issueTone(open[0][1]) : "ok";
     tallyEl.dataset.tone = tone;
-    tallyEl.innerHTML = tone === "ok" ? "" : tone === "note" ? icon("info", 14) : WARN_ICON;
-    tallyEl.append(kinds.length ? ["error", "warning", "note"].filter((t) => tally[t])
-      .map((t) => plural(tally[t], t)).join(" · ") : "No issues");
+    // One chip per kind: the icon and the count, tinted by the tone, never a bare sentence.
+    tallyEl.replaceChildren();
+    if (!kinds.length) tallyEl.append("No issues");
+    for (const t of ["error", "warning", "note"].filter((t) => tally[t])) {
+      const chip = document.createElement("span");
+      chip.className = "rs-chip"; chip.dataset.tone = t;
+      chip.innerHTML = t === "note" ? icon("info", 13) : WARN_ICON;
+      chip.append(plural(tally[t], t));
+      tallyEl.append(chip);
+    }
     card.querySelector(".rs-issue-all").closest("label").hidden = true;
     if (!kinds.length) continue;
-    body.replaceChildren(...kinds.map(([key, kind]) => rsIssueRow(lane, key, { ...kind, tone: issueTone(kind) }, !openKinds.has(key))));
+    body.querySelector(".rs-issue-list").replaceChildren(...kinds.map(([key, kind]) => rsIssueRow(lane, key, { ...kind, tone: issueTone(kind) }, !openKinds.has(key))));
     // Notes never block the export, so Ignore all covers errors and warnings.
     const blocking = kinds.filter(([, kind]) => issueTone(kind) !== "note").map(([key]) => key);
     const all = card.querySelector(".rs-issue-all"), ignored = blocking.filter((key) => !openKinds.has(key)).length;
@@ -634,7 +643,7 @@ async function submitRocksmithExport() {
   }
   if (!target) { exporting = false; return; }
 
-  // A job, not a wait in a window (design.md 4.17): the form has been read, so the
+  // A job, not a wait in a window: the form has been read, so the
   // window closes and the build runs in the progress panel while the editor stays
   // usable. What was typed is in the project's details, so reopening the window
   // after a failure finds it again.

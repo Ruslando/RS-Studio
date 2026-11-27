@@ -12,7 +12,7 @@ import { ESC_DEPTH, registerEscapeLayer } from "./escape-stack.js";
 import { $, inTourCard, stage } from "./dom.js";
 import { draw } from "./repaint.js";
 import { refreshEditorPreviews } from "./editor-previews.js";
-import { initCollapsibleSections } from './collapsible-sections.js';
+import { initCollapsibleSections, setSection } from './collapsible-sections.js';
 import { setTimelineScrollPreviewVisible } from "./timeline-scroll-preview.js";
 import { redo, undo, updateUndoButtons } from "./edit-history.js";
 import { resetZoom, zoomCenter } from "./geometry.js";
@@ -83,6 +83,8 @@ function syncSettingsActions() {
   $("settingsApply").textContent = project ? "Save changes" : "Apply";
   $("settingsApply").hidden = !project && (!dirty || spSection === "models");
   $("settingsApply").disabled = project && (!dirty || !S.state || S.state.job === "tutorial");
+  $("settingsApply").classList.toggle("primary", project);   // elsewhere "Apply & close" leads
+  $("settingsApplyClose").hidden = project || $("settingsApply").hidden;
   $("settingsProjectCancel").hidden = !project;
   const footer = $("settingsApply").closest(".dialog-footer");
   footer.hidden = $("settingsApply").hidden && $("keymapReset").hidden;
@@ -98,7 +100,11 @@ function showSettingsPane(section) {
   if (spSection === "models" && section !== "models") stopModelPolling();
   spSection = section;
   $("spTempo").hidden = true;
-  $("spTrace").hidden = section !== "trace";
+  const editorPane = section === "trace" || section === "fretboard";
+  $("spTrace").hidden = !editorPane;
+  $("spTrace").dataset.view = section;
+  $("spTraceTitle").textContent = section === "fretboard" ? "Fretboard" : "Spectrogram";
+  if (editorPane) for (const sec of $("spTrace").querySelectorAll(".sound-section")) setSection(sec, true);   // the sidebar chooses the section; none stays folded
   $("spProject").hidden = section !== "project";
   $("spKeys").hidden = section !== "keys";
   $("spAppearance").hidden = section !== "appearance";
@@ -125,8 +131,8 @@ function showSettingsPane(section) {
   if (section === "tunings" && !tuningDraftOpen()) beginTuningDraft(tuningSelect);
   if (section === "sounds") beginSoundDraft();
   if (section === "keys") { setKeyTab("edit"); renderKeymap(); }
-  if (section === "trace") refreshEditorPreviews();
-  setTimelineScrollPreviewVisible(section === "trace" && !$("spectrogramSettings").hasAttribute('data-collapsed'));
+  if (editorPane) refreshEditorPreviews();
+  setTimelineScrollPreviewVisible(section === "trace");
   syncSettingsActions();
 }
 
@@ -173,6 +179,33 @@ async function applySettingsModal() {
   if (!(await saveTuningDraft({ keepOpen: true }))) return;   // an unsaved built-in edit made them stay
   if (!saveSoundDraft()) { showSettingsPane("sounds"); return; }
   snapshotSettings();
+  return true;
+}
+
+// The editor's Settings menu lists the window's own sidebar, a line where it starts a new group.
+function fillSettingsMenu(list) {
+  for (const entry of $("settingsNav").children) {
+    if (entry.classList.contains("nav-group")) {
+      if (list.children.length) list.append(Object.assign(document.createElement("div"), { className: "menu-sep" }));
+      continue;
+    }
+    const item = Object.assign(document.createElement("button"), { type: "button", className: "menu-item", textContent: entry.textContent });
+    item.dataset.openPane = entry.dataset.settingsPane;
+    item.addEventListener("click", () => openSettingsModal(item.dataset.openPane));
+    list.append(item);
+  }
+}
+
+// The footer floats over the page. A page too long for the window gets room to scroll its end
+// clear of the buttons; one that fits gets none, so showing them never brings up a scrollbar.
+function watchSettingsFit() {
+  const body = $("settingsModal").querySelector(".settings-layout > .dialog-body");
+  const panes = [...body.querySelectorAll(":scope > .sp-pane")];
+  const sizes = new ResizeObserver(() => {
+    const pane = panes.find(p => !p.hidden);
+    body.classList.toggle("under-actions", !!pane && pane.offsetHeight + 2 * parseFloat(getComputedStyle(body).paddingTop) > body.clientHeight + 1);
+  });
+  for (const el of [body, ...panes]) sizes.observe(el);
 }
 
 function projectSettingsMeta() {
@@ -491,9 +524,27 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   for (const slot of document.querySelectorAll('[data-ui-icon]')) {
     slot.innerHTML = icon(slot.dataset.uiIcon, Number(slot.dataset.iconSize) || 16, slot.dataset.iconClass);
   }
-  // A number field marked data-stepper gets its up/down pair (design.md 4.3). The
+  // A number field marked data-stepper gets its up/down pair. The
   // field's own min, max and step decide what a press does.
   for (const input of document.querySelectorAll('.stepper input[data-stepper]')) {
+    const step = up => {
+      if (up) input.stepUp(); else input.stepDown();
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    // data-stepper="joined": [ − ] 1.3 × [ + ] in one outlined box, for a value you nudge more than you type.
+    if (input.dataset.stepper === 'joined') {
+      const box = input.closest('.stepper'); box.classList.add('stepper--joined');
+      const mk = (text, title, up) => {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'stepper-btn'; button.textContent = text; button.title = title; button.setAttribute('aria-label', title);
+        button.addEventListener('click', () => step(up));
+        return button;
+      };
+      const unit = document.createElement('span'); unit.className = 'stepper-unit'; unit.textContent = '×';
+      input.before(mk('−', 'Decrease', false)); input.after(unit, mk('+', 'Increase', true));
+      continue;
+    }
     const nudge = document.createElement('span');
     nudge.className = 'stepper-nudge';
     for (const [name, title, up] of [['chevronUp', 'Increase', true], ['chevronDown', 'Decrease', false]]) {
@@ -526,8 +577,8 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   });
   initLayerDialog({ renderLayerSettings, openTunings: key => openSettingsModal("tunings", key) });
   setTool("pan");
+  fillSettingsMenu($("settingsMenu"));
   wireMenuAnchors(menubarEl, updateUndoButtons);
-  $("settingsMenuBtn").addEventListener("click", () => openSettingsModal("trace"));
   $("welcomeSettingsBtn").addEventListener("click", () => openSettingsModal("appearance"));
   wireMenuAnchors($("welcome"), updateUndoButtons);
   document.addEventListener("click", (e) => {
@@ -551,16 +602,14 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   for (const button of panelControls("markers")) button.addEventListener("click", () => setMarkerLanes(!railsHidden()));
   settingsModalClose.addEventListener("click", cancelSettingsModal);
   $("settingsApply").addEventListener("click", applySettingsModal);
+  $("settingsApplyClose").addEventListener("click", async () => { if (await applySettingsModal()) cancelSettingsModal(); });   // nothing left to revert
+  watchSettingsFit();
   for (const type of ["input", "change", "click"]) {
     $("settingsModal").addEventListener(type, () => queueMicrotask(syncSettingsActions));
   }
   window.addEventListener("settings-draft-changed", syncSettingsActions);
-  wireMenu("menuTraceSettings", () => openSettingsModal("trace"));
   wireMenu("menuProjectSettings", () => openSettingsModal("project"));
   wireMenu("menuDetectTempo", detectTempoMap);
-  wireMenu("menuKeySettings", () => openSettingsModal("keys"));
-  wireMenu("menuAppearance", () => openSettingsModal("appearance"));
-  wireMenu("menuModels", () => openSettingsModal("models"));
   $("projCoverDrop").addEventListener("click", (e) => {
     if (S.state?.job !== "tutorial" && !e.target.closest(".cover-clear")) $("projCoverInput").click();
   });

@@ -387,7 +387,7 @@ export async function exportTab() {
   const name = (S.state.name || S.state.filename || "tab").replace(/[^A-Za-z0-9._ -]+/g, "_");
   const target = await chooseExportFile(name + ".gp5");   // where to, before anything is built
   if (!target) return;
-  // A job (design.md 4.17): fingering a long song takes a while, and until now
+  // A job: fingering a long song takes a while, and until now
   // nothing on screen said the export had started.
   await jobRequest("Exporting Guitar Pro", name + ".gp5", async (panel) => {
     panel.update({ stage: "Calculating fingerings", fraction: null });

@@ -18,7 +18,9 @@ import { confirmChoice } from "./dialog.js";
 import { nid } from "./ids.js";
 import { S, setSelection } from "./store.js";
 import { projectStart } from "./project-position-core.js";
-import { curStemObj, editLanes, refreshCounts, renderLanes, targetLane } from "./lanes.js";
+import { activateLane, curStemObj, editLanes, refreshCounts, renderLanes, targetLane } from "./lanes.js";
+import { selectStem } from "./project.js";
+import { timeField } from "./time-field.js";
 import { fmtTime } from "./util.js";
 
 // ---- on-demand detection (per stem) ----
@@ -95,18 +97,61 @@ async function loadDetectors() {
 // Reflect what Detect will run on (whole stem, or the Alt-dragged frame) while
 // idle. Result/error text overwrites this until the next frame change.
 export function updateDetectStatus() {
-  const range = document.getElementById("detectRange");
-  if (range) {
-    // Two times are values, so they are set as values; "Whole song" is a word.
-    range.textContent = S.detectRegion ? `${fmtTime(S.detectRegion.t0)} – ${fmtTime(S.detectRegion.t1)}` : "Whole song";
-    range.classList.toggle("is-range", !!S.detectRegion);
+  const $ = id => document.getElementById(id);
+  const state = S.state;
+  if (state) {
+    const stemSel = $("detectStemSelect"), layerSel = $("detectLayerSelect");
+    if (stemSel) {
+      stemSel.innerHTML = state.stems.map(st => `<option value="${st.id}">${st.name}</option>`).join("");
+      stemSel.value = state.curStem;
+    }
+    if (layerSel) {
+      const lanes = editLanes(), target = targetLane();
+      layerSel.innerHTML = lanes.map((l, i) => `<option value="${i}">${l.name}</option>`).join("") || `<option value="">No note layer</option>`;
+      layerSel.value = String(Math.max(0, lanes.indexOf(target)));
+    }
+    const whole = $("detectWhole"), from = $("detectFrom"), to = $("detectTo");
+    if (whole && from && to) {
+      const r = S.detectRegion;
+      whole.checked = !r;
+      from.value = String(+(r ? Math.min(r.t0, r.t1) : 0).toFixed(3));
+      to.value = String(+(r ? Math.max(r.t0, r.t1) : state.duration || 0).toFixed(3));
+      from.disabled = to.disabled = !r;
+    }
   }
   if (detectStatus) detectStatus.textContent = "";
-  if (detectTargetLayer) {
-    const lane = targetLane();
-    detectTargetLayer.textContent = lane ? lane.name : "—";
-    detectTargetLayer.parentElement?.style.setProperty("--chip-dot", lane?.color || "");
-  }
+}
+
+// The three Detect inputs that change what it runs on: the viewed audio, the target layer
+// and the range. Each writes straight to the state the rest of the editor already reads.
+function wireDetectSources() {
+  const $ = id => document.getElementById(id);
+  $("detectStemSelect")?.addEventListener("change", e => { selectStem(e.target.value); updateDetectStatus(); });
+  $("detectLayerSelect")?.addEventListener("change", e => {
+    const lane = editLanes()[+e.target.value];
+    if (lane) activateLane(lane);
+    updateDetectStatus();
+  });
+  const whole = $("detectWhole"), from = $("detectFrom"), to = $("detectTo");
+  const apply = () => {
+    if (!S.state) return;
+    if (whole.checked) S.detectRegion = null;
+    else {
+      const dur = S.state.duration || 0;
+      let t0 = Math.min(Math.max(0, +from.value || 0), dur), t1 = Math.min(Math.max(0, +to.value || 0), dur);
+      if (t1 - t0 < 0.05) t1 = Math.min(dur, t0 + 0.05);
+      S.detectRegion = { t0, t1 };
+    }
+    draw();
+  };
+  whole?.addEventListener("change", () => {
+    if (!whole.checked && !S.detectRegion && S.state) S.detectRegion = { t0: 0, t1: S.state.duration || 0 };
+    else if (whole.checked) S.detectRegion = null;
+    updateDetectStatus(); draw();
+  });
+  from?.addEventListener("change", () => { if (!whole.checked) { apply(); updateDetectStatus(); } });
+  to?.addEventListener("change", () => { if (!whole.checked) { apply(); updateDetectStatus(); } });
+  timeField(from); timeField(to);
 }
 
 // Ask whether detected notes should replace the notes already there or be appended
@@ -281,6 +326,7 @@ export function init_detect() {
     if (!detectPanelOpen()) return false;
     closeDetectPanel(); return true;
   });
+  wireDetectSources();
   if (detectBtn) detectBtn.addEventListener("click", () => { runDetect(); });
   detectModelSel?.addEventListener("change", updateDetectButton);
   loadDetectors();

@@ -35,6 +35,15 @@ export function parameterSlider(slider, {
     tick.style.setProperty("--at", at(value));
     scale.append(tick);
   }
+  // Rest marks the author chose are named too, smaller than the ends; the default has its own label.
+  for (const value of snapPoints ? [...points].sort((a, b) => a - b) : []) {
+    if (value <= min || value >= max || value === defaultValue || labels[value] != null) continue;
+    const tick = document.createElement("span");
+    tick.className = "parameter-scale-label is-minor";
+    tick.textContent = format(value);
+    tick.style.setProperty("--at", at(value));
+    scale.append(tick);
+  }
   if (showDefault) {
     // The default value sits under its own mark; clicking it restores that value.
     const reset = document.createElement("button"); reset.type = "button"; reset.className = "parameter-default";

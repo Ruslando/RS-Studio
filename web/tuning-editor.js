@@ -1,9 +1,11 @@
-// Settings → Tunings. The list of tunings on the left, the selected one's editor
-// on the right. Everything edits a draft: Settings' Apply saves it, Cancel and
-// Escape drop it, and no layer or saved tuning changes before then.
+// Settings → Tunings. Tiles of the tunings with one instrument and string count (the two switches
+// by the title) over the selected one, drawn as a tuner: a column per string. Everything edits a
+// draft: Settings' Apply saves it, Cancel and Escape drop it, and no layer or saved tuning changes
+// before then.
 //
 // Your own tunings change in place. A built-in one never changes: editing it
-// starts a copy ("fork") that is kept only through "Save", as a new tuning.
+// starts a copy ("fork") that is kept only through "Save as my tuning". A shape no tuning has
+// (an 8-string guitar) opens as its standard strings, saved the same way.
 // Leaving an unsaved fork asks first.
 //
 // A tuning is its open strings, not its name: two tunings with the same strings
@@ -13,7 +15,7 @@ import { ESC_DEPTH, registerEscapeLayer } from "./escape-stack.js";
 import { confirmAction } from "./dialog.js";
 import { toast } from "./notify.js";
 import { icon } from "./icons.js";
-import { renderLayerSettings } from "./lanes.js";
+import { releaseLaneSynth, renderLayerSettings } from "./lanes.js";
 import { refreshSaveState } from "./save-state.js";
 import { draw } from "./repaint.js";
 import { S } from "./store.js";
@@ -21,6 +23,8 @@ import { TUNINGS, customTunings, laneTuning, newTuningId, replaceCustomTunings, 
 import { parseTuning, tuningToNames } from "./util.js";
 import { refreshTabIfOpen } from "./tablature.js";
 import { noteName, notesLowToHigh } from "./util.js";
+import { auditionNote, loadVoice } from "./playback.js";
+import { rsStringKey } from "./string-colors.js";
 
 // C0..E6: low enough for a 5/6-string bass (B0 = 23), high enough for any guitar.
 const NOTE_MIN = 12, NOTE_MAX = 88;
@@ -39,14 +43,19 @@ const builtinInstrument = (key) => (key.startsWith("bass") ? "bass" : "guitar");
 
 const listEl = document.getElementById("tuningList");
 const editorEl = document.getElementById("tuningEditor");
+const shapeEl = document.getElementById("tuningShape");
 const newBtn = document.getElementById("tuningNewBtn");
 const STRING_ORDER_KEY = "cw.tuningStringOrder";
-let stringOrder = "low-bottom";
-try { if (localStorage.getItem(STRING_ORDER_KEY) === "low-top") stringOrder = "low-top"; } catch { /* private mode */ }
+let stringOrder = "low-left";
+try { if (localStorage.getItem(STRING_ORDER_KEY) === "high-left") stringOrder = "high-left"; } catch { /* private mode */ }
+let playing = 0, playingTimer = 0;   // the string being heard, 0 for none
+// A string is heard in the voice a note layer of its instrument has: these stand in for the layer.
+const VOICES = { guitar: { instrument: "electric", volume: 1 }, bass: { instrument: "bass", volume: 1 } };
+let asked = 0;   // the latest string asked for: a slow first load must not sound an older one
 
 let draft = null;   // your tunings as edited: [{ id, name, notes, instrument }]
-let sel = null;     // { id } of one of yours, or { key } of a built-in
-let fork = null;    // an edited built-in: { key, name, midis, instrument }
+let sel = null;     // { id } of one of yours, { key } of a built-in, or { shape: { instrument, count } }
+let fork = null;    // an edited built-in or shape: { name, midis, instrument }
 let draftBaseline = "";
 
 const builtinName = (key) => TUNINGS[key].label.replace(/\s*\(.*\)$/, "");
@@ -65,14 +74,18 @@ function clashOf(midis, exceptId = null) {
 }
 const lanesUsing = (id) => (S.state?.editLanes || []).filter((lane) => lane.tuning === id);
 const mine = () => (sel?.id ? draft.find((t) => t.id === sel.id) : null);
-const forkDirty = () => !!fork && (fork.name !== builtinName(fork.key) || !sameMidis(fork.midis, TUNINGS[fork.key].tuning)
-  || fork.instrument !== builtinInstrument(fork.key));
+// What the selection is when it is not one of yours: a built-in, or a shape's standard strings.
+function base() {
+  if (sel.key) return { name: builtinName(sel.key), midis: TUNINGS[sel.key].tuning.slice(), instrument: builtinInstrument(sel.key) };
+  const { instrument, count } = sel.shape;
+  return { name: "Standard", midis: standard(instrument, count), instrument };
+}
+const forkDirty = () => !!fork && !sameMidis(fork.midis, base().midis);
 
 function current() {
   const t = mine();
   if (t) { const midis = parseTuning(t.notes) || standard("guitar", 6); return { name: t.name, midis, instrument: instrumentOf(t, midis) }; }
-  if (fork) return { name: fork.name, midis: fork.midis, instrument: fork.instrument };
-  return { name: builtinName(sel.key), midis: TUNINGS[sel.key].tuning.slice(), instrument: builtinInstrument(sel.key) };
+  return fork || base();
 }
 
 function edit(patch) {
@@ -82,7 +95,7 @@ function edit(patch) {
     if (patch.midis) t.notes = tuningToNames(patch.midis);
     if (patch.instrument) t.instrument = patch.instrument;
   } else {
-    fork = fork || { key: sel.key, ...current() };
+    fork = fork || base();
     Object.assign(fork, patch);
   }
   window.dispatchEvent(new Event("settings-draft-changed"));
@@ -101,13 +114,13 @@ export function beginTuningDraft(selectKey) {
 }
 export const tuningDraftOpen = () => !!draft;
 export const tuningDraftDirty = () => !!draft && (JSON.stringify(draft) !== draftBaseline || forkDirty());
-export function dropTuningDraft() { draft = null; fork = null; sel = null; }
+export function dropTuningDraft() { draft = null; fork = null; sel = null; silence(); }
 
 // Apply: false when an unsaved built-in edit made the user stay.
 export async function saveTuningDraft({ keepOpen = false } = {}) {
   if (!draft) return true;
   if (forkDirty() && !(await confirmDiscard())) return false;
-  const twin = draft.find((t) => clashOf(parseTuning(t.notes) || [], t.id));
+  const twin = draft.findLast((t) => clashOf(parseTuning(t.notes) || [], t.id));   // the newer of two is the one to fix
   if (twin) {
     toast(`“${twin.name}” has the same strings as “${clashOf(parseTuning(twin.notes) || [], twin.id)}”. Change them or delete it.`, 6000, "error");
     if (sel?.id !== twin.id) await select({ id: twin.id });
@@ -131,14 +144,16 @@ export async function saveTuningDraft({ keepOpen = false } = {}) {
     // Bare strings a tuning now has are that tuning.
     if (lane.tuning === "custom") lane.tuning = tuningKeyFor(laneTuning(lane)) || "custom";
   }
+  const shape = sel?.shape;
   if (keepOpen) beginTuningDraft(sel?.id || sel?.key); else dropTuningDraft();
+  if (keepOpen && shape) { sel = { shape }; render(); }
   renderLayerSettings(); draw(); refreshTabIfOpen(); refreshSaveState();
   return true;
 }
 
 const confirmDiscard = () => confirmAction({
   title: "Discard changes?",
-  message: `Your changes to “${builtinName(fork.key)}” are not saved. Built-in tunings stay as they are; use “Save” to keep the changes as your own tuning.`,
+  message: `Your changes to “${base().name}” are not saved. Built-in tunings stay as they are; use “Save as my tuning” to keep the changes.`,
   confirmLabel: "Discard", danger: true,
 });
 
@@ -152,11 +167,11 @@ async function select(target) {
 
 // ---- actions ----
 
-// A new tuning is always a 6-string guitar in E standard; the editor changes the
-// rest. Until its strings differ from every other tuning's, Apply refuses it.
-async function newTuning() {
-  const t = { id: newTuningId(), name: uniqueName("New tuning"), notes: tuningToNames(standard("guitar", 6)), instrument: "guitar" };
-  if (forkDirty() && !(await confirmDiscard())) return;
+// A new tuning starts from the strings on show (unsaved edits included, so nothing is lost).
+// Until its strings differ from every other tuning's, Apply refuses it.
+function newTuning() {
+  const { midis, instrument } = current();
+  const t = { id: newTuningId(), name: uniqueName("New tuning"), notes: tuningToNames(midis), instrument };
   fork = null;
   draft.push(t);
   sel = { id: t.id };
@@ -165,14 +180,15 @@ async function newTuning() {
 }
 
 // An edited built-in becomes a tuning of your own (Save is refused while its
-// strings are another tuning's; see syncSave).
+// strings are another tuning's).
 function save() {
-  const { name, midis, instrument } = current();
-  const t = { id: newTuningId(), name: name.trim(), notes: tuningToNames(midis), instrument };
+  const { midis, instrument } = current();
+  const t = { id: newTuningId(), name: uniqueName(`${base().name} copy`), notes: tuningToNames(midis), instrument };
   draft.push(t);
   fork = null;
   sel = { id: t.id };
   render();
+  editorEl.querySelector(".tuning-name")?.select();
 }
 
 function remove() {
@@ -187,12 +203,54 @@ function remove() {
 
 function render() {
   if (!draft) return;
+  renderShape();
   renderList();
   renderEditor();
+  loadVoice(VOICES[current().instrument]);   // so the first string asked for answers at once
+  listEl.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
   window.dispatchEvent(new Event("settings-draft-changed"));
 }
 
-function listItem(target, name, midis, selected) {
+// The app's segmented switch.
+function pill(label, options, value, onPick, className) {
+  const group = document.createElement("div");
+  group.className = `pill ${className}`;
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", label);
+  for (const [v, text] of options) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text; b.dataset.value = String(v);
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(v === value));
+    b.addEventListener("click", () => { if (v !== value) onPick(v); });
+    group.append(b);
+  }
+  return group;
+}
+
+const midisOf = (t) => parseTuning(t.notes) || [];
+const yours = (instrument, count) => draft.filter((t) => midisOf(t).length === count && instrumentOf(t, midisOf(t)) === instrument);
+const builtins = (instrument, count) => Object.keys(TUNINGS)
+  .filter((k) => builtinInstrument(k) === instrument && TUNINGS[k].tuning.length === count);
+
+async function showShape(instrument, count) {
+  const key = builtins(instrument, count)[0], own = yours(instrument, count)[0];
+  const done = await select(key ? { key } : own ? { id: own.id } : { shape: { instrument, count } });
+  if (done) shapeEl.querySelector(`.tuning-counts [data-value="${count}"]`)?.focus({ preventScroll: true });
+}
+
+function renderShape() {
+  const { midis, instrument } = current();
+  const counts = new Set([...Object.keys(STANDARD[instrument]).map(Number), midis.length,
+    ...draft.filter((t) => instrumentOf(t, midisOf(t)) === instrument).map((t) => midisOf(t).length)]);
+  const strings = pill("Strings", [...counts].sort((a, b) => a - b).map((n) => [n, String(n)]), midis.length,
+    (n) => showShape(instrument, n), "tuning-counts");
+  shapeEl.replaceChildren(
+    pill("Instrument", Object.entries(INSTRUMENT_LABEL), instrument, (v) => showShape(v, DEFAULT_STRINGS[v]), "tuning-instruments"),
+    strings);
+}
+
+function tile(target, name, midis, selected) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "tuning-item";
@@ -206,34 +264,20 @@ function listItem(target, name, midis, selected) {
   return b;
 }
 
-function group(title, items) {
-  if (!items.length) return [];
-  const h = document.createElement("div");
-  h.className = "tuning-group-head";
-  h.textContent = title;
-  return [h, ...items];
-}
-
 function renderList() {
-  const yours = draft.map((t) => listItem({ id: t.id }, t.name || "Untitled", parseTuning(t.notes) || [], sel.id === t.id));
-  const groups = new Map();   // "Guitar · 6 strings" -> rows, built-ins in table order
-  for (const [key, def] of Object.entries(TUNINGS)) {
-    const n = def.tuning.length, inst = builtinInstrument(key);
-    const title = `${INSTRUMENT_LABEL[inst]} · ${n} strings`;
-    if (!groups.has(title)) groups.set(title, { order: (inst === "bass" ? 0 : 100) + n, rows: [] });
-    // An edited built-in shows its edits in the list too, so the row matches the editor.
-    const midis = fork?.key === key ? fork.midis : def.tuning;
-    groups.get(title).rows.push(listItem({ key }, builtinName(key), midis, sel.key === key));
-  }
-  listEl.replaceChildren(
-    ...group("Your tunings", yours),
-    ...[...groups].sort(([, a], [, b]) => a.order - b.order).flatMap(([title, g]) => group(title, g.rows)),
-  );
+  const { midis, instrument } = current();
+  const count = midis.length;
+  const own = yours(instrument, count).map((t) => tile({ id: t.id }, t.name || "Untitled", midisOf(t), sel.id === t.id));
+  // An edited built-in shows its edits on its tile too, so the tile matches the editor.
+  const shipped = builtins(instrument, count).map((key) => tile({ key }, builtinName(key),
+    sel.key === key ? midis : TUNINGS[key].tuning, sel.key === key));
+  const shaped = sel.shape ? [tile({ shape: sel.shape }, "Standard", midis, true)] : [];
+  listEl.replaceChildren(...own, ...shaped, ...shipped, newBtn);
 }
 
-const stepBtn = (text, title, on, disabled = false) => {
+const stepBtn = (html, title, on, className, disabled = false) => {
   const b = document.createElement("button");
-  b.type = "button"; b.className = "stepper-btn"; b.innerHTML = text;
+  b.type = "button"; b.className = className; b.innerHTML = html;
   b.title = title; b.setAttribute("aria-label", title); b.disabled = disabled;
   b.addEventListener("click", on);
   return b;
@@ -248,43 +292,52 @@ function selectOf(options, value, onPick, className = "") {
   return s;
 }
 
-// A <label> for one control; a plain group (tag "div") for several. `reset`, when
-// given, puts a ↺ beside the caption (shown by the caller when there is a change).
-const field = (label, control, tag = "label", reset = null) => {
-  const l = document.createElement(tag);
-  l.className = "field-group block";
-  const head = document.createElement("span");
-  head.className = "tuning-field-head";
-  head.append(label);
-  if (reset) head.append(reset);
-  l.append(head, control);
+const labelled = (text, control) => {
+  const l = document.createElement("label");
+  l.append(text, control);
   return l;
 };
 
-function resetBtn(title, on, shown) {
+const textButton = (text, on, className = "") => {
   const b = document.createElement("button");
-  b.type = "button"; b.className = "field-revert"; b.title = title; b.setAttribute("aria-label", title);
-  b.innerHTML = icon("return", 14);
-  b.hidden = !shown;
-  b.addEventListener("click", (e) => { e.preventDefault(); on(); });
+  b.type = "button"; b.textContent = text; b.className = className;
+  b.addEventListener("click", on);
   return b;
-}
+};
 
-// What a reset goes back to: the tuning as saved, or the built-in as shipped. A
+// What Reset goes back to: your tuning as saved, or the built-in as shipped. A
 // tuning added in this session has nothing to go back to.
 function original() {
-  if (!sel.id) return { name: builtinName(sel.key), midis: TUNINGS[sel.key].tuning.slice(), instrument: builtinInstrument(sel.key) };
+  if (!sel.id) return base();
   const saved = customTunings.find((c) => c.id === sel.id);
   if (!saved) return null;
   const midis = parseTuning(saved.notes) || standard("guitar", 6);
   return { name: saved.name, midis, instrument: instrumentOf(saved, midis) };
 }
 
+function markPlaying() {
+  for (const column of editorEl.querySelectorAll(".tuning-string-row"))
+    column.classList.toggle("playing", Number(column.dataset.string) === playing);
+}
+async function hear(number, midi) {
+  const voice = VOICES[current().instrument], mine = ++asked;
+  playing = number; markPlaying();
+  clearTimeout(playingTimer);
+  await loadVoice(voice);
+  if (mine !== asked) return;
+  auditionNote({ pitch: midi, start: 0, end: 1.4 }, voice);
+  playingTimer = setTimeout(() => { playing = 0; markPlaying(); }, 1400);
+}
+function silence() {
+  asked++; clearTimeout(playingTimer); playing = 0;
+  for (const voice of Object.values(VOICES)) releaseLaneSynth(voice);
+}
+
 function closePitchPicker() {
   const picker = editorEl.querySelector('.tuning-pitch-picker:not([hidden])');
-  if (!picker || picker.closest('[hidden]')) return false;
+  if (!picker || picker.closest('.sp-pane[hidden]')) return false;
   picker.hidden = true;
-  const button = picker.closest('.tuning-string-row').querySelector('.tuning-pitch');
+  const button = editorEl.querySelector(`[data-string="${picker.dataset.for}"] .tuning-pitch`);
   button.setAttribute('aria-expanded', 'false');
   button.focus({ preventScroll: true });
   return true;
@@ -294,184 +347,157 @@ registerEscapeLayer(ESC_DEPTH.popover, closePitchPicker);
 function renderEditor() {
   const t = mine();
   const { name, midis, instrument } = current();
-  const builtin = !t;
   const set = (patch) => { edit(patch); render(); };
   const o = original();
+  const twin = clashOf(midis, t?.id);
 
-  const nameIn = document.createElement("input");
-  nameIn.type = "text"; nameIn.className = "tuning-name"; nameIn.value = name; nameIn.placeholder = "Name";
-  const nameReset = resetBtn(`Reset to “${o?.name}”`, () => set({ name: o.name }), o && o.name !== name);
-  nameIn.addEventListener("input", () => {
-    edit({ name: nameIn.value }); renderList(); syncSave();
-    nameReset.hidden = !o || o.name === nameIn.value;
-  });
+  // The name, and what can be done with the tuning.
+  const top = document.createElement("div");
+  top.className = "tuning-top";
+  let title;
+  const differs = (shownName) => !!o && (o.name !== shownName || !sameMidis(o.midis, midis));
+  const reset = textButton("Reset", () => {
+    if (t) set({ name: o.name, midis: o.midis.slice(), instrument: o.instrument });
+    else { fork = null; render(); }
+  }, "tuning-reset");
+  reset.hidden = !differs(name);
+  if (t) {
+    title = document.createElement("input");
+    title.type = "text"; title.className = "tuning-name"; title.value = name; title.placeholder = "Name";
+    title.setAttribute("aria-label", "Name");
+    title.addEventListener("input", () => { edit({ name: title.value }); renderList(); reset.hidden = !differs(title.value); });
+  } else {
+    title = document.createElement("h3");
+    title.className = "tuning-title"; title.textContent = name;
+  }
+  const spacer = document.createElement("span");
+  spacer.className = "tuning-spacer";
+  let action;
+  if (t) {
+    const users = lanesUsing(t.id);
+    action = textButton("Delete", remove, "danger");
+    action.disabled = users.length > 0;
+    action.title = users.length
+      ? `In use by ${users.map((l) => `“${l.name}”`).join(", ")}. Give ${users.length === 1 ? "that layer" : "those layers"} another tuning first.`
+      : "Delete this tuning";
+  } else {
+    action = textButton("Save as my tuning", save, "tuning-save");
+    action.disabled = !!twin;
+    action.title = twin ? `“${twin}” already has these strings. Change them to save a tuning of your own.` : "";
+  }
+  top.append(title, spacer, reset, action);
 
-  // Instrument and string count each reset the strings to that standard tuning.
-  const counts = new Set([...Object.keys(STANDARD[instrument]).map(Number), midis.length]);
-  const shape = document.createElement("div");
-  shape.className = "tuning-shape";
-  // Instrument and string count reset together with the strings: picking either
-  // replaced the strings, so going back has to bring the strings back too.
-  const back = () => set({ instrument: o.instrument, midis: o.midis });
-  shape.append(
-    field("Instrument", selectOf(Object.entries(INSTRUMENT_LABEL), instrument,
-      (v) => set({ instrument: v, midis: standard(v, DEFAULT_STRINGS[v]) })),
-    "label", resetBtn(`Reset to ${INSTRUMENT_LABEL[o?.instrument]}`, back, o && o.instrument !== instrument)),
-    field("Strings", selectOf([...counts].sort((a, b) => a - b).map((n) => [n, String(n)]), midis.length,
-      (v) => set({ midis: standard(instrument, Number(v)) })),
-    "label", resetBtn(`Reset to ${o?.midis.length} strings`, back, o && o.midis.length !== midis.length)),
-  );
-
-  // Keep physical string numbers and storage order independent of display order.
-  const strings = document.createElement("div");
-  strings.className = "tuning-strings";
+  // One column per string. Physical string numbers and storage order do not follow the display order.
+  const standardMidis = STANDARD[instrument][midis.length];
+  const columns = document.createElement("div");
+  columns.className = "tuning-strings";
+  const pickers = document.createElement("div");
+  pickers.className = "tuning-pickers";
   const ordered = midis.map((p, index) => ({ p, index }));
-  if (stringOrder === "low-top") ordered.reverse();
-  ordered.forEach(({ p, index }) => {
+  if (stringOrder === "low-left") ordered.reverse();
+  for (const { p, index } of ordered) {
     const number = index + 1;
-    const row = document.createElement("div");
-    row.className = "tuning-string-row";
-    row.dataset.string = String(number);
+    const column = document.createElement("div");
+    column.className = "tuning-string-row";
+    column.dataset.string = String(number);
+    // Rocksmith's colour for this string; one it has none for stays neutral. A five- or six-string
+    // bass adds a low string unless its lowest is still an E1 (a "High C" adds on top).
+    const colour = rsStringKey(index, midis.length,
+      instrument === "bass" ? Number(midis.length > 4 && Math.min(...midis) < 28) : undefined);
+    if (colour) column.style.setProperty("--string", `var(--stage-string-${colour.slice(6).toLowerCase()})`);
     const pick = (v, focus, expanded = false) => {
       const m = midis.slice(); m[index] = Math.max(NOTE_MIN, Math.min(NOTE_MAX, v));
       set({ midis: m });
       const next = editorEl.querySelector(`[data-string="${number}"]`);
       if (expanded) next.querySelector('.tuning-pitch').click();
-      const target = next.querySelector(focus);
+      const target = editorEl.querySelector(expanded ? `#tuningPitch${number} ${focus}` : `[data-string="${number}"] ${focus}`);
       (target?.disabled ? next.querySelector('.tuning-pitch') : target)?.focus({ preventScroll: true });
     };
-    const line = document.createElement("div");
-    line.className = "tuning-string-line";
-    const label = document.createElement("span");
-    label.className = "tuning-string-label";
-    const num = document.createElement("span");
-    num.className = "tuning-string-number"; num.textContent = String(number);
-    label.append(num);
-    if (number === 1 || number === midis.length) {
-      const end = document.createElement("span");
-      end.className = "tuning-string-end"; end.textContent = number === 1 ? "Highest" : "Lowest";
-      label.append(end);
-    }
-    const controls = document.createElement("div");
-    controls.className = "tuning-string-controls";
-    const down = stepBtn(icon("minus", 14), `String ${number} down a semitone`, () => pick(p - 1, '.tuning-string-down'), p <= NOTE_MIN);
-    down.className = "tuning-string-step tuning-string-down";
-    const up = stepBtn(icon("plus", 14), `String ${number} up a semitone`, () => pick(p + 1, '.tuning-string-up'), p >= NOTE_MAX);
-    up.className = "tuning-string-step tuning-string-up";
-    const pitch = document.createElement("button");
-    pitch.type = "button"; pitch.className = "tuning-pitch"; pitch.textContent = noteName(p);
-    pitch.setAttribute("aria-label", `String ${number}: ${noteName(p)}. Choose pitch`);
-    pitch.setAttribute("aria-expanded", "false");
-    pitch.setAttribute("aria-controls", `tuningPitch${number}`);
+    const play = stepBtn(`${icon("speaker", 14)}<span>${number}</span>`, `Hear string ${number}, ${noteName(p)}`,
+      () => hear(number, p), "tuning-play");
+    const up = stepBtn(icon("plus", 14), `String ${number} up a semitone`, () => pick(p + 1, '.tuning-string-up'), "tuning-string-up", p >= NOTE_MAX);
+    const down = stepBtn(icon("minus", 14), `String ${number} down a semitone`, () => pick(p - 1, '.tuning-string-down'), "tuning-string-down", p <= NOTE_MIN);
+    const dial = document.createElement("button");
+    dial.type = "button"; dial.className = "tuning-pitch";
+    const letter = document.createElement("b"); letter.textContent = noteName(p).replace(/-?\d+$/, "");
+    const octaveMark = document.createElement("i"); octaveMark.textContent = noteName(p).slice(letter.textContent.length);
+    dial.append(letter, octaveMark);
+    dial.setAttribute("aria-label", `String ${number}: ${noteName(p)}. Choose pitch`);
+    dial.setAttribute("aria-expanded", "false");
+    dial.setAttribute("aria-controls", `tuningPitch${number}`);
+    const off = standardMidis ? p - standardMidis[index] : 0;
+    dial.classList.toggle("moved", off !== 0);
+    const offset = document.createElement("span");
+    offset.className = "tuning-offset";
+    offset.textContent = off === 0 ? "" : off > 0 ? `+${off}` : `−${-off}`;
+    if (off) offset.title = `${Math.abs(off)} semitone${Math.abs(off) === 1 ? "" : "s"} ${off > 0 ? "above" : "below"} standard`;
+
     const picker = document.createElement("div");
-    picker.className = "tuning-pitch-picker"; picker.id = `tuningPitch${number}`; picker.hidden = true;
+    picker.className = "tuning-pitch-picker"; picker.id = `tuningPitch${number}`; picker.dataset.for = String(number); picker.hidden = true;
     const octave = Math.floor(p / 12) - 1;
     const noteOptions = Array.from({ length: 12 }, (_, n) => [n, noteName(60 + n).replace(/\d+$/, '')]);
-    const note = selectOf(noteOptions, p % 12,
-      v => pick((octave + 1) * 12 + Number(v), '.tuning-note', true), 'tuning-note');
+    const note = selectOf(noteOptions, p % 12, v => pick((octave + 1) * 12 + Number(v), '.tuning-note', true), 'tuning-note');
     for (const option of note.options) option.disabled = (octave + 1) * 12 + Number(option.value) > NOTE_MAX;
     note.setAttribute('aria-label', `String ${number} note`);
     const oct = selectOf(Array.from({ length: 7 }, (_, n) => [n, String(n)]), octave,
       v => pick((Number(v) + 1) * 12 + p % 12, '.tuning-octave', true), 'tuning-octave');
     for (const option of oct.options) option.disabled = (Number(option.value) + 1) * 12 + p % 12 > NOTE_MAX;
     oct.setAttribute('aria-label', `String ${number} octave`);
-    picker.append(field('Note', note), field('Octave', oct));
-    pitch.addEventListener('click', () => {
+    const which = document.createElement("strong"); which.textContent = `String ${number}`;
+    picker.append(which, labelled('Note', note), labelled('Octave', oct));
+    dial.addEventListener('click', () => {
       const open = picker.hidden;
       closePitchPicker();
       picker.hidden = !open;
-      pitch.setAttribute('aria-expanded', String(open));
+      dial.setAttribute('aria-expanded', String(open));
       if (open) note.focus({ preventScroll: true });
     });
-    controls.append(down, pitch, up);
-    line.append(label, controls);
-    row.append(line, picker);
-    strings.append(row);
-  });
+    column.append(play, up, dial, down, offset);
+    columns.append(column);
+    pickers.append(picker);
+  }
 
   const shift = (d) => {
     set({ midis: midis.map((p) => Math.max(NOTE_MIN, Math.min(NOTE_MAX, p + d))) });
     const button = editorEl.querySelectorAll('.tuning-whole-btn')[d > 0 ? 1 : 0];
     (button.disabled ? editorEl.querySelector('.tuning-pitch') : button).focus({ preventScroll: true });
   };
+  const under = document.createElement("div");
+  under.className = "tuning-under";
   const whole = document.createElement("div");
   whole.className = "tuning-whole";
-  const wholeBtn = (text, title, d, disabled) => {
-    const b = stepBtn(text, title, () => shift(d), disabled);
-    b.className = "tuning-whole-btn";
-    return b;
-  };
   whole.append(
-    wholeBtn("−½ step", "Every string down a semitone", -1, midis.some((p) => p <= NOTE_MIN)),
-    wholeBtn("+½ step", "Every string up a semitone", 1, midis.some((p) => p >= NOTE_MAX)),
+    stepBtn("All −½", "Every string down a semitone", () => shift(-1), "tuning-whole-btn", midis.some((p) => p <= NOTE_MIN)),
+    stepBtn("All +½", "Every string up a semitone", () => shift(1), "tuning-whole-btn", midis.some((p) => p >= NOTE_MAX)),
   );
-
-  // Actions
-  const actions = document.createElement("div");
-  actions.className = "tuning-actions";
-  let saveBtn = null;
-  const twin = clashOf(midis, t?.id);
-  const syncSave = () => {
-    if (!saveBtn) return;
-    const n = (fork?.name ?? name).trim();
-    saveBtn.disabled = !n || !!twin;
-    saveBtn.title = !n ? "Give it a name first"
-      : twin ? `“${twin}” already has these strings. Change them to save a tuning of your own.`
-      : "Save as your own tuning";
-  };
-  if (builtin) {
-    saveBtn = document.createElement("button");
-    saveBtn.type = "button"; saveBtn.textContent = "Save";
-    saveBtn.addEventListener("click", save);
-    actions.append(saveBtn);
-    syncSave();
-  } else {
-    const users = lanesUsing(t.id);
-    const del = document.createElement("button");
-    del.type = "button"; del.className = "danger"; del.textContent = "Delete";
-    del.disabled = users.length > 0;
-    del.title = users.length
-      ? `In use by ${users.map((l) => `“${l.name}”`).join(", ")}. Give ${users.length === 1 ? "that layer" : "those layers"} another tuning first.`
-      : "Delete this tuning";
-    del.addEventListener("click", remove);
-    actions.append(del);
-  }
-
-  const stringsReset = resetBtn(`Reset to ${o ? notesLowToHigh(o.midis) : ""}`,
-    () => set({ instrument: o.instrument, midis: o.midis }), o && !sameMidis(o.midis, midis));
-  // One of yours whose strings another tuning has cannot be kept: said where it is.
-  const clash = document.createElement("div");
-  clash.className = "status-line status-line--warn";
-  clash.setAttribute("role", "status");
-  clash.textContent = `“${twin}” already has these strings. Change them, or this tuning cannot be kept.`;
-  const stringFields = field("Open strings", strings, "div", stringsReset);
-  stringFields.classList.add('tuning-string-section');
-  const stringHead = document.createElement('div');
-  stringHead.className = 'tuning-strings-head';
-  const order = selectOf([['low-bottom', 'Lowest at bottom'], ['low-top', 'Lowest at top']], stringOrder, value => {
+  const order = pill("String order", [["low-left", "Low → high"], ["high-left", "High → low"]], stringOrder, (value) => {
     stringOrder = value;
     try { localStorage.setItem(STRING_ORDER_KEY, value); } catch { /* private mode / quota */ }
     renderEditor();
-    document.getElementById('tuningStringOrder').focus({ preventScroll: true });
-  });
-  order.id = 'tuningStringOrder';
-  order.setAttribute('aria-label', 'String order');
-  const tools = document.createElement('div');
-  tools.className = 'tuning-string-tools';
-  tools.append(order, whole);
-  stringHead.append(stringFields.firstElementChild, tools);
-  stringFields.prepend(stringHead);
-  editorEl.replaceChildren(field("Name", nameIn, "label", nameReset), shape, stringFields,
-    ...(twin && !builtin ? [clash] : []), actions);
+    editorEl.querySelector(`.tuning-order [data-value="${value}"]`).focus({ preventScroll: true });
+  }, "tuning-order");
+  under.append(whole, order);
+  // Strings another tuning has cannot be kept: said under them. A built-in left as it is has no clash to tell.
+  if (twin && (t || forkDirty())) {
+    const clash = document.createElement("div");
+    clash.className = "status-line status-line--warn";
+    clash.setAttribute("role", "status");
+    clash.textContent = `“${twin}” already has these strings`;
+    under.append(clash);
+  }
+
+  editorEl.replaceChildren(top, columns, pickers, under);
+  markPlaying();
 }
 
-// ↑/↓ walk the list; the editor follows.
+// The arrow keys walk the tiles; the editor follows.
 listEl.addEventListener("keydown", (e) => {
-  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-  e.preventDefault();
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  e.preventDefault(); e.stopPropagation();
   const items = [...listEl.querySelectorAll(".tuning-item")];
   const i = items.findIndex((b) => b.getAttribute("aria-selected") === "true");
-  const next = items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+  const next = items[Math.max(0, Math.min(items.length - 1, i + step))];
   if (next && next !== items[i]) next.click();
   requestAnimationFrame(() => listEl.querySelector('.tuning-item[aria-selected="true"]')?.focus());
 });

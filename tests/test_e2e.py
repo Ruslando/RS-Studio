@@ -662,6 +662,17 @@ class EndToEndTests(unittest.TestCase):
         # Registered last, so it runs first: before the page is closed.
         self.addCleanup(lambda: self.assertEqual(self.faults, [], "the app reported errors during this test"))
 
+    def time_boxes(self, field_id):
+        """The visible minutes and seconds boxes that stand for a marker's time field."""
+        wrap = self.page.locator(f"#{field_id}").locator("xpath=following::*[contains(@class,'timefield')][1]")
+        return wrap.locator("input").nth(0), wrap.locator("input").nth(1)
+
+    def set_time(self, field_id, seconds):
+        minutes, secs = self.time_boxes(field_id)
+        minutes.fill(str(int(seconds // 60)))
+        secs.fill(f"{seconds % 60:.2f}")
+        secs.press("Tab")
+
     def open_reference_project(self):
         page = self.page
         bundle = self.data / "reference-showcase.chart"
@@ -1823,8 +1834,7 @@ class EndToEndTests(unittest.TestCase):
         held = []
         page.route('**/api/spectrogram/**view=contrast*', lambda route: held.append(route))
         page.click('#stageControlsToggle')
-        page.click('#stageViewButton')
-        page.click('#stageViewMenu [data-view="contrast"]')
+        page.locator('.seg-inline button[data-key="contrast"]').click()   # View: CQT | HPS | SW
         page.click('#stageControlsToggle')
         expect(page.locator('#stageControlsBody')).to_be_hidden()
         expect(page.locator('#spectLoading')).to_be_visible()
@@ -1852,7 +1862,7 @@ class EndToEndTests(unittest.TestCase):
         page.locator('#quickTraceSnap').click()
         expect(page.locator('#traceSnap')).to_be_checked()
         self.assertFalse(page.evaluate("async () => (await import('/playback.js')).transportPlaying()"))
-        page.locator('#quickTraceRange').select_option('3')
+        page.locator('.seg-inline button[data-key="3"]').click()   # Drawing range: ±1 ±2 ±3
         expect(page.locator('#traceRange')).to_have_value('3')
         expect(page.locator('#traceRangeM')).to_have_value('3')
         page.locator('#stageTabView').click()
@@ -2084,10 +2094,10 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#settingsApply")).to_be_hidden()
         expect(page.locator("#settingsCancel")).to_have_count(0)
         self.assertEqual(reads, [])
-        page.locator('input[name="theme"][value="light"]').check()
+        page.locator('.preview-choice:has(input[value=light])').click()
         expect(page.locator("#settingsApply")).to_be_visible()
         expect(page.locator("#settingsApply")).to_have_text("Apply")
-        page.locator('input[name="theme"][value="dark"]').check()
+        page.locator('.preview-choice:has(input[value=dark])').click()
         expect(page.locator("#settingsApply")).to_be_hidden()
         page.click('[data-settings-pane="trace"]')
         page.uncheck("#fretboardAnimations")
@@ -2156,7 +2166,7 @@ class EndToEndTests(unittest.TestCase):
     def test_settings_apply_keeps_window_and_rebases_visited_panes(self):
         page = self.page
         page.click('#welcomeSettingsBtn')
-        page.locator('input[name="theme"][value="light"]').check()
+        page.locator('.preview-choice:has(input[value=light])').click()
         page.click('[data-settings-pane="trace"]')
         page.uncheck('#fretboardAnimations')
         page.click('#settingsApply')
@@ -2164,7 +2174,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#settingsApply')).to_be_hidden()
         page.check('#fretboardAnimations')
         page.click('[data-settings-pane="appearance"]')
-        page.locator('input[name="theme"][value="dark"]').check()
+        page.locator('.preview-choice:has(input[value=dark])').click()
         page.click('#settingsModalClose')
         page.click('#welcomeSettingsBtn')
         expect(page.locator('input[name="theme"][value="light"]')).to_be_checked()
@@ -5918,8 +5928,7 @@ class EndToEndTests(unittest.TestCase):
         phrase = root.locator('[data-marker-kind="phrase"] .artifact-row')
         phrase.click(button='right')
         expect(page.locator('#phraseMarkerPop')).to_be_visible()
-        page.locator('#phraseMarkerTime').fill('15')
-        page.locator('#phraseMarkerTime').press('Tab')
+        self.set_time('phraseMarkerTime', 15)
         expect(phrase.locator('.artifact-detail')).to_contain_text('0:15.000')
         page.locator('#phraseMarkerDelete').click()
         expect(root.locator('[data-marker-kind="phrase"] .artifact-row')).to_have_count(0)
@@ -6317,8 +6326,11 @@ class EndToEndTests(unittest.TestCase):
         with page.expect_file_chooser() as chooser:
             page.click("#welcomeGp")
         chooser.value.set_files(self.data / "song.gp5")
-        expect(page.locator("#gpImportTracks")).to_contain_text("8 notes")
-        page.click("#gpImportConfirm")
+        # No project is open, so the file starts one in the New project window: details filled in
+        # from the score, its tracks on the right, Create makes the project and brings them in.
+        expect(page.locator("#npGpTracks")).to_contain_text("8")
+        if not page.input_value("#npArtist"): page.fill("#npArtist", "E2E Artist")
+        page.click("#go")
         expect(page.locator("#lanes")).to_contain_text("8 notes")
         self.loaded()
         expect(page.locator("#tabViewBackdrop")).to_be_hidden()   # an import stays on the editor
@@ -6328,9 +6340,9 @@ class EndToEndTests(unittest.TestCase):
         page.click("#welcomeNew")
         page.set_input_files("#file", self.audio)
         expect(page.locator("#go")).to_be_disabled()     # not while the song is still uploading
-        # The song's title and artist appear once its audio is in (new-project.js),
-        # which takes as long as the upload: as long as Create may take below.
-        expect(page.locator("#npSongTitle")).to_be_visible(timeout=60000)
+        # The pitch block appears once the audio is in (new-project.js), which takes as long
+        # as the upload; the details are filled after it, so the song's own tags cannot replace them.
+        expect(page.locator("#npPitch")).to_be_visible(timeout=120000)
         page.fill("#npSongTitle", "E2E Audio")
         page.fill("#npArtist", "E2E Artist")
         page.click("#go", timeout=60000)
@@ -6951,7 +6963,7 @@ class EndToEndTests(unittest.TestCase):
         # Typing a marker's time is the same move as dragging its flag.
         flag = self.tempo_flag(2)
         page.mouse.click(*self.rail_point(flag))
-        page.fill("#markerTime", f"{flag + 0.5:.3f}")
+        self.set_time("markerTime", flag + 0.5)
         page.click("#markerPopClose")
         sections, notes, tone = times()
         near(sections + notes + [tone], [1, 3.5, 5, a, b + 0.5, c, 3.5])
@@ -7035,7 +7047,7 @@ class EndToEndTests(unittest.TestCase):
         page.mouse.up()
         # Drag sideways on the Position field: 10 ms per pixel.
         before = marker_t()
-        field = page.locator("#markerTime").bounding_box()
+        field = self.time_boxes("markerTime")[1].bounding_box()
         fx, fy = field["x"] + field["width"] / 2, field["y"] + field["height"] / 2
         page.mouse.move(fx, fy)
         page.mouse.down()
@@ -7127,10 +7139,10 @@ class EndToEndTests(unittest.TestCase):
         guitar.click()
         guitar.hover()
         guitar.locator(".edit-btn").click()
-        page.uncheck("#layerOwnTempo")
+        page.locator(".switch-row", has_text="Tempo").get_by_role("radio", name="Follows song").click()
         self.assertAlmostEqual(float(page.input_value("#offset")), song_offset, places=3)   # the song's tempo...
         self.assertNotIn("song_verse", state("S.state.sectionMarkers.map((m) => m.id)"))  # ...its own sections
-        page.uncheck("#layerOwnSections")
+        page.locator(".switch-row", has_text="Sections").get_by_role("radio", name="Follows song").click()
         page.click("#layerSave"); expect(page.locator("#layerSettingsBackdrop")).to_be_visible(); expect(page.locator("#layerSave")).to_be_hidden(); page.click("#settingsClose")
         expect(page.locator("#layerSettingsBackdrop")).to_be_hidden()
         self.assertEqual(own(), 0)
@@ -7220,7 +7232,7 @@ class EndToEndTests(unittest.TestCase):
         shots.mkdir(exist_ok=True)
         page.locator('#settingsModal').screenshot(path=str(shots / 'tuning-string-rows-dark.png'))
         page.click('[data-settings-pane=appearance]')
-        page.locator('input[name=theme][value=light]').check()
+        page.locator('.preview-choice:has(input[value=light])').click()
         page.click('[data-settings-pane=tunings]')
         page.locator('#settingsModal').screenshot(path=str(shots / 'tuning-string-rows-light.png'))
         self.assertTrue(rows.evaluate_all('els => els.every(el => el.getBoundingClientRect().right <= document.querySelector("#tuningEditor").getBoundingClientRect().right)'))
@@ -7381,7 +7393,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#projPitchApply')).to_be_hidden()
         page.fill('#projPitchTarget', '440')
         expect(page.locator('#projPitchApply')).to_be_hidden()   # no audio shift asked for
-        page.check('#projPitchShiftAudio')
+        page.locator('#projTuning').get_by_role('radio', name='Shift to target').click()
         expect(page.locator('#projPitchApply')).to_be_visible()
         with page.expect_request(re.compile(r'/tuning$')) as request:
             page.click('#projPitchApply')
@@ -7393,7 +7405,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#projPitchShiftAudio')).to_be_checked()
         expect(page.locator('#projPitchApply')).to_be_hidden()
         # Unticking the shift and applying gives the recording back unchanged.
-        page.uncheck('#projPitchShiftAudio')
+        page.locator('#projTuning').get_by_role('radio', name=re.compile('Keep as recorded')).click()
         with page.expect_request(re.compile(r'/tuning$')) as request:
             page.click('#projPitchApply')
         self.assertEqual(request.value.post_data_json['shift'], 0)
@@ -7407,6 +7419,32 @@ class EndToEndTests(unittest.TestCase):
             expect(self.page.locator(f'#{control}')).to_be_disabled()
         expect(self.page.locator('#projPitchApply')).to_be_hidden()
         expect(self.page.locator('#projPitchDetected')).to_have_text('Not detected')
+
+    def test_open_project_shows_the_project_under_the_pointer_beside_the_list(self):
+        page = self.page
+        self.open_guitar_pro_project()
+        self.file_menu("#openProjMenu")
+        row = page.locator("#openProjList .recent-item").first
+        row.hover()
+        preview = page.locator("#openProjPreview")
+        expect(preview).to_contain_text("Layers")
+        expect(preview).to_contain_text("Not exported")
+        row.click()
+        expect(page.locator("#openProjOpen")).to_be_enabled()
+        expect(preview).to_contain_text("8")   # the layer's note count
+
+    def test_layer_sections_fold_to_their_header_and_back(self):
+        page = self.page
+        self.open_guitar_pro_project()
+        section = page.locator("#layersSection")
+        full = section.bounding_box()["height"]
+        page.locator('.side-label[data-sec="layers"]').click()
+        expect(section).to_have_class(re.compile("collapsed"))
+        page.wait_for_function("document.getElementById('layersSection').getAnimations().length === 0")
+        self.assertLess(section.bounding_box()["height"], 60)
+        page.locator('.side-label[data-sec="layers"]').click()
+        page.wait_for_function("document.getElementById('layersSection').getAnimations().length === 0")
+        self.assertAlmostEqual(section.bounding_box()["height"], full, delta=2)
 
     def test_project_is_renamed_then_deleted_from_the_library(self):
         page = self.page
@@ -7448,7 +7486,7 @@ class EndToEndTests(unittest.TestCase):
         with page.expect_file_chooser() as chooser:
             page.click("#welcomeGp")
         chooser.value.set_files(modern)
-        expect(page.locator("#gpImportTracks")).to_contain_text("8 notes")
+        expect(page.locator("#npGpTracks")).to_contain_text("8")
 
     @unittest.skip("the walkthrough is switched off on the welcome screen (f5b8afe)")
     def test_walkthrough_runs_from_first_card_to_last(self):

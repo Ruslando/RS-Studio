@@ -1443,6 +1443,7 @@ def api_projects() -> JSONResponse:
                 "stems": stems,
                 "separated": m.get("separated", False),
                 "edit_notes": edit_notes,
+                "export_version": m.get("rocksmithExportedVersion"),
             })
     out.sort(key=lambda x: x.get("saved_at") or "", reverse=True)
     return JSONResponse(out)
@@ -1536,6 +1537,25 @@ def api_project_import(file: UploadFile) -> JSONResponse:
 @app.get("/api/projects/{job}")
 def api_project_load(job: str) -> JSONResponse:
     return JSONResponse(_response_from_manifest(_read_manifest(job)))
+
+
+@app.get("/api/projects/{job}/preview")
+def api_project_preview(job: str) -> JSONResponse:
+    """What the library shows beside a project: its audio, section flags and layers, no notes."""
+    m = _read_manifest(job)
+    mix = next((st for st in m.get("stems", []) if st.get("id") == "mix"), None) or (m.get("stems") or [{}])[0]
+    return JSONResponse({
+        "duration": m.get("duration"),
+        "image": bool((mix.get("spectrogram") or {}).get("image")),
+        "frames": (mix.get("spectrogram") or {}).get("width"),
+        "view": {key: (m.get("view") or {}).get(key) for key in ("intensity", "spectrogram", "sharp")},
+        "stem": mix.get("id"),
+        "stems": [{"id": st.get("id"), "name": st.get("name")} for st in m.get("stems", []) if st.get("id") != "mix"],
+        "sections": [{"t": sec.get("t"), "text": sec.get("text")} for sec in m.get("sectionMarkers") or []],
+        "layers": [{"name": l.get("name"), "color": l.get("color"), "instrument": l.get("instrument"), "tuning": l.get("tuning"),
+                    "capo": l.get("capo") or 0, "notes": len(l.get("notes", []))} for l in m.get("editLanes", [])],
+        "export_version": m.get("rocksmithExportedVersion"),
+    })
 
 
 @app.post("/api/projects/{job}")
@@ -2093,6 +2113,7 @@ def api_rocksmith(job: str, payload: dict = Body(...)) -> Response:
     if not current.get("rocksmithKey"):
         current["rocksmithKey"] = rs["dlcKey"]
     current["rocksmithPhraseLevels"] = phrase_levels   # for the next export's comparison
+    current["rocksmithExportedVersion"] = rs_builder._package_version(spec)   # shown in the library
     _write_manifest(job, current)
     if _zipped(rs):
         # One zip: the package(s), the Mac one too when asked, and DLC Builder's project folder for them.

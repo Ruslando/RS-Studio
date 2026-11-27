@@ -1,27 +1,27 @@
 /* Desktop design tokens. Values only; shared UI lives in components.css. */
 :root, [data-preview-theme="dark"] {
-  --page:          #101722;
-  --panel:         #171f2b;
+  --page:          #141518;
+  --panel:         #1d1e22;
   --surface-frost: color-mix(in srgb, var(--panel) 55%, transparent);
   --frost-sheen:   color-mix(in srgb, var(--text) 7%, transparent);
   --frost-edge:    color-mix(in srgb, var(--text) 14%, transparent);
   --frost-blur:    6px;
-  --control:       #202c3b;
-  --control-hover: #2a394b;
-  --stage:         #101722;
-  --workspace-ground: #0c121b;
+  --control:       #272a2e;
+  --control-hover: #32353b;
+  --stage:         #141518;
+  --workspace-ground: #101113;
   --w-edge: 14px;           /* the strip along a panel's edge that folds it */
   --w-sidebar-mini: 28px;
   --h-artifact-preview: 64px;
   --w-sidebar-peek: 40px;
   --h-fretboard-mini: 28px;
   --h-fretboard-peek: 40px;
-  --text:          #f2f3f5;
-  --label:         #c0c4cc;
-  --label-hover:   #d2d6de;
-  --hint:          #a5abb7;
-  --accent:        #355f8d;
-  --accent-hover:  #2b5079;
+  --text:          #f1f2f4;
+  --label:         #bec1c8;
+  --label-hover:   #d1d4da;
+  --hint:          #9fa2aa;
+  --accent:        #8b5d86;
+  --accent-hover:  #7a4f75;
   --tour-cue:      #f0b54f;
   --on-accent:     #ffffff;
   --ok:            #63c398;
@@ -29,8 +29,8 @@
   --error:         #ef95a6;
   --line:          rgba(255,255,255,.09);
   --line-mark:     rgba(255,255,255,.24);
-  --ring:          color-mix(in srgb, var(--accent) 30%, transparent);
-  --scrim:         rgba(0,0,0,.48);
+  --ring:          color-mix(in srgb, var(--accent) 40%, transparent);
+  --scrim:         rgba(0,0,0,.5);
   --e1: 0 6px 20px rgba(0,0,0,.28), 0 1px 3px rgba(0,0,0,.18);
   --e2: 0 24px 64px rgba(0,0,0,.42), 0 2px 8px rgba(0,0,0,.24);
   --h-compact: 24px;
@@ -40,8 +40,8 @@
   --h-control: 32px;
   --h-list:    44px;
   --r-compact:   4px;
-  --r-control:   6px;
-  --r-container:10px;
+  --r-control:   4px;
+  --r-container:6px;
   --w-modal:      480px;
   --w-modal-wide: 720px;
   --w-settings:   1040px;
@@ -83,26 +83,38 @@
   --note-glow-edge: 6;
   --ease-panel: cubic-bezier(.22,1,.36,1);
   --ease: cubic-bezier(.2,.8,.2,1);
-  --surface-toolbar: #141d29;
+  --surface-toolbar: #191a1e;
   --surface-card: var(--control);
-  --surface-inset: #111a26;
-  --surface-navigation: #131d29;
-  --surface-library: #1b2635;
+  --surface-inset: #131417;
+  --surface-navigation: #181a1d;
+  --surface-library: #212328;
   --line-soft: rgba(255,255,255,.04);
   --e-card: 0 1px 2px rgba(0,0,0,.10);
+  --e-float: 0 8px 24px rgba(0,0,0,.5);   /* a dialog, menu or popover: one shadow for everything that floats */
+  --e-spot: 0 10px 28px rgba(0,0,0,.55), 0 2px 10px rgba(0,0,0,.4);   /* a button floating over a page */
+  /* scrollbar handles with their shadow drawn in (a scrollbar clips a box-shadow). --sb-dark-* stays
+     dark in both themes, for the spectrogram. */
+  --sb-dark-y: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='40'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.65'/%3E%3C/filter%3E%3Crect x='3' y='5' width='6' height='30' rx='3' fill='%236c6c75' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --sb-dark-y-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='40'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.65'/%3E%3C/filter%3E%3Crect x='3' y='5' width='6' height='30' rx='3' fill='%2394949d' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --sb-dark-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.65'/%3E%3C/filter%3E%3Crect x='5' y='3' width='30' height='6' rx='3' fill='%236c6c75' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --sb-dark-x-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.65'/%3E%3C/filter%3E%3Crect x='5' y='3' width='30' height='6' rx='3' fill='%2394949d' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --sb-y: var(--sb-dark-y);
+  --sb-y-hover: var(--sb-dark-y-hover);
+  --sb-x: var(--sb-dark-x);
+  --sb-x-hover: var(--sb-dark-x-hover);
   --selection: color-mix(in srgb, var(--accent) 22%, var(--panel));
   --engaged: color-mix(in srgb, var(--accent) 40%, var(--panel));   /* an engaged row button (hidden, locked, muted, solo): about 1.4:1 over the panel */
   --engaged-over-hover: color-mix(in srgb, var(--accent) 60%, var(--control-hover));   /* the same lift over a hovered row */
   --selection-line: var(--accent);
   --e-control: none;
-  --surface-button: #243449;
-  --surface-button-hover: #30435a;
-  --slider-track: #3a4c63;
+  --surface-button: #2c2f34;
+  --surface-button-hover: #383b42;
+  --slider-track: #454850;
   --h-slider-track: 6px;
   --w-slider-thumb: 4px;
   --h-slider-thumb: 20px;
-  --destructive: #b84960;
-  --destructive-hover: #a94055;
+  --destructive: #b9525f;
+  --destructive-hover: #a6464f;
   --text-body: 14px;
   --text-control: 13px;
   --text-heading: 16px;
@@ -112,32 +124,37 @@
   --text-caption: 12px;
 }
 [data-theme="light"], [data-preview-theme="light"] {
-  --workspace-ground: #e5e7eb;
-  --page:          #eceef2;
-  --panel:         #f7f8fa;
+  --e-spot: 0 10px 28px rgba(30,20,35,.24), 0 2px 8px rgba(30,20,35,.14);
+  --sb-y: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='40'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.35'/%3E%3C/filter%3E%3Crect x='3' y='5' width='6' height='30' rx='3' fill='%23a2a2a9' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --sb-y-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='40'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.35'/%3E%3C/filter%3E%3Crect x='3' y='5' width='6' height='30' rx='3' fill='%2375757d' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --sb-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.35'/%3E%3C/filter%3E%3Crect x='5' y='3' width='30' height='6' rx='3' fill='%23a2a2a9' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --sb-x-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='12'%3E%3Cfilter id='s' x='-100%25' y='-100%25' width='300%25' height='300%25'%3E%3CfeDropShadow dx='0' dy='1' stdDeviation='1.4' flood-opacity='0.35'/%3E%3C/filter%3E%3Crect x='5' y='3' width='30' height='6' rx='3' fill='%2375757d' filter='url%28%23s%29'/%3E%3C/svg%3E");
+  --workspace-ground: #e4e4e7;
+  --page:          #eeeef0;
+  --panel:         #f8f8f9;
   --control:       #ffffff;
-  --control-hover: #e9edf3;
-  --stage:         #f7f8fa;
-  --text:          #252830;
-  --label:         #5c6471;
-  --label-hover:   #454d59;
-  --hint:          #69717e;
-  --accent:        #28496d;
-  --accent-hover:  #203c5b;
+  --control-hover: #ebebee;
+  --stage:         #f8f8f9;
+  --text:          #202125;
+  --label:         #5d5f66;
+  --label-hover:   #45474d;
+  --hint:          #6a6c74;
+  --accent:        #7a4f75;
+  --accent-hover:  #693f65;
   --tour-cue:      #9a5e13;
   --on-accent:     #ffffff;
   --ok:            #2e7a55;
   --warn:          #a8762b;
   --error:         #bd4c66;
-  --line:          rgba(32,40,56,.12);
-  --line-mark:     rgba(32,40,56,.28);
+  --line:          rgba(32,33,40,.12);
+  --line-mark:     rgba(32,33,40,.28);
   --ring:          color-mix(in srgb, var(--accent) 24%, transparent);
   --scrim:         rgba(24,30,40,.30);
   --e1: 0 6px 20px rgba(24,30,40,.12), 0 1px 3px rgba(24,30,40,.08);
   --e2: 0 24px 64px rgba(24,30,40,.20), 0 2px 8px rgba(24,30,40,.10);
-  --surface-toolbar: #f2f3f6;
-  --surface-inset: #eef0f4;
-  --surface-navigation: #eef1f5;
+  --surface-toolbar: #f3f3f5;
+  --surface-inset: #efeff2;
+  --surface-navigation: #f0f0f2;
   --surface-library: #ffffff;
   --line-soft: rgba(32,40,56,.04);
   --e-card: 0 1px 3px rgba(24,30,40,.05);
@@ -146,9 +163,9 @@
   --engaged-over-hover: color-mix(in srgb, var(--accent) 22%, var(--control-hover));
   --selection-line: var(--accent);
   --e-control: none;
-  --surface-button: #e8ecf2;
-  --surface-button-hover: #dce3ed;
-  --slider-track: #c5ccd6;
+  --surface-button: #ebebee;
+  --surface-button-hover: #dfdfe3;
+  --slider-track: #cbcbd1;
   --destructive: #b1435e;
   --destructive-hover: #a43d54;
 }

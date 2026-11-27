@@ -18,6 +18,7 @@ import { toast } from "./notify.js";
 import { projectCardInfo } from "./project-card.js";
 import { refreshRocksmithReadiness } from "./setup.js";
 import { isAudioFile, isGuitarProFile } from "./util.js";
+import { fillPreview } from "./library-preview.js";
 
 // Set by initProjectLibrary. See the module banner: these are the only way out.
 let onNewProject = () => {};
@@ -177,6 +178,7 @@ function buildProjectRow(p, { onPick, onDeleted }) {
   const row = document.createElement("div");
   row.className = "recent-item";
   row.dataset.job = p.job;
+  row.dataset.saved = p.saved_at || "";
 
   const open = document.createElement("button");
   open.className = "ri-open";
@@ -269,27 +271,49 @@ function buildProjectRow(p, { onPick, onDeleted }) {
 // window with no footer always ends up doing. The welcome screen keeps the
 // direct pick: a launcher is not scrimmed and has nothing to stage.
 let openProjPick = null;
+let openProjItems = [], openProjPage = 0;
+const OPEN_PAGE_SIZE = 5;
+const showOpenPreview = (job) => {
+  const row = job && openProjList.querySelector(`.recent-item[data-job="${CSS.escape(job)}"]`);
+  fillPreview($("openProjPreview"), job, row);
+};
 async function openProjectPicker() {
   if (!openProjBackdrop) return;
   openProjList.innerHTML = "";
   selectOpenProj(null);
   openProjBackdrop.hidden = false;
-  let items = [];
   try {
-    items = await (await fetch("/api/projects")).json();
+    openProjItems = await (await fetch("/api/projects")).json();
   } catch {
     openProjList.innerHTML = `<div class="recent-empty"><span>Couldn't load projects</span></div>`;
     return;
   }
-  if (!items.length) {
+  openProjPage = 0;
+  renderOpenProj();
+}
+
+function renderOpenProj() {
+  openProjList.innerHTML = "";
+  const pages = Math.max(1, Math.ceil(openProjItems.length / OPEN_PAGE_SIZE));
+  openProjPage = Math.min(openProjPage, pages - 1);
+  if (!openProjItems.length) {
     openProjList.innerHTML = `<div class="recent-empty">${EMPTY_FOLDER_SVG}<span>No projects yet</span></div>`;
-    return;
+    showOpenPreview(null);
   }
-  for (const p of items) {
+  for (const p of openProjItems.slice(openProjPage * OPEN_PAGE_SIZE, (openProjPage + 1) * OPEN_PAGE_SIZE)) {
     const row = buildProjectRow(p, { onPick: () => selectOpenProj(p.job), onDeleted: openProjectPicker });
     row.addEventListener("dblclick", commitOpenProj);
+    // The pane follows the pointer, and settles back on the chosen project when it leaves.
+    row.addEventListener("mouseenter", () => showOpenPreview(p.job));
+    row.addEventListener("mouseleave", () => showOpenPreview(openProjPick));
     openProjList.append(row);
   }
+  $("openProjPager").hidden = pages <= 1;
+  $("openProjPage").textContent = `${openProjPage + 1} / ${pages}`;
+  $("openProjPrev").disabled = openProjPage === 0;
+  $("openProjNext").disabled = openProjPage === pages - 1;
+  selectOpenProj(openProjPick && openProjList.querySelector(`.recent-item[data-job="${CSS.escape(openProjPick)}"]`) ? openProjPick : null);
+  if (!openProjPick) showOpenPreview(openProjItems[openProjPage * OPEN_PAGE_SIZE]?.job);
 }
 
 function selectOpenProj(job) {
@@ -297,6 +321,7 @@ function selectOpenProj(job) {
   openProjList.querySelectorAll(".recent-item").forEach((r) => r.classList.remove("selected"));
   if (job) openProjList.querySelector(`.recent-item[data-job="${CSS.escape(job)}"]`)?.classList.add("selected");
   $("openProjOpen").disabled = !job;
+  if (job) showOpenPreview(job);
 }
 
 function commitOpenProj() {
@@ -353,6 +378,8 @@ export function initProjectLibrary({ onNew, onOpenFile, onPick }) {
 
   openProjMenuBtn.addEventListener("click", openProjectPicker);
   openProjClose.addEventListener("click", closeOpenProjPicker);
+  $("openProjPrev").addEventListener("click", () => { openProjPage -= 1; renderOpenProj(); });
+  $("openProjNext").addEventListener("click", () => { openProjPage += 1; renderOpenProj(); });
   $("openProjOpen").addEventListener("click", commitOpenProj);
   registerEscapeLayer(ESC_DEPTH.modal, () => {
     if (openProjBackdrop.hidden) return false;

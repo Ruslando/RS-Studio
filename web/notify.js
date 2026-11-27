@@ -7,6 +7,8 @@
 // project, a lane or the store, so this module imports nothing at all and can
 // be pulled into anything without dragging the app behind it.
 
+import { icon } from "./icons.js";
+
 let toastWrap = null;
 
 // Keep a notification available while its text or copy button is in use.
@@ -88,9 +90,12 @@ export function toast(msg, ms = 5000, status = "") {
   const t = document.createElement("div");
   t.className = "toast";
   if (status) {
-    const dot = document.createElement("span");
-    dot.className = `dot ${status}`;
-    t.append(dot);
+    // A tinted outline and an outlined glyph say the kind; there is no dot.
+    const glyph = document.createElement("span");
+    glyph.className = "toast-ico";
+    glyph.innerHTML = icon(status === "ok" ? "circleCheck" : status === "warn" ? "warning" : "circleX", 16);
+    t.dataset.tone = status;
+    t.append(glyph);
   }
   const text = document.createElement("span");
   text.className = "toast-text";
@@ -127,8 +132,12 @@ export function progressToast(title, detail, onCancel = null) {
   bar.setAttribute("aria-label", title);
   const text = document.createElement("div");
   text.className = "toast-text processing-text";
-  text.append(heading, context, stage);
-  element.append(text, bar);
+  text.append(heading, context);
+  // The status line carries Cancel at its right: no extra row, no X.
+  const line = document.createElement("div");
+  line.className = "processing-line";
+  line.append(stage);
+  element.append(text, bar, line);
   let cancelButton = null;
   if (onCancel) {
     cancelButton = document.createElement("button");
@@ -136,7 +145,7 @@ export function progressToast(title, detail, onCancel = null) {
     cancelButton.className = "toast-cancel";
     cancelButton.textContent = "Cancel";
     cancelButton.addEventListener("click", onCancel);
-    element.append(cancelButton);
+    line.append(cancelButton);
   }
   toastWrap.append(element);
   requestAnimationFrame(() => element.classList.add("show"));

@@ -149,8 +149,20 @@ function trackNoteCount(track) {
   return count;
 }
 
+// What the file says about itself, in seconds: its length follows every tempo change.
+function scoreSeconds(score) {
+  const bars = score.masterBars || [];
+  if (!bars.length) return 0;
+  const timeline = tempoTimeline(score);
+  const last = bars[bars.length - 1];
+  const start = Number.isFinite(last.start) ? last.start : bars.slice(0, -1).reduce((sum, bar) => sum + masterBarDuration(bar), 0);
+  return tickToSeconds(start + masterBarDuration(last), timeline);
+}
+
 export function inspectGpScore(score, alphaTabVersion = "") {
   return {
+    duration: scoreSeconds(score),
+    tempo: Number(score.tempo) || 0,
     schemaVersion: GP_SCHEMA_VERSION,
     alphaTabVersion,
     title: score.title || "",
