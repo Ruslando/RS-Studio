@@ -3,7 +3,6 @@
 
 import "./slider-fill.js";
 import "./compare-nav.js";
-import { initLibraryPreview } from "./library-preview.js";
 import { initSegments } from "./segments.js";
 import { initTimeFields } from "./time-field.js";
 import { initGridSegments } from "./grid-segments.js";
@@ -53,7 +52,6 @@ init_detect();
 initTimeFields();
 initGridSegments();
 initSegments();
-initLibraryPreview();
 init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings });
 init_grid();
 init_lanes({ refreshTabIfOpen });

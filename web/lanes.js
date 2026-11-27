@@ -12,7 +12,7 @@ import { commitStructure, snapshotEdit, updateUndoButtons } from "./edit-history
 import { emptyLaneFields } from "./marker-rails.js";
 import { refreshSaveState } from "./save-state.js";
 import { S, setSelection } from "./store.js";
-import { TUNINGS, customTunings, isValidTuningKey, laneTuning } from "./lane-tuning.js";
+import { TUNINGS, customTunings, isValidTuningKey, laneTuning, tuningLabel } from "./lane-tuning.js";
 import { parseTuning, tuningToNames } from "./util.js";
 // No tablature is mounted until startup supplies its refresh callback.
 let refreshTabIfOpen = () => {};
@@ -413,16 +413,6 @@ function toggleLaneLock(lane) {
 }
 
 // The row's second line: "Lead · Eb Standard · Capo 2 · 124 notes".
-export function tuningLabel(lane) {
-  if (TUNINGS[lane.tuning]) {
-    // The notes are in Settings; the presets' plain "Standard" needs its root back.
-    const name = TUNINGS[lane.tuning].label.replace(/\s*\(.*\)$/, "");
-    return name === "Standard" ? `${notesLowToHigh(laneTuning(lane)).split(" ")[0]} Standard` : name;
-  }
-  const custom = customTunings.find((t) => t.id === lane.tuning);
-  return custom ? custom.name : notesLowToHigh(laneTuning(lane));
-}
-
 // The layers that hold an arrangement: every one in the project, and the one being
 // made in the dialog, which is not in the project until it is saved.
 const arrangedLanes = () => [...editLanes(), ...(newLaneDraft ? [newLaneDraft] : [])];

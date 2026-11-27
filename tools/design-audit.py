@@ -245,7 +245,7 @@ def run(page, audit, data, audio):
     step("light-new-project", lambda: (click("#welcomeNew"), scene("light-new-project", "#newProjModal"), click("#npClose")))
 
     def light_editor():
-        page.locator("#recentList .ri-open").first.click(); page.wait_for_selector("#lanes .lane-row", timeout=60000)
+        page.locator("#recentList .lib-row").first.dblclick(); page.wait_for_selector("#lanes .lane-row", timeout=60000)
         scene("light-editor", "#appshell")
         page.hover("#lanes .lane-row"); click("#lanes .lane-row .edit-btn"); scene("light-window-note-layer", "#settingsPanel"); click("#settingsClose")
         click("#fileMenuBtn"); scene("light-menu-file", "#fileMenu"); dismiss()

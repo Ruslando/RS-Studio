@@ -8,7 +8,7 @@ import { issueTone } from "./issue-tone.js";
 // other exports.
 
 import { $ } from "./dom.js";
-import { editLanes, tuningLabel } from "./lanes.js";
+import { editLanes } from "./lanes.js";
 import { RS_KIND_OPTIONS, defaultRsKind, isTablatureLane, laneScrollSpeed, rsKindFits } from "./layer-role.js";
 import { nameExportChords } from "./chord-names.js";
 import { applyCoverChange, clearProjectCover, coverStatus, exportSongName, latinFields, metadataFromState, metadataPayload, normalizeMetadata, uploadDroppedProjectCover, uploadProjectCover } from "./metadata.js";
@@ -24,10 +24,13 @@ import { matchKey } from "./keymap.js";
 import { togglePlay, transportPlaying } from "./playback.js";
 import { rememberPref } from "./util.js";
 import { rocksmithIssueKinds } from "./rocksmith-check.js";
-import { laneTuning } from "./lane-tuning.js";
+import { laneTuning, tuningLabel } from "./lane-tuning.js";
 import { buildSpecForLanesAsync } from "./tablature.js";
 
 const rsLatin = latinFields({ title: "rsTitle", artist: "rsArtist", album: "rsAlbum" });
+
+// A whole number from 1; anything else falls back to 1 (the server checks again).
+const rsVersion = () => Math.max(1, Math.floor(Number($("rsVersion").value)) || 1);
 
 function rsMetaFromForm() {
   const meta = normalizeMetadata(S.state.metadata || {});
@@ -39,6 +42,7 @@ function rsMetaFromForm() {
   // Off: no Japanese names in the package, and none kept.
   const japanese = $("rsJapanese").checked;
   meta.rocksmith = { ...meta.rocksmith,
+    version: rsVersion(),
     japaneseTitle: japanese ? $("rsJapaneseTitle").value.trim() : "",
     japaneseArtist: japanese ? $("rsJapaneseArtist").value.trim() : "" };
   return meta;
@@ -382,6 +386,7 @@ function openRocksmithExportModal() {
   $("rsAlbum").value = meta.album || "";
   $("rsYear").value = meta.year || "";
   rsLatin.fill(meta);
+  $("rsVersion").value = String(meta.rocksmith?.version || 1);   // this song's, not the last window's
   $("rsJapaneseTitle").value = meta.rocksmith?.japaneseTitle || "";
   $("rsJapaneseArtist").value = meta.rocksmith?.japaneseArtist || "";
   $("rsJapanese").checked = !!($("rsJapaneseTitle").value || $("rsJapaneseArtist").value);
@@ -627,8 +632,7 @@ async function submitRocksmithExport() {
   const psarcOnly = $("rsPsarcOnly").checked;
   rememberPref(LS_PSARC_ONLY, psarcOnly ? "1" : "0");
   const projectZip = !psarcOnly;
-  // A whole number from 1; anything else falls back to 1 (the server checks again).
-  const version = Math.max(1, Math.floor(Number($("rsVersion").value)) || 1);
+  const version = meta.rocksmith.version;
   $("rsVersion").value = String(version);
   const state = S.state, songName = exportSongName(meta, state.name || state.filename || "song");
 

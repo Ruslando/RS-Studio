@@ -1,7 +1,7 @@
 // Tuning registry and instrument geometry, independent of score/export windows.
 import { INSTRUMENTS, instrKey } from "./constants.js";
 import { fretboardFor } from "./fretboard-core.js";
-import { parseTuning } from "./util.js";
+import { notesLowToHigh, parseTuning } from "./util.js";
 import { TUNINGS } from "./tunings.js";
 export { TUNINGS };
 
@@ -43,6 +43,23 @@ export function tuningKeyFor(midis) {
 // (legacy) the literal "custom" sentinel paired with lane.customTuning.
 export const isValidTuningKey = (key) =>
   !!(key && (TUNINGS[key] || key === "custom" || customTunings.some((t) => t.id === key)));
+
+// The tuning a saved layer has: its key while that is valid. Bare strings (an import, a custom
+// tuning deleted since) are looked up by those strings, so E A D G B E is E Standard; strings no
+// tuning has stay "custom" and show as their notes. Older projects had no tuning at all, so they
+// fall back to the instrument's default.
+export function resolveTuning(saved) {
+  if (isValidTuningKey(saved.tuning) && saved.tuning !== "custom") return saved.tuning;
+  const strings = (saved.tuning === "custom" || /^ct_/.test(saved.tuning || "")) && parseTuning(saved.customTuning);
+  return strings ? tuningKeyFor(strings) || "custom" : INSTRUMENTS[instrKey(saved.instrument)].tuning;
+}
+
+// What a layer's tuning is called: "E Standard", your own tuning's name, or else its strings.
+export function tuningLabel(lane) {
+  if (TUNINGS[lane.tuning]) return TUNINGS[lane.tuning].label.replace(/\s*\(.*\)$/, "");
+  const custom = customTunings.find((t) => t.id === lane.tuning);
+  return custom ? custom.name : notesLowToHigh(laneTuning(lane));
+}
 
 // Resolve a lane's tab tuning (open-string MIDI, hi→lo) from its own settings.
 export function laneTuning(lane) {

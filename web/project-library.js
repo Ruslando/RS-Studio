@@ -19,6 +19,7 @@ import { projectCardInfo } from "./project-card.js";
 import { refreshRocksmithReadiness } from "./setup.js";
 import { isAudioFile, isGuitarProFile } from "./util.js";
 import { fillPreview } from "./library-preview.js";
+import { stopSong } from "./library-player.js";
 
 // Set by initProjectLibrary. See the module banner: these are the only way out.
 let onNewProject = () => {};
@@ -27,6 +28,7 @@ let onPickProject = () => {};
 
 // ---- the launcher ----
 export function showWelcome() {
+  selectRecent(null);   // closed before the screen shows, so it does not shrink in view
   appbar.hidden = true;
   welcome.hidden = false;
   setDropping(false);
@@ -36,7 +38,10 @@ export function showWelcome() {
 }
 
 export function hideWelcome() {
+  stopSong();
   setDropping(false);
+  // A focused list row left behind would swallow the editor's keys.
+  if (welcome.contains(document.activeElement)) document.activeElement.blur();
   welcome.hidden = true;
   appbar.hidden = false;
 }
@@ -65,17 +70,19 @@ async function loadVersion() {
 }
 
 const EMPTY_FOLDER_SVG = icon('folderClosed', 24);
+const NO_MATCH_SVG = icon('search', 24);
 const PROJECT_ART_SVG = icon('waveform', 22);
 const TRASH_SVG = icon('trash', 14);
 
 let recentItems = [];
 let recentPage = 0;
+let recentPick = null;   // the job whose details are open; the pane's buttons act on this one
 const RECENT_PAGE_SIZE_KEY = "rs-studio.projects-per-page";
 const RECENT_PAGE_SIZES = [3, 5, 10];
 
 function selectedRecentPageSize() {
   const value = Number(recentPageSizeSel?.value);
-  return RECENT_PAGE_SIZES.includes(value) ? value : 3;
+  return RECENT_PAGE_SIZES.includes(value) ? value : 5;
 }
 
 function recentPageSize() {
@@ -92,6 +99,13 @@ function recentMatches(items, query) {
   });
 }
 
+function emptyNote(svg, text) {
+  const empty = document.createElement("div");
+  empty.className = "recent-empty";
+  empty.innerHTML = `${svg}<span>${text}</span>`;
+  return empty;
+}
+
 function renderRecents() {
   if (!recentListEl) return;
   const matches = recentMatches(recentItems, recentSearchEl?.value || "");
@@ -99,19 +113,14 @@ function renderRecents() {
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   recentPage = Math.min(recentPage, pages - 1);
   recentListEl.innerHTML = "";
+  // With no project at all there is nothing to list or to show: one area, not two empty ones.
+  welcomeRecent.parentElement.classList.toggle("is-empty", !recentItems.length);
 
-  if (!matches.length) {
-    const empty = document.createElement("div");
-    empty.className = "recent-empty";
-    empty.innerHTML = recentItems.length
-      ? "<span>No projects match your search</span>"
-      : `${EMPTY_FOLDER_SVG}<span>No projects yet</span>`;
-    recentListEl.append(empty);
-  } else {
-    const first = recentPage * pageSize;
-    for (const project of matches.slice(first, first + pageSize))
-      recentListEl.append(buildProjectRow(project, { onPick: onPickProject, onDeleted: loadRecents }));
-  }
+  const shown = matches.slice(recentPage * pageSize, (recentPage + 1) * pageSize);
+  if (!shown.length) recentListEl.append(recentItems.length
+    ? emptyNote(NO_MATCH_SVG, "No projects match your search")
+    : emptyNote(EMPTY_FOLDER_SVG, "No projects yet"));
+  for (const project of shown) recentListEl.append(buildLibraryRow(project));
 
   if (recentCountEl) recentCountEl.textContent = matches.length === recentItems.length
     ? `${matches.length} project${matches.length === 1 ? "" : "s"}`
@@ -120,6 +129,93 @@ function renderRecents() {
   if (recentPageEl) recentPageEl.textContent = `Page ${recentPage + 1} of ${pages}`;
   if (recentPrevBtn) recentPrevBtn.disabled = recentPage === 0;
   if (recentNextBtn) recentNextBtn.disabled = recentPage === pages - 1;
+  // Turning pages keeps the details open; only a search that no longer finds the project, or
+  // its deletion, closes them.
+  selectRecent(matches.some((p) => p.job === recentPick) ? recentPick : null);
+}
+
+const pickedProject = () => recentItems.find((p) => p.job === recentPick);
+
+// Opens a project's details, which widens the card, or closes them (null). Rows are only
+// restyled, so the one under the pointer stays the same element.
+function selectRecent(job) {
+  const changed = job !== recentPick;
+  if (changed) stopSong();
+  recentPick = job;
+  const rows = [...recentListEl.querySelectorAll(".lib-row")];
+  for (const row of rows) row.setAttribute("aria-selected", String(row.dataset.job === job));
+  const current = rows.find((row) => row.dataset.job === job) || rows[0];
+  for (const row of rows) row.tabIndex = row === current ? 0 : -1;
+  const project = pickedProject();
+  welcomeRecent.closest(".welcome-card").classList.toggle("has-detail", !!project);
+  // A closing pane keeps what it shows while it fades out.
+  // The same project is not drawn again, so turning a page leaves the pane as it is.
+  if (project && changed) fillPreview($("welcomeDetailBody"), project, { player: true });
+}
+
+// A second click on the open project closes its details again.
+const toggleRecent = (job) => selectRecent(job === recentPick ? null : job);
+
+function buildLibraryRow(project) {
+  const info = projectCardInfo(project);
+  const row = document.createElement("div");
+  row.className = "lib-row";
+  row.dataset.job = project.job;
+  row.setAttribute("role", "option");
+  const column = (className, tag, first, second) => {
+    const el = document.createElement("span");
+    el.className = className;
+    for (const [name, text] of [[tag, first], ["span", second]]) {
+      if (text) el.append(Object.assign(document.createElement(name), { textContent: text }));
+    }
+    return el;
+  };
+  const meta = column("lib-meta", "span", savedAgo(project.saved_at), info.utility);
+  if (project.saved_at) meta.title = `Last edited ${new Date(project.saved_at).toLocaleString()}`;
+  row.append(coverElement(info, "lib-cover"), column("lib-main", "b", info.title, info.artist || info.context), meta);
+  row.addEventListener("click", (e) => { if (e.detail < 2) toggleRecent(project.job); });
+  return row;
+}
+
+// Quiet at once: loading the project takes a moment before the home screen goes.
+function openFromLibrary(job) {
+  stopSong();
+  onPickProject(job);
+}
+
+// The first click widens the card, which moves the list. So a double-click opens the row it
+// began on, whatever has slid under the pointer by the second click.
+let clickedRow = null;
+function onLibraryDoubleClick(e) {
+  if (e.detail === 1) clickedRow = e.target.closest(".lib-row")?.dataset.job ?? null;
+  if (e.detail !== 2 || !clickedRow) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const job = clickedRow;
+  clickedRow = null;
+  openFromLibrary(job);
+}
+
+// Arrows move through the rows on screen, Space opens or closes the details, Enter opens.
+function onLibraryKey(e) {
+  const row = e.target.closest(".lib-row");
+  if (!row) return;
+  if (e.key === "Enter") { e.preventDefault(); openFromLibrary(row.dataset.job); return; }
+  if (e.key === " ") { e.preventDefault(); toggleRecent(row.dataset.job); return; }
+  const next = e.key === "ArrowDown" ? row.nextElementSibling : e.key === "ArrowUp" ? row.previousElementSibling : null;
+  if (!next) return;
+  e.preventDefault();
+  selectRecent(next.dataset.job);
+  next.focus();
+}
+
+// The list stays on its page; the details close with the project they showed.
+async function deletePicked() {
+  const project = pickedProject();
+  stopSong();
+  if (!project || !await deleteProject(project.job, projectCardInfo(project).title)) return;
+  recentItems = recentItems.filter((p) => p !== project);
+  renderRecents();
 }
 
 async function loadRecents() {
@@ -134,6 +230,8 @@ async function loadRecents() {
     welcomeRecent.hidden = false;
   } catch {
     welcomeRecent.hidden = false;
+    recentItems = [];
+    welcomeRecent.parentElement.classList.add("is-empty");
     recentListEl.replaceChildren();
     const empty = document.createElement('div');
     empty.className = 'recent-empty';
@@ -141,10 +239,11 @@ async function loadRecents() {
     message.textContent = 'Could not load your projects.';
     const retry = document.createElement('button');
     retry.textContent = 'Try again';
-    retry.addEventListener('click', loadRecents);
+    retry.addEventListener('click', () => loadRecents());
     empty.append(message, retry);
     recentListEl.append(empty);
     if (recentPaginationEl) recentPaginationEl.hidden = true;
+    selectRecent(null);
   }
 }
 
@@ -170,67 +269,71 @@ function savedAgo(iso) {
     : { month: "short", day: "numeric", year: "numeric" });
 }
 
-// One library-project row (welcome list + Open-project picker share it).
-// onPick(job) opens it; onDeleted() re-renders the list after a delete.
+function coverElement(info, className) {
+  const cover = document.createElement("span");
+  cover.className = className;
+  const placeholder = () => { cover.classList.add("placeholder"); cover.innerHTML = PROJECT_ART_SVG; };
+  if (!info.coverUrl) { placeholder(); return cover; }
+  const image = document.createElement("img");
+  image.src = info.coverUrl;
+  image.alt = "";
+  image.loading = "lazy";
+  image.addEventListener("error", placeholder, { once: true });
+  cover.append(image);
+  return cover;
+}
+
+// Asks first; true once the project is gone.
+async function deleteProject(job, label) {
+  const confirmed = await confirmAction({
+    title: "Delete project",
+    message: `“${label}” and its stems are deleted. This cannot be undone.`,
+    confirmLabel: "Delete",
+    danger: true,
+  });
+  if (!confirmed) return false;
+  try {
+    const r = await fetch(`/api/projects/${job}`, { method: "DELETE" });
+    if (!r.ok) throw new Error("delete failed");
+    return true;
+  } catch { toast("Couldn't delete project", 2200, "error"); return false; }
+}
+
+// One row of the Open-project picker. onPick(job) chooses it; onDeleted() re-renders the list.
 function buildProjectRow(p, { onPick, onDeleted }) {
   const info = projectCardInfo(p);
   const label = info.title;
   const row = document.createElement("div");
   row.className = "recent-item";
   row.dataset.job = p.job;
-  row.dataset.saved = p.saved_at || "";
 
   const open = document.createElement("button");
   open.className = "ri-open";
   open.type = "button";
   open.setAttribute("aria-label", `Open ${label}`);
 
-  const cover = document.createElement("span");
-  cover.className = "ri-cover";
-  if (info.coverUrl) {
-    const image = document.createElement("img");
-    image.src = info.coverUrl;
-    image.alt = "";
-    image.loading = "lazy";
-    image.addEventListener("error", () => {
-      cover.classList.add("placeholder");
-      cover.innerHTML = PROJECT_ART_SVG;
-    }, { once: true });
-    cover.append(image);
-  } else {
-    cover.classList.add("placeholder");
-    cover.innerHTML = PROJECT_ART_SVG;
-  }
-
   const copy = document.createElement("span");
   copy.className = "ri-copy";
-  const name = document.createElement("span");
-  name.className = "ri-name";
-  name.textContent = label;
-  copy.append(name);
-  if (info.context) {
-    const context = document.createElement("span");
-    context.className = "ri-context";
-    context.textContent = info.context;
-    copy.append(context);
-  }
-  if (info.utility) {
-    const utility = document.createElement("span");
-    utility.className = "ri-utility";
-    utility.textContent = info.utility;
-    copy.append(utility);
-  }
-  open.append(cover, copy);
+  const line = (parent, className, text) => {
+    if (!text) return null;
+    const el = Object.assign(document.createElement("span"), { className, textContent: text });
+    parent.append(el);
+    return el;
+  };
+  line(copy, "ri-name", label);
+  line(copy, "ri-context", info.context);
+  const facts = document.createElement('span'); facts.className = 'ri-facts';
+  line(facts, "ri-utility", info.utility);
+  const ago = savedAgo(p.saved_at);
+  const meta = line(facts, "ri-meta", ago && `Edited ${ago}`);
+  if (meta) meta.title = `Last edited ${new Date(p.saved_at).toLocaleString()}`;
+  copy.append(facts);
+
+  open.append(coverElement(info, "ri-cover"), copy);
   open.addEventListener("click", () => onPick(p.job));
 
   const side = document.createElement("div");
   side.className = "ri-side";
-  const meta = document.createElement("span");
-  meta.className = "ri-meta";
-  const ago = savedAgo(p.saved_at);
-  meta.textContent = ago ? `Edited ${ago}` : "";
-  if (p.saved_at) meta.title = `Last edited ${new Date(p.saved_at).toLocaleString()}`;
-
   const del = document.createElement("button");
   del.type = 'button'; del.className = "icon-btn btn--compact ri-delete";
   del.setAttribute("aria-label", `Delete ${label}`);
@@ -239,25 +342,8 @@ function buildProjectRow(p, { onPick, onDeleted }) {
   del.addEventListener("click", async (e) => {
     e.stopPropagation();
     del.focus();
-    const confirmed = await confirmAction({
-      title: "Delete project",
-      message: `“${label}” and its stems are deleted. This cannot be undone.`,
-      confirmLabel: "Delete",
-      danger: true,
-    });
-    if (!confirmed) return;
-    try {
-      const r = await fetch(`/api/projects/${p.job}`, { method: "DELETE" });
-      if (!r.ok) throw new Error("delete failed");
-      onDeleted();
-    } catch { toast("Couldn't delete project", 2200, "error"); }
+    if (await deleteProject(p.job, label)) onDeleted();
   });
-
-  const facts = document.createElement('span'); facts.className = 'ri-facts';
-  const utility = copy.querySelector('.ri-utility');
-  if (utility) facts.append(utility);
-  if (meta.textContent) facts.append(meta);
-  copy.append(facts);
   side.append(del);
   row.append(open, side);
   return row;
@@ -273,10 +359,7 @@ function buildProjectRow(p, { onPick, onDeleted }) {
 let openProjPick = null;
 let openProjItems = [], openProjPage = 0;
 const OPEN_PAGE_SIZE = 5;
-const showOpenPreview = (job) => {
-  const row = job && openProjList.querySelector(`.recent-item[data-job="${CSS.escape(job)}"]`);
-  fillPreview($("openProjPreview"), job, row);
-};
+const showOpenPreview = (job) => fillPreview($("openProjPreview"), openProjItems.find((p) => p.job === job));
 async function openProjectPicker() {
   if (!openProjBackdrop) return;
   openProjList.innerHTML = "";
@@ -374,6 +457,15 @@ export function initProjectLibrary({ onNew, onOpenFile, onPick }) {
   }
   recentPrevBtn?.addEventListener("click", () => { recentPage = Math.max(0, recentPage - 1); renderRecents(); });
   recentNextBtn?.addEventListener("click", () => { recentPage += 1; renderRecents(); });
+  recentListEl?.addEventListener("keydown", onLibraryKey);
+  welcome.addEventListener("click", onLibraryDoubleClick, true);
+  registerEscapeLayer(ESC_DEPTH.selection, () => {
+    if (welcome.hidden || !recentPick) return false;
+    selectRecent(null); return true;
+  });
+  $("libOpen").addEventListener("click", () => { if (recentPick) openFromLibrary(recentPick); });
+  welcome.querySelector(".welcome-start").addEventListener("click", stopSong);
+  $("libDelete").addEventListener("click", deletePicked);
   window.addEventListener("resize", () => { if (!welcome.hidden) renderRecents(); });
 
   openProjMenuBtn.addEventListener("click", openProjectPicker);

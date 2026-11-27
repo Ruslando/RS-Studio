@@ -33,11 +33,11 @@ export function projectCardInfo(project = {}) {
   const context = songDetails.join(" · ") || (
     filename && !sameLabel(filename, title) ? filename : ""
   );
-  const exported = Number.isFinite(project.export_version) ? `Export v${project.export_version}` : "Not exported";
-  const utility = [durationLabel(project.duration), exported].filter(Boolean).join(" · ");
+  const utility = [durationLabel(project.duration), `v${project.export_version || 1}`].filter(Boolean).join(" · ");
 
   return {
     title,
+    artist,
     context,
     utility,
     coverUrl: clean(metadata.coverArtUrl),

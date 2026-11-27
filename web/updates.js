@@ -21,10 +21,10 @@ const MANUAL = "This copy runs from source. Update it with:\ngit pull";
 
 function showUpdate(data) {
   const latest = data.available ? data : null;
-  $("welcomeUpdateBtn").classList.toggle("has-update", !!latest);
-  $("welcomeUpdateTitle").textContent = latest ? "Update available" : "Check for updates";
-  $("welcomeUpdateVersion").hidden = !latest;
-  $("welcomeUpdateVersion").textContent = latest ? latest.latest : "";
+  const button = $("welcomeUpdateBtn"), label = latest ? `Update available: ${latest.latest}` : "Check for updates";
+  button.classList.toggle("has-update", !!latest);   // a dot on the icon
+  button.title = label;
+  button.setAttribute("aria-label", label);
 }
 
 // The desktop window installs updates (launcher/main.js): in the background after every

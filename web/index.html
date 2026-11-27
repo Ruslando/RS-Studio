@@ -46,6 +46,10 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
     <div class="welcome-card">
       <div class="welcome-head">
         <h1>RS Studio</h1>
+        <div class="welcome-tools">
+          <button type="button" id="welcomeSettingsBtn" class="icon-btn welcome-tool" aria-haspopup="dialog" title="Settings" aria-label="Settings"><span data-ui-icon="settings" data-icon-size="18" aria-hidden="true"></span></button>
+          <button type="button" id="welcomeUpdateBtn" class="icon-btn welcome-tool" title="Check for updates" aria-label="Check for updates"><span data-ui-icon="update" data-icon-size="18" aria-hidden="true"></span></button>
+        </div>
       </div>
       <div id="welcomeRocksmithWarning" class="welcome-readiness" role="status" hidden>
         <span class="dot dot--warn" aria-hidden="true"></span>
@@ -91,14 +95,6 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
               </span>
             </button>
           </div>
-          <div class="welcome-settings">
-            <button type="button" id="welcomeSettingsBtn" class="welcome-opt" aria-haspopup="dialog" title="Settings" aria-label="Settings">
-              <span class="wo-icon" data-ui-icon="settings" data-icon-size="18" aria-hidden="true"></span><span class="wo-copy"><span class="wo-title">Settings</span></span>
-            </button>
-            <button type="button" id="welcomeUpdateBtn" class="welcome-opt">
-              <span class="wo-icon" data-ui-icon="update" data-icon-size="18" aria-hidden="true"></span><span class="wo-copy"><span class="wo-title" id="welcomeUpdateTitle">Check for updates</span><span class="wo-desc" id="welcomeUpdateVersion" hidden></span></span>
-            </button>
-          </div>
         </section>
         <section class="welcome-recent" id="welcomeRecent" aria-label="Project library">
           <div class="recent-tools">
@@ -110,18 +106,26 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
             <label class="recent-page-size" for="recentPageSize">Per page
               <select id="recentPageSize" aria-label="Projects per page">
                 <option value="3">3</option>
-                <option value="5">5</option>
+                <option value="5" selected>5</option>
                 <option value="10">10</option>
               </select>
             </label>
           </div>
-          <div id="recentList"></div>
+          <div id="recentList" role="listbox" aria-label="Projects"></div>
           <nav id="recentPagination" class="recent-pagination" aria-label="Project library pages" hidden>
-            <button type="button" id="recentPrev" aria-label="Previous page">Previous</button>
+            <button type="button" id="recentPrev" class="icon-btn" aria-label="Previous page"><span data-ui-icon="chevronLeft" data-icon-size="14" aria-hidden="true"></span></button>
             <span id="recentPage" aria-live="polite"></span>
-            <button type="button" id="recentNext" aria-label="Next page">Next</button>
+            <button type="button" id="recentNext" class="icon-btn" aria-label="Next page"><span data-ui-icon="chevronRight" data-icon-size="14" aria-hidden="true"></span></button>
           </nav>
         </section>
+        <!-- The selected project: what it holds, and everything one can do with it. -->
+        <aside class="welcome-detail" id="welcomeDetail" aria-label="Selected project">
+          <div id="welcomeDetailBody"></div>
+          <div class="welcome-detail-actions">
+            <button type="button" id="libOpen" class="primary">Open</button>
+            <button type="button" id="libDelete" class="danger">Delete</button>
+          </div>
+        </aside>
       </div>
     </div>
     <div class="welcome-version" id="welcomeVersion" hidden></div>

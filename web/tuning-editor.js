@@ -59,6 +59,7 @@ let fork = null;    // an edited built-in or shape: { name, midis, instrument }
 let draftBaseline = "";
 
 const builtinName = (key) => TUNINGS[key].label.replace(/\s*\(.*\)$/, "");
+const shapeName = ({ instrument, count }) => `${notesLowToHigh(standard(instrument, count)).split(" ")[0]} Standard`;
 const sameMidis = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
 const allNames = () => [...draft.map((t) => t.name), ...Object.keys(TUNINGS).map(builtinName)]
   .map((n) => n.trim().toLowerCase());
@@ -78,7 +79,7 @@ const mine = () => (sel?.id ? draft.find((t) => t.id === sel.id) : null);
 function base() {
   if (sel.key) return { name: builtinName(sel.key), midis: TUNINGS[sel.key].tuning.slice(), instrument: builtinInstrument(sel.key) };
   const { instrument, count } = sel.shape;
-  return { name: "Standard", midis: standard(instrument, count), instrument };
+  return { name: shapeName(sel.shape), midis: standard(instrument, count), instrument };
 }
 const forkDirty = () => !!fork && !sameMidis(fork.midis, base().midis);
 
@@ -271,7 +272,7 @@ function renderList() {
   // An edited built-in shows its edits on its tile too, so the tile matches the editor.
   const shipped = builtins(instrument, count).map((key) => tile({ key }, builtinName(key),
     sel.key === key ? midis : TUNINGS[key].tuning, sel.key === key));
-  const shaped = sel.shape ? [tile({ shape: sel.shape }, "Standard", midis, true)] : [];
+  const shaped = sel.shape ? [tile({ shape: sel.shape }, shapeName(sel.shape), midis, true)] : [];
   listEl.replaceChildren(...own, ...shaped, ...shipped, newBtn);
 }
 

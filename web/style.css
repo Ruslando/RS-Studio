@@ -119,7 +119,7 @@ html[data-frameless] #titlebar {
   position: relative; z-index: var(--z-titlebar);
 }
 #titlebar img { width: 16px; height: 16px; flex: none; }
-#welcome { position: fixed; inset: var(--titlebar-h) 0 0 0; z-index: var(--z-launcher); display: grid; place-items: center; padding: var(--s-section); background: var(--page); }
+#welcome { position: fixed; inset: var(--titlebar-h) 0 0 0; z-index: var(--z-launcher); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: var(--s-section); background: var(--page); }
 #welcome::before {
   content: ""; position: absolute; inset: var(--s-section); z-index: 0; pointer-events: none;
   border: 2px dashed transparent; border-radius: var(--r-container); background: transparent;
@@ -129,19 +129,28 @@ html[data-frameless] #titlebar {
   border-color: var(--accent);
   background: var(--control);
 }
-.welcome-card { position: relative; z-index: 1; width: min(900px, 100%); height: min(548px, calc(100dvh - 64px - var(--titlebar-h))); max-height: calc(100dvh - 64px - var(--titlebar-h)); min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-container); box-shadow: var(--e2); overflow: hidden; }
+.welcome-card {
+  --card-open: min(1140px, calc(100vw - 2 * var(--s-section)));
+  --card-pad: var(--s-section); --col-start: 250px; --col-detail: 397px; --col-gap: 20px;
+  width: calc(var(--card-open) - var(--col-detail) - var(--col-gap)); max-width: 100%;
+  transition: width var(--dur-panel) var(--ease-panel);
+}
+.welcome-card.has-detail { width: var(--card-open); }
+.welcome-card { position: relative; z-index: 1; max-height: calc(100dvh - 64px - var(--titlebar-h)); min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line-mark); border-radius: var(--r-container); box-shadow: var(--e-float); overflow: hidden; }
 .welcome-version {
   position: absolute; left: var(--s-empty); bottom: var(--s-section); z-index: 1;
   color: var(--hint); font: 400 var(--text-data)/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
-.welcome-head { display: flex; align-items: center; padding: var(--s-group) var(--s-section) var(--s-sibling); }
-.welcome-head h1 { margin: 0; font: 600 var(--text-heading)/1.2 var(--font-ui); letter-spacing: -.01em; }
+.welcome-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: var(--s-group) var(--s-section); }
+.welcome-head h1 { margin: 0; font: 600 18px/1 var(--font-ui); }
+.welcome-tools { display: flex; gap: var(--s-pair); }
+.welcome-tools .welcome-tool { width: 36px; height: 36px; border-color: var(--line-mark); color: var(--label); }
 .welcome-readiness, .setup-readiness {
   display: flex; align-items: center; gap: var(--s-sibling);
   color: var(--text); font: 400 var(--text-body)/1.5 var(--font-ui);
 }
-.welcome-readiness { margin: 0; padding: var(--s-row) var(--s-section); border-bottom: 1px solid var(--line); }
+.welcome-readiness { margin: 0 0 var(--s-group); padding: var(--s-row) var(--s-section); border-block: 1px solid var(--line); }
 .welcome-readiness > span:nth-child(2) { flex: 1; }
 .setup-progress { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-sibling); }
 .setup-progress > span {
@@ -159,15 +168,17 @@ html[data-frameless] #titlebar {
 #setupModels { display: flex; flex-direction: column; gap: var(--s-group); }
 #setupModels .field-group.block { align-items: stretch; }
 
-.welcome-settings { margin-top: var(--s-pair); padding-top: var(--s-sibling); border-top: 1px solid var(--line); }
-.welcome-settings button { width: 100%; background: transparent; color: var(--label); }
-.welcome-settings button:hover:not(:disabled) { background: var(--control-hover); color: var(--text); }
-/* An available update is shown on the button itself. */
-.welcome-settings button.has-update { border-color: var(--ok); color: var(--text); }
-.welcome-opt.has-update .wo-icon { position: relative; color: var(--ok); }
-.welcome-opt.has-update .wo-icon::after { content: ""; position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 999px; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); }
-.welcome-main { display: grid; grid-template-columns: 250px minmax(0, 1fr); flex: 1; min-height: 0; gap: var(--s-sibling); padding: var(--s-row); }
-.welcome-actions { display: flex; flex-direction: column; gap: var(--s-pair); }
+/* An available update is a dot on its icon. */
+.welcome-tool.has-update { position: relative; }
+.welcome-tool.has-update::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 999px; background: var(--ok); box-shadow: 0 0 0 2px var(--panel); }
+/* Start actions, the library, and the open project's details. The columns always have their
+   open width and the narrow card cuts off the last one, so the list never reflows while the
+   card grows. The height is fixed. */
+.welcome-main { display: grid; grid-template-columns: var(--col-start) minmax(0, 1fr) var(--col-detail); grid-template-rows: minmax(0, 1fr); flex: 0 1 auto; align-self: flex-start; width: calc(var(--card-open) - 2 * var(--card-pad) - 2px); height: 420px; min-height: 0; column-gap: var(--col-gap); margin: 0 var(--card-pad) var(--card-pad); }
+.welcome-actions { flex: 1; display: flex; flex-direction: column; gap: var(--s-pair); }
+/* The actions share the panel's height. */
+.welcome-actions .welcome-opt { flex: 1 0 auto; }
+.welcome-actions .welcome-opt:disabled { border-color: transparent; }
 
 .welcome-opt { display: flex; align-items: center; justify-content: flex-start; gap: var(--s-row); min-height: 64px; height: auto; text-align: left; padding: var(--s-row); white-space: normal; }
 .welcome-opt .wo-icon { color: var(--label); display: grid; place-items: center; flex: none; width: var(--h-compact); height: var(--h-compact); }
@@ -177,24 +188,68 @@ html[data-frameless] #titlebar {
 .welcome-opt .wo-desc { font: 400 var(--text-caption)/1.4 var(--font-ui); color: var(--label); }
 .welcome-opt:disabled { cursor: not-allowed; }
 .welcome-opt:disabled :is(.wo-icon, .wo-desc) { color: inherit; }
-/* Every action keeps room for two lines of description, so the column has one rhythm. */
-.welcome-actions .wo-desc { min-height: 2lh; }
-.welcome-settings .welcome-opt { min-height: var(--h-list); }
 
-.welcome-recent { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: var(--s-sibling) var(--s-group) var(--s-group); }
+.welcome-recent { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.welcome-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--s-group); padding-left: var(--s-section); border-left: 1px solid var(--line); opacity: 0; visibility: hidden; transition: opacity var(--dur-overlay) var(--ease), visibility 0s linear var(--dur-overlay); }
+.has-detail .welcome-detail { opacity: 1; visibility: visible; transition: opacity var(--dur-panel) var(--ease-panel), visibility 0s; }
+#welcomeDetailBody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-row); overflow: hidden; margin-inline: -6px; padding-inline: 6px; }
+#welcomeDetailBody > * { flex: none; }
+#welcomeDetailBody > :is(.lp-grow, .recent-empty) { flex: 1; min-height: 0; }
+#welcomeDetailBody .lp-tags { max-height: 52px; overflow-y: auto; align-content: flex-start; }
+#welcomeDetailBody :is(.lp-tags, .lp-layers) > .lp-none { line-height: 16px; }   /* a fraction of a pixel would bring up a scrollbar */
+#welcomeDetailBody .lp-layers { flex: 1; min-height: 0; overflow-y: auto; padding-right: var(--s-pair); }
+#welcomeDetailBody .lp-cover { width: 56px; height: 56px; }
+#welcomeDetailBody .lp-spec { height: 72px; }
+.lp-song { display: flex; flex-direction: column; gap: var(--s-sibling); }
+/* The editor overview's playhead (web/overview.js): a line down the spectrogram and, in 15px of
+   headroom above it, the pin you drag. */
+.lp-strip { position: relative; margin-top: -8px; padding-top: 15px; cursor: ew-resize; touch-action: none; }
+.lp-strip .lp-spec { cursor: pointer; }
+.lp-playhead { position: absolute; top: 1px; bottom: 0; width: 0; pointer-events: none; }
+.lp-playhead::before { content: ""; position: absolute; top: 0; left: -5px; width: 10px; height: 13px; background: var(--spectral-accent); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.lp-playhead::after { content: ""; position: absolute; top: 13px; bottom: 0; left: -.5px; width: 1px; background: var(--spectral-accent); }
+.lp-strip.seeking .lp-playhead::before { background: var(--text); }
+.lp-player { display: flex; align-items: center; gap: var(--s-sibling); }
+.lp-player .lp-play { width: 28px; height: 28px; border-color: var(--line-mark); }
+.lp-time { color: var(--label); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+/* Small until used: the slider unfolds to the left of the speaker, over whatever is there. */
+.lp-volume { position: relative; margin-left: auto; display: flex; align-items: center; gap: var(--s-pair); }
+.lp-volume .lp-mute { width: 28px; height: 28px; color: var(--label); }
+.lp-level { min-width: 4ch; color: var(--label); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; }
+.lp-level.muted { color: var(--hint); text-decoration: line-through; }
+.lp-slide { position: absolute; right: 100%; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 var(--s-sibling); background: var(--panel); clip-path: inset(0 0 0 100%); visibility: hidden; transition: clip-path var(--dur-overlay) var(--ease) 200ms, visibility 0s linear calc(var(--dur-overlay) + 200ms); }
+.lp-volume:is(:hover, :focus-within) .lp-slide, .lp-slide:has(input:active) { clip-path: inset(0); visibility: visible; transition: clip-path var(--dur-overlay) var(--ease), visibility 0s; }
+.lp-slide input[type="range"] { width: 110px; height: 20px; }
+.welcome-detail-actions { flex: none; display: flex; flex-wrap: wrap; gap: var(--s-sibling); }
+#libDelete { margin-left: auto; }
+:is(#recentList, #welcomeDetailBody) > .recent-empty { padding: 0; text-align: center; }
+#recentList > .recent-empty { flex: 1; }
+.welcome-main.is-empty .recent-tools { display: none; }
+.lib-row { flex: none; display: flex; align-items: center; gap: var(--s-row); height: 60px; padding: 0 var(--s-row) 0 var(--s-sibling); border: 1px solid var(--line); border-radius: var(--r-container); cursor: default; user-select: none; }
+.lib-row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.lib-row[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lib-cover { width: 44px; height: 44px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-control); background: var(--control); color: var(--hint); }
+.lib-cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.lib-cover svg { width: 18px; height: 18px; }
+.lib-main, .lib-meta { display: flex; flex-direction: column; gap: 2px; font: 400 12px/1.35 var(--font-ui); color: var(--label); }
+.lib-main { flex: 1; min-width: 0; }
+.lib-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-main b { color: var(--text); font: 600 13px/1.35 var(--font-ui); }
+.lib-meta { align-items: flex-end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lib-meta > :first-child:not(:only-child) { color: var(--hint); }
 .recent-empty {
   padding: var(--s-empty) 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-sibling);
   color: var(--hint); font-size: var(--text-control);
 }
 .recent-empty svg { color: var(--label); }
 
-#recentList { display: flex; flex-direction: column; gap: var(--s-sibling); flex: 1; min-height: 0; overflow: auto; padding: 3px; margin: -3px; }
+#recentList { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; overflow: auto; padding: 3px; margin: -3px; }
 .op-list { display: flex; flex-direction: column; }
 
 .op-list { flex: 1; min-height: 0; overflow: auto; }
 
 .recent-item.selected { border-color: var(--selection-line); background: var(--selection); }
-.recent-tools { display: flex; align-items: center; gap: var(--s-sibling); margin-bottom: var(--s-group); }
+.recent-tools { display: flex; align-items: center; gap: var(--s-row); margin-bottom: var(--s-row); }
 .recent-search {
   flex: 1; display: flex; align-items: center; gap: var(--s-sibling); min-width: 0;
   height: var(--h-control); padding: 0 var(--s-row);
@@ -204,12 +259,11 @@ html[data-frameless] #titlebar {
 .recent-search input { width: 100%; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); }
 .recent-search input:focus { border-color: transparent; box-shadow: none; outline: 0; }
 .recent-page-size { display: inline-flex; align-items: center; gap: var(--s-pair); color: var(--hint); font: 400 var(--text-caption)/1 var(--font-ui); white-space: nowrap; }
-.recent-page-size select { width: auto; min-width: 54px; height: var(--h-control); padding-right: 24px; }
+.recent-page-size select { width: auto; min-width: 62px; height: var(--h-control); padding-right: 24px; }
 
-.recent-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.recent-pagination { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--s-sibling); margin-top: var(--s-sibling); color: var(--hint); font: 400 var(--text-data)/1 var(--font-mono); font-variant-numeric: tabular-nums; text-align: center; }
-.recent-pagination button { width: 88px; }
-.recent-pagination button:last-child { justify-self: end; }
+.recent-count { color: var(--hint); font: 400 var(--text-caption)/1 var(--font-ui); white-space: nowrap; }
+.recent-pagination { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s-row); padding-top: var(--s-row); color: var(--label); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.recent-pagination .icon-btn { width: 28px; height: 28px; border-color: var(--line-mark); }
 .recent-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 96px; transition: background-color var(--dur-state) var(--ease), border-color var(--dur-state) var(--ease); }
 .ri-open { min-width: 0; display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: var(--s-row); height: auto; text-align: left; background: transparent; border: 0; border-radius: var(--r-control); padding: var(--s-group); color: var(--text); font: inherit; box-shadow: none; }
 .ri-open:hover:not(:disabled), .ri-open:active:not(:disabled) { background: transparent; color: var(--text); }
@@ -1444,11 +1498,15 @@ body.tour-active #actionConfirmBackdrop:not([hidden]) { z-index: var(--z-tour-co
 .settings-nav { flex: 0 0 190px; display: flex; flex-direction: column; gap: var(--s-pair); padding: var(--s-row); background: var(--surface-toolbar); border-right: 1px solid var(--line); overflow: auto; }
 .settings-layout > .dialog-body { min-width: 0; padding: var(--s-section); }
 @media (max-width: 1100px) {
-  .welcome-main { grid-template-columns: 230px minmax(0, 1fr); }
-  .welcome-recent { padding: var(--s-sibling) var(--s-row) var(--s-row); }
-
+  .welcome-head { padding: var(--s-row) var(--s-group); }
+  .welcome-card { --card-pad: var(--s-group); --col-start: 200px; --col-detail: 300px; --col-gap: var(--s-group); }
+  .welcome-detail { padding-left: var(--s-group); }
+  .lp-slide input[type="range"] { width: 100px; }
 }
 @media (max-width: 900px) {
+  .welcome-card { --col-start: 170px; --col-detail: 270px; }
+  .welcome-actions .wo-desc, .recent-page-size, .recent-count { display: none; }
+  .lp-slide input[type="range"] { width: 72px; }
   #sidebar { max-width: 32vw; }
 
   .settings-nav { flex-basis: 170px; }
@@ -1844,13 +1902,7 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .pop-head { height: 40px; background: transparent; }
 .pop-title, .live-editor .pop-title { font: 600 14px/1 var(--font-ui); letter-spacing: 0; }
 
-/* Landing: outlined action cards and library rows */
-.welcome-card { width: min(920px, 100%); border-color: var(--line-mark); box-shadow: var(--e-float); }
-.welcome-head h1 { letter-spacing: 0; }
-.welcome-actions .welcome-opt { border: 1px solid var(--line-mark); }
-.welcome-actions .welcome-opt:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.welcome-actions .welcome-opt .wo-icon { width: 40px; height: 40px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
-.welcome-opt:disabled { opacity: .55; }
+/* Open project: outlined library rows */
 .recent-item { border: 1px solid var(--line-mark); border-radius: 6px; background: transparent; }
 .recent-item:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .recent-item.selected { background: transparent; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -2017,14 +2069,7 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .stage-channel-row .pill { flex: none; }
 .stage-channel-row { gap: var(--s-row); }
 
-/* Library detail card: follows the hovered project */
-.library-preview { position: fixed; z-index: var(--z-window); width: 320px; height: min(480px, calc(100vh - 16px)); overflow: hidden; display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--panel); border: 1px solid var(--line-mark); border-radius: 6px; box-shadow: var(--e-float); pointer-events: none; }
-.library-preview[hidden] { display: none; }
-.library-preview > * { flex: none; }
-.library-preview > .lp-grow { flex: 1; min-height: 0; }
-.library-preview .lp-tags { max-height: 68px; overflow: hidden; }
-.library-preview .lp-layers { flex: 1; min-height: 0; overflow: hidden; }
-.library-preview .lp-foot { margin-top: auto; }
+/* What a library project holds (web/library-preview.js) */
 .lp-layers { display: flex; flex-direction: column; gap: 6px; }
 .lp-layers > * { flex: none; }
 .lp-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -2042,8 +2087,9 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .lp-layer { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; font: 400 13px/1.3 var(--font-ui); }
 .lp-dot { width: 8px; height: 8px; border-radius: 999px; }
 .lp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lp-sub { color: var(--label); font-size: 12px; } .lp-n { color: var(--hint); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
-.lp-foot { display: flex; justify-content: space-between; color: var(--label); font: 400 12px/1 var(--font-ui); padding-top: 10px; border-top: 1px solid var(--line); }
+.lp-sub { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); font-size: 12px; } .lp-n { min-width: 72px; text-align: right; color: var(--hint); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.lp-foot { display: flex; gap: var(--s-section); color: var(--label); font: 400 13px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; }
+.lp-foot i { font-style: normal; color: var(--hint); }
 
 /* Import Guitar Pro: what the file is, then its tracks as outlined rows, text only */
 #gpImportModal { width: 640px; }
@@ -2131,7 +2177,8 @@ select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 40%, 
 .op-preview.empty { visibility: hidden; }
 .op-preview > * { flex: none; }
 .lp-top { display: flex; align-items: center; gap: var(--s-row); min-width: 0; }
-.lp-cover { width: 64px; height: 64px; border-radius: 6px; object-fit: cover; flex: none; border: 1px solid var(--line-mark); }
+.lp-cover { width: 64px; height: 64px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-container); background: var(--control); color: var(--hint); }
+.lp-cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .op-preview .lp-foot { margin-top: auto; }
 .op-footer { justify-content: space-between; }
 .op-pager { display: flex; align-items: center; gap: var(--s-sibling); color: var(--label); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; }

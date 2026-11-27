@@ -311,6 +311,18 @@ def _clean_text(value, limit: int = 160) -> str:
     return str(value or "").strip()[:limit]
 
 
+def _is_version(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def _export_version(m: dict) -> int:
+    """The project's package version: the saved one, else the last export's, else 1."""
+    meta = m.get("metadata")
+    rs = meta.get("rocksmith") if isinstance(meta, dict) else None
+    saved = rs.get("version") if isinstance(rs, dict) else None
+    return next((v for v in (saved, m.get("rocksmithExportedVersion")) if _is_version(v)), 1)
+
+
 def _normalize_metadata(raw: dict | None, current: dict | None = None) -> dict:
     """Project/song metadata kept portable inside project.json."""
     raw = raw if isinstance(raw, dict) else {}
@@ -342,6 +354,8 @@ def _normalize_metadata(raw: dict | None, current: dict | None = None) -> dict:
         # Export settings that belong to the song: the preview clip, in seconds.
         rs = raw.get("rocksmith") if isinstance(raw.get("rocksmith"), dict) else {}
         out["rocksmith"] = {}
+        if _is_version(rs.get("version")):   # the package version, 1 unless the user changed it
+            out["rocksmith"]["version"] = rs["version"]
         for key in ("previewStart", "previewLength"):
             try:
                 value = float(rs.get(key))
@@ -372,6 +386,7 @@ def _normalize_metadata(raw: dict | None, current: dict | None = None) -> dict:
 def _metadata_response(m: dict) -> dict:
     """Normalized song details plus a browser-safe cover URL for one manifest."""
     metadata = _normalize_metadata(m.get("metadata"))
+    metadata["rocksmith"] = {**metadata["rocksmith"], "version": _export_version(m)}
     if metadata.get("coverArt"):
         job = m.get("job", "")
         v = metadata.get("coverArtUpdatedAt") or m.get("saved_at") or ""
@@ -1443,7 +1458,7 @@ def api_projects() -> JSONResponse:
                 "stems": stems,
                 "separated": m.get("separated", False),
                 "edit_notes": edit_notes,
-                "export_version": m.get("rocksmithExportedVersion"),
+                "export_version": _export_version(m),
             })
     out.sort(key=lambda x: x.get("saved_at") or "", reverse=True)
     return JSONResponse(out)
@@ -1553,8 +1568,9 @@ def api_project_preview(job: str) -> JSONResponse:
         "stems": [{"id": st.get("id"), "name": st.get("name")} for st in m.get("stems", []) if st.get("id") != "mix"],
         "sections": [{"t": sec.get("t"), "text": sec.get("text")} for sec in m.get("sectionMarkers") or []],
         "layers": [{"name": l.get("name"), "color": l.get("color"), "instrument": l.get("instrument"), "tuning": l.get("tuning"),
+                    "customTuning": l.get("customTuning"),
                     "capo": l.get("capo") or 0, "notes": len(l.get("notes", []))} for l in m.get("editLanes", [])],
-        "export_version": m.get("rocksmithExportedVersion"),
+        "export_version": _export_version(m),
     })
 
 
@@ -2113,7 +2129,9 @@ def api_rocksmith(job: str, payload: dict = Body(...)) -> Response:
     if not current.get("rocksmithKey"):
         current["rocksmithKey"] = rs["dlcKey"]
     current["rocksmithPhraseLevels"] = phrase_levels   # for the next export's comparison
-    current["rocksmithExportedVersion"] = rs_builder._package_version(spec)   # shown in the library
+    meta = _normalize_metadata(None, current.get("metadata"))
+    meta["rocksmith"] = {**(meta.get("rocksmith") or {}), "version": rs_builder._package_version(spec)}
+    current["metadata"] = meta
     _write_manifest(job, current)
     if _zipped(rs):
         # One zip: the package(s), the Mac one too when asked, and DLC Builder's project folder for them.

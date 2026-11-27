@@ -53,8 +53,7 @@ import { DEFAULT_REPEAT_MODE, normalizeRepeatGroups, normalizeRepeatMode } from 
 import { obeyedHolds } from "./hand-anchor-core.js";
 import { HAND_ANCHOR_VERSION, normalizeHandAnchors } from './hand-anchor-state.js';
 import { laneFingering } from './lane-fingering.js';
-import { isValidTuningKey, laneFretTuning, tuningKeyFor } from "./lane-tuning.js";
-import { parseTuning } from "./util.js";
+import { laneFretTuning, resolveTuning } from "./lane-tuning.js";
 import { setView } from "./tablature.js";
 import { clearMatches, prepareSpectSample } from "./tracing.js";
 import { clamp, normLayerVolume } from "./util.js";
@@ -299,15 +298,9 @@ function chooseAudioAttachment() {
 // Notes/lanes share one object shape in every lane, so copy-paste is trivial.
 export function mapLane(l, startAt = 0) {
   const instrument = instrKey(l.instrument);
-  // Keep a valid tuning key. Bare strings (an import, a custom tuning deleted
-  // since) are looked up by those strings, so E A D G B E is E Standard; strings
-  // no tuning has stay "custom" and show as their notes. Older projects had no
-  // tuning at all, so they fall back to the instrument's default.
-  const tuningOk = isValidTuningKey(l.tuning) && l.tuning !== "custom";
-  const strings = !tuningOk && (l.tuning === "custom" || /^ct_/.test(l.tuning || "")) && parseTuning(l.customTuning);
-  const keepStrings = strings && (tuningKeyFor(strings) || "custom");
+  const tuning = resolveTuning(l);
   // The strings a position is checked against: an older project's stale override gives way to its kept answer.
-  const fretTuning = laneFretTuning({ instrument, tuning: tuningOk ? l.tuning : keepStrings || INSTRUMENTS[instrument].tuning,
+  const fretTuning = laneFretTuning({ instrument, tuning,
     customTuning: l.customTuning || "", capo: Number.isFinite(l.capo) ? l.capo : 0,
     transpositionPitch: Number.isFinite(l.transpositionPitch) ? l.transpositionPitch : 0 });
   const notes = loadNotePositions(l.notes, fretTuning);
@@ -316,7 +309,7 @@ export function mapLane(l, startAt = 0) {
     id: l.id, name: l.name, kind: "edit", color: l.color,
     visible: l.visible !== false, active: !!l.active, locked: !!l.locked,
     instrument,   // names the sound too (toneOf); a saved `tone` is dropped
-    tuning: tuningOk ? l.tuning : keepStrings || INSTRUMENTS[instrument].tuning,
+    tuning,
     customTuning: l.customTuning || "",
     volume: normLayerVolume(l.volume),
     // "none" was the old field's way of saying a layer makes no sound. There is no

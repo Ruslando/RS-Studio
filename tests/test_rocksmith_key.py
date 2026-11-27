@@ -79,6 +79,19 @@ class ProjectKeyTests(unittest.TestCase):
         self.assertNotEqual(self.export(job, "Song", dlcKey="MTTOther1", keySeed="x"), "MTTOther1")
 
 
+    def test_the_package_version_is_kept_with_the_project(self):
+        job = self.new_project()
+        version = lambda: server._metadata_response(server._read_manifest(job))["rocksmith"]["version"]  # noqa: E731
+        self.assertEqual(version(), 1, "1 unless the user changes it")
+        self.export(job, "Song", version=3)
+        self.assertEqual(version(), 3, "an export keeps the version it was built with")
+        saved = {"metadata": {"title": "Song", "rocksmith": {"version": 5}}}
+        self.assertEqual(self.client.post(f"/api/projects/{job}", json=saved).status_code, 200)
+        self.assertEqual(version(), 5, "a save keeps it")
+        self.assertEqual(server._export_version({"rocksmithExportedVersion": 4}), 4, "exported before it was saved")
+        for bad in (0, -1, 2.5, True, "7", None):
+            self.assertEqual(server._export_version({"metadata": {"rocksmith": {"version": bad}}}), 1, bad)
+
     def test_the_mac_package_comes_in_one_zip_with_the_pc_one(self):
         job = self.new_project()
         post = lambda **rocksmith: self.client.post(  # noqa: E731
