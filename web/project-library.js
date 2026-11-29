@@ -113,7 +113,6 @@ function renderRecents() {
   const pages = Math.max(1, Math.ceil(matches.length / pageSize));
   recentPage = Math.min(recentPage, pages - 1);
   recentListEl.innerHTML = "";
-  // With no project at all there is nothing to list or to show: one area, not two empty ones.
   welcomeRecent.parentElement.classList.toggle("is-empty", !recentItems.length);
 
   const shown = matches.slice(recentPage * pageSize, (recentPage + 1) * pageSize);
@@ -136,8 +135,7 @@ function renderRecents() {
 
 const pickedProject = () => recentItems.find((p) => p.job === recentPick);
 
-// Opens a project's details, which widens the card, or closes them (null). Rows are only
-// restyled, so the one under the pointer stays the same element.
+// Selects a project for the always-visible details pane, or clears the selection.
 function selectRecent(job) {
   const changed = job !== recentPick;
   if (changed) stopSong();
@@ -147,10 +145,13 @@ function selectRecent(job) {
   const current = rows.find((row) => row.dataset.job === job) || rows[0];
   for (const row of rows) row.tabIndex = row === current ? 0 : -1;
   const project = pickedProject();
-  welcomeRecent.closest(".welcome-card").classList.toggle("has-detail", !!project);
-  // A closing pane keeps what it shows while it fades out.
-  // The same project is not drawn again, so turning a page leaves the pane as it is.
-  if (project && changed) fillPreview($("welcomeDetailBody"), project, { player: true });
+  $("welcomeDetail").classList.toggle("has-selection", !!project);
+  const detailBody = $("welcomeDetailBody");
+  if (project && changed) fillPreview(detailBody, project, { player: true });
+  else if (!project) {
+    fillPreview(detailBody, null);
+    detailBody.append(emptyNote(PROJECT_ART_SVG, "No project selected"));
+  }
 }
 
 // A second click on the open project closes its details again.

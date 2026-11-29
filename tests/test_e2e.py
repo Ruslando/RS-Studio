@@ -4807,6 +4807,27 @@ class EndToEndTests(unittest.TestCase):
                 for key in ['stageRight', 'canvasRight', 'footerRight', 'moveRight']:
                     self.assertLessEqual(box[key], box['rowRight'], f'{key} overflows at sidebar width {width}')
 
+    def test_welcome_detail_stays_visible_and_empty_states_align(self):
+        self.open_reference_project()
+        page = self.page
+        page.click("#homeBtn")
+        expect(page.locator("#welcomeDetail")).to_be_visible()
+        page.locator("#recentSearch").fill("no matching project")
+
+        no_match = page.locator("#recentList .recent-empty span")
+        no_selection = page.locator("#welcomeDetailBody .recent-empty span")
+        expect(no_match).to_have_text("No projects match your search")
+        expect(no_selection).to_have_text("No project selected")
+        expect(page.locator(".welcome-detail-actions")).to_be_hidden()
+        boxes = [locator.bounding_box() for locator in [no_match, no_selection]]
+        centers = [box["y"] + box["height"] / 2 for box in boxes]
+        self.assertAlmostEqual(centers[0], centers[1], delta=1)
+
+        page.locator("#recentSearch").fill("")
+        page.locator(f'#recentList .lib-row[data-job="{self.reference_job}"]').click()
+        expect(page.locator(".welcome-detail-actions")).to_be_visible()
+        expect(page.locator("#welcomeDetailBody .lp-top")).to_be_visible()
+
     def test_artifact_example_and_reference_navigation(self):
         self.open_reference_project()
         page = self.page
