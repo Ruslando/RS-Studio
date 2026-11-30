@@ -35,6 +35,14 @@ def _codes(spec):
 
 
 class ThroughTheExporter(unittest.TestCase):
+    def test_check_reports_each_notes_exported_tail_in_editor_time(self):
+        # A half second gets a single note a tail, a quarter of one does not; chords report each string.
+        spec = _spec([_note(2.0, 2.5, 1, 5), _note(3.0, 3.25, 1, 5),
+                      _note(4.0, 5.0, 1, 5), _note(4.0, 5.0, 2, 5)], lead=10)
+        [found] = builder.check_spec(spec)
+        self.assertEqual(sorted(found["tails"]),
+                         [[2.0, 5, 0.5], [3.0, 5, 0.0], [4.0, 4, 1.0], [4.0, 5, 1.0]])
+
     def test_generated_end_follows_audio_instead_of_last_note(self):
         arr = _compiled([_note(2.0, 2.125, 1, 5)])
         end = next(pi.start_time for pi in arr.phrase_iterations if arr.phrases[pi.phrase_id].name == "END")

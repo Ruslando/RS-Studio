@@ -317,7 +317,7 @@ export function init_settings() {
   initTimelineScrollPreview();
   persistSetting($("fretboardStringOrder"));
   persistSetting($("fretboardAnimations"), { bool: true });
-  for (const id of ['spectrogramNoteNames', 'spectrogramPositions', 'spectrogramEffects']) {
+  for (const id of ['spectrogramNoteNames', 'spectrogramPositions', 'spectrogramEffects', 'spectrogramTails']) {
     persistSetting($(id));
     $(id).addEventListener('input', () => { refreshEditorPreviews(); draw(); });
   }

@@ -30,7 +30,8 @@ import { gridAt, gridSegments, displayGridStep } from "./grid-read.js";
 import { gridLineKind } from './auto-grid.js';
 import { PAINT, WASH, halo, veil } from "./stage-paint.js";
 import { S } from "./store.js";
-import { rocksmithCountIn } from "./rocksmith-results.js";
+import { checkResults, rocksmithCountIn } from "./rocksmith-results.js";
+import { laneTuning } from "./lane-tuning.js";
 import { hasFreeNoteLength } from './note-length.js';
 import { dpr, fmtTime, grayHex, hexA, noteName } from "./util.js";
 
@@ -227,18 +228,43 @@ function vibratoEndHandle(n, lane) {
 }
 export const effectStartHandles = (n, lane) => [slideStartHandle(n, lane), vibratoStartHandle(n, lane), vibratoEndHandle(n, lane)].filter(Boolean);
 
+// The stretch a note's vibrato wave is drawn over, in stage px, or null where the
+// zoom leaves no room for one.
+export function vibratoWaveSpan(n) {
+  const x0 = xOf(n.start + vibratoStartOf(n) * (n.end - n.start));
+  const x1 = xOf(n.start + vibratoEndOf(n) * (n.end - n.start));
+  return x1 - x0 < 6 || S.state.rowH < 7 ? null : [x0, x1];
+}
+
 // A vibrato drawn as a fine wave from where it sets in to the note's end,
 // following the note's curve, under its label.
 function paintVibratoWave(n, lane, ribbon = null) {
-  const rowH = S.state.rowH, t0 = n.start + vibratoStartOf(n) * (n.end - n.start);
-  const x0 = xOf(t0), x1 = xOf(n.start + vibratoEndOf(n) * (n.end - n.start));
-  if (x1 - x0 < 6 || rowH < 7) return;
+  const span = vibratoWaveSpan(n);
+  if (!span) return;
+  const [x0, x1] = span, rowH = S.state.rowH;
+  // Only the part on screen is traced; the run before it keeps the wave still while scrolling.
+  const from = Math.max(x0, scroll.scrollLeft - 8), to = Math.min(x1, scroll.scrollLeft + scroll.clientWidth + 8);
+  if (from >= to) return;
   const amp = Math.min(2, rowH * 0.12), lift = rowH * 0.3;
   sctx.save();
   sctx.beginPath();
-  for (let x = x0; x <= x1; x += 1) {
-    const y = noteCentreAt(n, lane, timeAt(x), ribbon) + lift - amp * Math.sin(((x - x0) / 8) * Math.PI * 2);
-    if (x === x0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+  // The wave swings across the curve and counts its length along it, so it keeps
+  // its shape where a slide or bend is steep.
+  const shape = ribbon || (lane ? noteRibbon(lane, n) : null);   // once, not per point
+  const curved = !!(pitchCurve(n) || shape), flat = noteCentreAt(n, null, n.start) + lift;
+  const base = curved ? x => noteCentreAt(n, lane, timeAt(x), shape) + lift : () => flat;
+  let px = curved ? x0 : from, py = base(px), run = px - x0;
+  while (px < from) {   // coarse: this part only counts the wave's length
+    const x = Math.min(from, px + 4), y = base(x);
+    run += Math.hypot(x - px, y - py); px = x; py = y;
+  }
+  sctx.moveTo(px, py);
+  for (let x = px + 0.25; x <= to; x += 0.25) {
+    const y = base(x), dx = x - px, dy = y - py, step = Math.hypot(dx, dy);
+    run += step;
+    const swing = amp * Math.sin((run / 8) * Math.PI * 2);
+    sctx.lineTo(x + swing * dy / step, y - swing * dx / step);
+    px = x; py = y;
   }
   sctx.lineJoin = "round";
   sctx.lineWidth = 3.5; sctx.strokeStyle = halo(); sctx.stroke();
@@ -429,6 +455,45 @@ function paintNoteEffects(n, source, isPreview, context) {
   if (isPreview) sctx.restore();
 }
 
+// The tail the export gives each note, from the live check (it lags an edit by a
+// moment): note -> { start, end, length }, length 0 = no tail, or null when unknown.
+// A late slide's linked pieces count as one tail.
+export function exportTails(lane) {
+  const tails = spectrogramLabelOptions().tails !== 'off' && checkResults().get(lane.id)?.tails;
+  if (!tails) return () => null;
+  const positions = positionsForLabels(lane), strings = laneTuning(lane).length;
+  return n => {
+    const pos = positions.get(n);
+    if (!pos) return null;
+    const string = strings - 1 - pos.string;
+    // ponytail: scans every tail per visible note; group by string if long charts lag.
+    const own = tails.filter(([t, s]) => s === string && t > n.start - 0.003 && t < n.end - 0.003);
+    if (!own.length) return null;
+    const start = Math.min(...own.map(([t]) => t)), end = Math.max(...own.map(([t, , len]) => t + len));
+    return { start, end, length: own.some(([, , len]) => len > 0) ? end - start : 0 };
+  };
+}
+
+// Debug view: under each note, the tail's exact length.
+function paintTailLengths(lane, vx0, vx1) {
+  const tailOf = exportTails(lane), h = S.state.rowH;
+  sctx.save();
+  sctx.font = stageMono(STAGE_ANCHORED, 600); sctx.textAlign = "left"; sctx.textBaseline = "top";
+  for (const n of lane.notes) {
+    if (xOf(n.start) > vx1 || xOf(n.end) < vx0) continue;
+    const tail = tailOf(n);
+    if (!tail) continue;
+    const { start, end, length } = tail;
+    const x = xOf(start), y = yOf(n.pitch) + h, w = length ? Math.max(2, xOf(end) - x) : 3;
+    sctx.fillStyle = PAINT.ground; sctx.fillRect(x - 1, y - 1, w + 2, 5);
+    sctx.fillStyle = length ? PAINT.accent : PAINT.warn; sctx.fillRect(x, y, w, 3);
+    const text = length ? `${length.toFixed(3)}s` : "0";
+    sctx.lineWidth = 3; sctx.strokeStyle = halo(); sctx.strokeText(text, x, y + 4);
+    sctx.fillStyle = PAINT.text; sctx.fillText(text, x, y + 4);
+  }
+  sctx.restore();
+}
+
 export function drawNoteFx(hiddenNote = null, preview = null) {
   const vx0 = scroll.scrollLeft, vx1 = vx0 + scroll.clientWidth;
   const options = spectrogramLabelOptions();
@@ -451,6 +516,7 @@ export function drawNoteFx(hiddenNote = null, preview = null) {
       const source = isPreview ? preview.source : n;
       paintNoteEffects(n, source, isPreview, context);
     }
+    if (options.tails === 'always') paintTailLengths(lane, vx0, vx1);
     sctx.restore();
   }
 }

@@ -160,7 +160,9 @@ class ShapeExportTest(unittest.TestCase):
                 self.assertEqual(frame.last_note_time, last.time + last.sustain)
                 self.assertLess(frame.last_note_time, frame.end_time)
                 # The last note held to the frame's end: no last note time.
-                level = _compile(_am(kind)).sng.levels[0]
+                notes = _am(kind)
+                notes[-1]["end"] = 2.5   # long enough for a tail
+                level = _compile(notes).sng.levels[0]
                 [frame] = level.arpeggios if kind == "arpeggio" else level.handshapes
                 self.assertEqual(frame.last_note_time, -1.0)
 

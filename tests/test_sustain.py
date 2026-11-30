@@ -17,19 +17,35 @@ def _tails(bpm, beats, tempo_map=None, gap=0.0):
 
 
 class SustainTests(unittest.TestCase):
-    def test_eighths_sustain_on_slow_songs_only(self):
+    def test_a_single_note_needs_half_a_second(self):
         self.assertTrue(all(_tails(60, 0.5)))
-        self.assertTrue(all(_tails(120, 0.5)))
-        self.assertFalse(any(_tails(160, 0.5)))
-        self.assertTrue(all(_tails(160, 1)), "quarters keep their tail")
+        self.assertFalse(any(_tails(120, 0.5)))
+        self.assertTrue(all(_tails(120, 1)))
+        self.assertFalse(any(_tails(160, 1)))
+
+    def test_a_chord_needs_a_whole_second(self):
+        def chord(beats):   # at 120 BPM
+            return _sustains([_note(1, 1 + beats / 2, 5), _note(1, 1 + beats / 2, 4)])
+        self.assertEqual(chord(1.5), [0.0])
+        self.assertEqual(chord(2), [1.0])
+
+    def test_a_short_bend_or_slide_keeps_its_written_length(self):
+        for effect in ({"bend": "full"}, {"slide": "shift"}, {"slide": "outDown"}):
+            with self.subTest(effect):
+                notes = [{**_note(1, 1.45, 5), **effect}, _note(2, 3, 5, fret=7)]
+                self.assertEqual(_sustains(notes)[0], 0.45)
+
+    def test_the_short_end_of_a_linked_hold_keeps_its_tail(self):
+        notes = [{**_note(1, 3, 5), "fx": {"vibrato": True}, "vibratoEnd": 0.8}]
+        self.assertEqual(_sustains(notes), [1.6, 0.4])
 
     def test_a_few_ms_short_does_not_flip_the_note(self):
-        self.assertTrue(all(_tails(120, 0.5, gap=0.008)))
-        self.assertFalse(any(_tails(160, 0.5, gap=-0.008)), "nor does a few ms long")
+        self.assertTrue(all(_tails(120, 1, gap=0.008)))
+        self.assertFalse(any(_tails(160, 1, gap=-0.008)), "nor does a few ms long")
 
     def test_a_brief_tempo_change_does_not_split_the_song(self):
-        # 160 BPM with one short stretch at 100: eighths stay plain throughout.
-        self.assertFalse(any(_tails(160, 0.5, tempo_map=[{"t": 3.0, "bpm": 100}, {"t": 5.0, "bpm": 160}])))
+        # 160 BPM with one short stretch at 100: quarters stay plain throughout.
+        self.assertFalse(any(_tails(160, 1, tempo_map=[{"t": 3.0, "bpm": 100}, {"t": 5.0, "bpm": 160}])))
 
 
 def _sustains(notes, bpm=120):

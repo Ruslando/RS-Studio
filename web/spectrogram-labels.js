@@ -7,6 +7,7 @@ export function spectrogramLabelOptions(root = document) {
     positions: root.getElementById('spectrogramPositions')?.value || 'always',
     effects: root.getElementById('spectrogramEffects')?.value || 'always',
     fromNut: root.getElementById('fretNumbering')?.value === 'nut',
+    tails: root.getElementById('spectrogramTails')?.value || 'on',
   };
 }
 

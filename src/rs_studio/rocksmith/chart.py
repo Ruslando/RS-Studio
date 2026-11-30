@@ -42,7 +42,8 @@ def _conversion_stamp() -> str:
     return f"{now.month:02}-{now.day}-{now:%y %H:%M}"
 
 SUSTAIN_MIN = 0.18       # tail floor for slides, so the slide has something to draw
-SUSTAIN_TAIL = 0.25      # a note value this long at the song's main tempo gets a tail
+SUSTAIN_TAIL = 0.5       # a note value this long at the song's main tempo gets a tail
+CHORD_SUSTAIN_TAIL = 1.0  # chords ring on by themselves: only long ones get a tail
 TECHNIQUE_SUSTAIN_MIN = 0.01  # vibrato/tremolo need a tail; DLC Builder asks for 5 ms
 SECTION_MEASURES = 8     # riff-repeater section granularity
 MAX_FRET = 24
@@ -487,7 +488,7 @@ def _sustain_rule(grid: dict, song_length: float):
     Decided by note value, not by the raw length: the length is rounded to the
     nearest note value at the local tempo, then timed at the song's main tempo
     (the one covering most of the song). So every eighth in a song gets the same
-    answer, a few ms of gap never flips it, and slow songs still sustain eighths.
+    answer and a few ms of gap never flips it. Chords need a longer value.
     """
     segments = _tempo_segments(grid)
     span: dict[float, float] = {}
@@ -496,10 +497,10 @@ def _sustain_rule(grid: dict, song_length: float):
         span[bpm] = span.get(bpm, 0.0) + t1 - t0
     main_beat = 60.0 / max(span, key=span.get)
 
-    def sustained(t: float, dur: float) -> bool:
+    def sustained(t: float, dur: float, chord: bool = False) -> bool:
         bpm = next((b for t0, b, _ in reversed(segments) if t0 <= t + 1e-4), segments[0][1])
         value = round(dur * bpm / 60.0 * 24) / 24      # whole beats, to the nearest 1/24
-        return value * main_beat >= SUSTAIN_TAIL - 1e-6
+        return value * main_beat >= (CHORD_SUSTAIN_TAIL if chord else SUSTAIN_TAIL) - 1e-6
     return sustained
 
 
@@ -863,7 +864,8 @@ def _voiced_entities(track: dict, n_str: int, tuning_low: list,
 
     entities: list[_Entity] = []
     dead_left_out = []
-    carried: dict[int, bool] = {}   # string -> its last note is carried on by the next (linked)
+    # string -> (where its linked hold started, fret, legato) while its last note is carried on
+    carried: dict[int, tuple | None] = {}
     i = 0
     while i < len(voiced):
         j = i
@@ -882,12 +884,23 @@ def _voiced_entities(track: dict, n_str: int, tuning_low: list,
         # A chord that a linked note runs into goes out as single notes at one time,
         # as EOF writes it: Rocksmith links a note only to a single note (I03).
         split = len(notes) > 1 and any(carried.get(s) for s, _, _ in notes)
-        for s, _, n in notes:
-            carried[s] = bool(n.get("linkNext") or n.get("slide") == "legato")
+        # The length rule judges a linked hold as one: its last piece may be short.
+        held_since = {}
+        for s, fret, n in notes:
+            link = carried.get(s)
+            held_since[s] = link[0] if link and (link[2] or link[1] == fret) else t
+            legato = n.get("slide") == "legato"
+            carried[s] = (held_since[s], fret, legato) if legato or n.get("linkNext") else None
+        chord = len(notes) > 1   # also when it goes out split into single notes
         for notes in ([[item] for item in notes] if split else [notes]):
             dur = max(_f(n.get("end"), t) - t for _, _, n in notes)
             # A whammy dive has no tail (_whammy_as_official).
-            sustain = dur if sustained(t, dur) and not all(n.get("noSustain") for _, _, n in notes) else 0.0
+            since = min(held_since[s] for s, _, _ in notes)
+            # A bend or a slide runs over the sustain: it keeps its length, however short.
+            shaped = any(n.get("bend") or (fret > 0 and n.get("slide") in ("shift", "legato", "outDown", "outUp"))
+                         for _, fret, n in notes)
+            keeps = shaped or sustained(since, t + dur - since, chord)
+            sustain = dur if keeps and not all(n.get("noSustain") for _, _, n in notes) else 0.0
             if not sustain and any((n.get("fx") or {}).get("vibrato") or n.get("tremPick") for _, _, n in notes):
                 # Vibrato and tremolo are drawn on the tail; without one DLC Builder
                 # reports I40. Such a note keeps the length it has in the editor.

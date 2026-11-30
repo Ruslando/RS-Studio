@@ -19,7 +19,7 @@ import { beginNoteMotionFrame, beginNotePlaybackFrame, noteMotion, noteMotionGho
 import { bendPeak } from "./bend.js";
 import { BEND_HANDLE_R, RULER_W, STAGE_ANCHORED, STAGE_HEIGHT_MIN, stageMono, stageUi } from "./constants.js";
 import { pitchCurve } from "./whammy.js";
-import { curveHandles, effectStartHandles, collectStacks, stackedBendPoints, drawDetectRegion, drawGrid, drawNoteFx, drawRuler, drawStackBadges, laneSlides, legatoTargets, noteRibbon, slideFretsHandle, regionEdgeAt } from "./note-render.js";
+import { curveHandles, effectStartHandles, collectStacks, stackedBendPoints, drawDetectRegion, drawGrid, drawNoteFx, drawRuler, drawStackBadges, exportTails, laneSlides, legatoTargets, noteRibbon, slideFretsHandle, regionEdgeAt, vibratoWaveSpan } from "./note-render.js";
 import { editorEl, minimap, overviewRuler, ruler, rulerRight, scroll, sctx, stage, viewer } from "./dom.js";
 import { draw, drawNow, setPainter } from "./repaint.js";
 import { hideNoteMenu } from "./editor-menu.js";
@@ -448,6 +448,25 @@ function collectFrameDiagnostics() {
   return { frameIssues, stackCount, ignoredStackNotes, stackBadges };
 }
 
+// A note the export gives a tail carries a thin stripe along its bottom edge, as
+// far as the tail goes; a note without one stays plain.
+// `wave` is the stretch a vibrato wave covers: it stands for the tail there.
+function paintTailStripe(tail, { x, y, w, rowH, curve }, wave) {
+  if (!tail.length) return;
+  const from = x + 2, to = Math.min(x + w, xOf(tail.end)) - 2, bottom = y + rowH - 3;
+  for (const [a, b] of wave ? [[from, Math.min(to, wave[0])], [Math.max(from, wave[1]), to]] : [[from, to]]) {
+    if (b <= a) continue;
+    sctx.save();
+    // A curve's points are fractions of the whole note: trace it all and clip to the stretch.
+    sctx.beginPath(); sctx.rect(a, y - 50 * rowH, b - a, 100 * rowH); sctx.clip();
+    sctx.beginPath();
+    if (curve) traceBendPath(x, w, bottom, curve, rowH);
+    else { sctx.moveTo(x, bottom); sctx.lineTo(x + w, bottom); }
+    sctx.lineCap = "butt"; sctx.lineWidth = 3.5; sctx.strokeStyle = PAINT.text; sctx.stroke();
+    sctx.restore();
+  }
+}
+
 function paintLaneNote(n, context) {
   const { lane, vx0, vx1, tuning, laneAlpha, laneColor, slurred,
     stackCount, ignoredStackNotes, editTargets, edgeKey, reattackEdges, omittedNotes, omittedCrosses, outOfRange } = context;
@@ -470,6 +489,11 @@ function paintLaneNote(n, context) {
   const active = editTargets.has(n);
   const glow = notePlaybackGlow(lane, n);
   paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motion, fill });
+  const tail = context.tailOf?.(n);
+  if (tail) {
+    const waved = n.fx?.vibrato && resolveNoteAppearance(spectrogramLabelOptions(), n === S.hoverNote).effects;
+    paintTailStripe(tail, { x, y, w, rowH, curve }, waved ? vibratoWaveSpan(n) : null);
+  }
   // Curve extent positions the omission and range decorations.
   const drop = curve ? bendPeak(curve) * rowH : 0, dip = curve ? Math.max(0, -Math.min(...curve.map(([, v]) => v))) * rowH : 0;
   if (motion.cut > 0) {
@@ -528,7 +552,8 @@ function paintLaneNotes(vx0, vx1, stackCount, ignoredStackNotes) {
     sctx.globalAlpha = laneAlpha;
     const slurred = legatoTargets(lane);
     const context = { lane, vx0, vx1, tuning, laneAlpha, laneColor, slurred,
-      stackCount, ignoredStackNotes, editTargets, edgeKey, reattackEdges, omittedNotes, omittedCrosses, outOfRange };
+      stackCount, ignoredStackNotes, editTargets, edgeKey, reattackEdges, omittedNotes, omittedCrosses, outOfRange,
+      tailOf: spectrogramLabelOptions().tails === 'on' ? exportTails(lane) : null };
     for (const n of lane.notes) paintLaneNote(n, context);
   }
   return { omittedCrosses, outOfRange, ghostNotes };

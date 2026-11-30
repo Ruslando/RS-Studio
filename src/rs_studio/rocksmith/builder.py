@@ -984,6 +984,11 @@ def check_spec(spec: dict) -> list[dict]:
                 found["warningIssues"].append(message.as_issue(lead))
         # The COUNT phrase and the events, in editor time, for the editor to show.
         song = built.compiled.sng
+        # [time, string (0 = lowest), sustain] as exported, 0 = no tail: the editor's debug view.
+        found["tails"] = [[round(n.time - lead, 4), s, round(n.sustain, 4)]
+                          for n in song.levels[0].notes
+                          for s in ([n.string] if n.chord_id == -1 else
+                                    [s for s, fret in enumerate(song.chords[n.chord_id].frets) if fret != -1])]
         found["count"] = next((pi.start_time - lead for pi in song.phrase_iterations
                                if song.phrases[pi.phrase_id].name == "COUNT"), None)
         # auto: a crowd event the export added (chart._crowd_events), not one of the layer's own.
