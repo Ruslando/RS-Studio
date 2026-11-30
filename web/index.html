@@ -16,15 +16,31 @@
        port, and the desktop app does not always get the same one. Loaded before any
        module reads them, then every change is written back. -->
   <script>(()=>{try{const ls=localStorage,x=new XMLHttpRequest();x.open("GET","/api/prefs",false);x.send();
-const saved=x.status===200?JSON.parse(x.responseText):null;if(saved)for(const k in saved)if(typeof saved[k]==="string")ls.setItem(k,saved[k]);
-const P=Storage.prototype,set=P.setItem,del=P.removeItem,clr=P.clear;let t=0,pending=Promise.resolve();
-const save=(keepalive)=>{clearTimeout(t);t=0;const all={};for(let i=0;i<ls.length;i++){const k=ls.key(i);all[k]=ls.getItem(k);}
-pending=pending.catch(()=>{}).then(async()=>{const r=await fetch("/api/prefs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(all),keepalive});if(!r.ok)throw new Error(`Could not save preferences (${r.status})`);});return pending;};
-window.cwFlushPreferences=()=>{window.cwSaveProjectView?.();window.cwSaveSplitView?.();return save(false);};
-const later=s=>{if(s===ls){clearTimeout(t);t=setTimeout(()=>save(false).catch(()=>{}),400);}};
-P.setItem=function(k,v){set.call(this,k,v);later(this);};P.removeItem=function(k){del.call(this,k);later(this);};P.clear=function(){clr.call(this);later(this);};
-addEventListener("pagehide",()=>{window.cwSaveProjectView?.();window.cwSaveSplitView?.();if(t)save(true).catch(()=>{});});
-if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</script>
+const saved=x.status===200?JSON.parse(x.responseText):null;
+const P=Storage.prototype,set=P.setItem,del=P.removeItem,clr=P.clear;
+// Keys changed here that the server has not confirmed: they win over its copy, and only they are sent.
+const MARK="unsyncedPrefs";let dirty;try{dirty=new Set(JSON.parse(ls.getItem(MARK))||[])}catch(e){dirty=new Set()}
+const mark=()=>{try{dirty.size?set.call(ls,MARK,JSON.stringify([...dirty])):del.call(ls,MARK)}catch(e){}};
+const keys=()=>Array.from({length:ls.length},(_,i)=>ls.key(i)).filter(k=>k!==MARK);
+// Once the server has preferences, a key it lacks was removed elsewhere; before that, everything here is new to it.
+if(saved&&Object.keys(saved).length){for(const k of keys())if(!(k in saved)&&!dirty.has(k))del.call(ls,k);
+for(const k in saved)if(typeof saved[k]==="string"&&!dirty.has(k))set.call(ls,k,saved[k]);}
+else if(saved)for(const k of keys())dirty.add(k);
+let t=0,pending=Promise.resolve();
+// A closing page's request (keepalive) may carry about 64 KB; what doesn't get through stays marked for next time.
+const send=async keepalive=>{const sent=[...dirty].map(k=>[k,ls.getItem(k)]);if(!sent.length)return;
+const change={set:Object.fromEntries(sent.filter(([,v])=>v!==null)),remove:sent.filter(([,v])=>v===null).map(([k])=>k)};
+const r=await fetch("/api/prefs",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(change),keepalive});
+if(!r.ok)throw new Error(`Could not save preferences (${r.status})`);
+for(const [k,v] of sent)if(ls.getItem(k)===v)dirty.delete(k);mark();};
+const save=()=>{clearTimeout(t);t=0;pending=pending.catch(()=>{}).then(()=>send(false));return pending;};
+window.cwFlushPreferences=()=>{window.cwSaveProjectView?.();window.cwSaveSplitView?.();return save();};
+const later=()=>{mark();clearTimeout(t);t=setTimeout(()=>save().catch(()=>{}),400);};
+const touch=(s,k)=>{if(s===ls&&k!==MARK){dirty.add(String(k));later();}};
+P.setItem=function(k,v){set.call(this,k,v);touch(this,k);};P.removeItem=function(k){del.call(this,k);touch(this,k);};
+P.clear=function(){if(this===ls)for(const k of keys())dirty.add(k);clr.call(this);if(this===ls)later();};
+addEventListener("pagehide",()=>{window.cwSaveProjectView?.();window.cwSaveSplitView?.();send(true).catch(()=>{});});
+if(dirty.size)later();}catch(e){}})();</script>
   <script>try{if(localStorage.getItem("cw.theme")==="light")document.documentElement.dataset.theme="light";}catch(e){}</script>
   <!-- In a window without a system frame the page draws the title bar: known before first paint, so nothing jumps. -->
   <script>if(window.desktop?.frameless)document.documentElement.dataset.frameless="";</script>

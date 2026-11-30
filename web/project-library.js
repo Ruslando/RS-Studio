@@ -296,6 +296,7 @@ async function deleteProject(job, label) {
   try {
     const r = await fetch(`/api/projects/${job}`, { method: "DELETE" });
     if (!r.ok) throw new Error("delete failed");
+    for (const kind of ["view", "split"]) localStorage.removeItem(`cw.${kind}.${job}`);
     return true;
   } catch { toast("Couldn't delete project", 2200, "error"); return false; }
 }

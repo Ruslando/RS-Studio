@@ -1240,7 +1240,12 @@ export function init_project() {
       if (!ok) return;
       window.cwSaveProjectView?.();
       try { await window.cwFlushPreferences?.(); }
-      catch (error) { toast(error.message, 5000, 'error'); return; }
+      catch (error) {
+        // The project is not at stake here, so this may not hold the window open.
+        if (!await confirmAction({ title: "Preferences not saved",
+          message: `${error.message}. Your project is not affected; recent view and app settings may be lost.`,
+          confirmLabel: "Continue anyway" })) return;
+      }
       then();
     });
   };

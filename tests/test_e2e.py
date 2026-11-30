@@ -614,7 +614,7 @@ class EndToEndTests(unittest.TestCase):
             # land after the reset below; that save is dropped on the way out.
             page = self.page = self.electron_page
             page.unroute_all(behavior="ignoreErrors")
-            page.route("**/api/prefs", lambda route: route.abort() if route.request.method == "POST" else route.continue_())
+            page.route("**/api/prefs", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
             page.goto("about:blank")
             page.unroute_all(behavior="ignoreErrors")
             session = page.context.new_cdp_session(page)

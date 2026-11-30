@@ -2153,9 +2153,33 @@ def api_prefs() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+_prefs_lock = Lock()
+
+
+@app.patch("/api/prefs")
+def api_prefs_change(payload: dict = Body(...)) -> dict:
+    """Apply the keys the editor changed: `set` them, `remove` them. A page that is
+    closing can only send about 64 KB, which all the preferences together outgrow."""
+    changed = payload.get("set") if isinstance(payload.get("set"), dict) else {}
+    removed = payload.get("remove") if isinstance(payload.get("remove"), list) else []
+    with _prefs_lock:
+        prefs = api_prefs()
+        prefs.update(changed)
+        for key in removed:
+            if isinstance(key, str):
+                prefs.pop(key, None)
+        return _store_prefs(prefs)
+
+
 @app.post("/api/prefs")
 def api_prefs_save(payload: dict = Body(...)) -> dict:
-    prefs = {k: v for k, v in payload.items() if isinstance(k, str) and isinstance(v, str)}
+    """Replace all preferences."""
+    with _prefs_lock:
+        return _store_prefs(payload)
+
+
+def _store_prefs(values: dict) -> dict:
+    prefs = {k: v for k, v in values.items() if isinstance(k, str) and isinstance(v, str)}
     text = json.dumps(prefs)
     if len(text) > _PREFS_MAX:
         raise HTTPException(status_code=413, detail="Preferences too large")
