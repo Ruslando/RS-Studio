@@ -43,7 +43,7 @@ import { playbackTime, transportPlaying } from "./playback.js";
 import { selectedTablatureLane } from "./layer-role.js";
 import { S } from "./store.js";
 import { fingerLightAt, fingerPulseAt, fingerWaveAt, popLiftAt, popPreparation, popThicknessAt } from "./string-techniques.js";
-import { fretStrikeAt, stringAttackPulse, stringGlow } from "./string-glow.js";
+import { GLOW_RELEASE_SECONDS, fretStrikeAt, stringAttackPulse, stringGlow } from "./string-glow.js";
 import { letRingEnd, strikeTime, strumOffset, tremoloStep } from "./articulations.js";
 import { FX_GLYPHS } from "./note-effects.js";
 import { laneFingering } from "./lane-fingering.js";
@@ -785,6 +785,21 @@ function paintNeckInlays(ctx, s, scale, X, Y, lastFret) {
 
 }
 
+const lightBoard = () => document.documentElement?.dataset.theme === "light";
+
+function paintAnchorEdges(ctx, s, X, Y, { x0, x1 }, hue, opacity) {
+  ctx.save(); ctx.globalAlpha *= opacity; ctx.lineCap = "butt";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(X(x0), Y(side * boardHalfWidthAt(x0, s)));
+    ctx.lineTo(X(x1), Y(side * boardHalfWidthAt(x1, s)));
+    // The layer's colour, then ink over it to darken it.
+    ctx.lineWidth = 5; ctx.strokeStyle = hue; ctx.stroke();
+    ctx.strokeStyle = hexA(PAINT.ink, 0.35); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function paintHandPositionBand(ctx, s, X, Y, { lane, now, seat, offered }) {
   // THE ANCHOR: the fret the hand is sitting on, which is where the index stands and
   // what every other finger's number is counted from. Cut into the wood like an inlay
@@ -808,15 +823,20 @@ function paintHandPositionBand(ctx, s, X, Y, { lane, now, seat, offered }) {
   const hue = lane?.color || PAINT.accent;
   const moves = offered > 0 && offered !== seat;
   const anchor = now?.at?.anchor;
+  // On the light board a wash of a pale layer colour all but vanishes: it is laid
+  // on thicker there, with a bar along each edge of the board in a darker shade.
+  const light = lightBoard();
+  const wash = light ? WASH * 2.6 : WASH;
   if (anchor) {
-    ctx.fillStyle = hexA(hue, (moves ? WASH * 0.6 : WASH) * anchor.opacity);
+    ctx.fillStyle = hexA(hue, (moves ? wash * 0.6 : wash) * anchor.opacity);
     fretSpaceBounds(ctx, anchor.x0, anchor.x1, s, X, Y);
     ctx.fill();
+    if (light) paintAnchorEdges(ctx, s, X, Y, anchor, hue, (moves ? 0.5 : 1) * anchor.opacity);
   }
   // A slide also shows where it takes the hand, lighter, unless the hand is there already.
   const to = now?.at?.anchorTo;
   if (to && (!anchor || Math.abs(to.x0 - anchor.x0) > 1)) {
-    ctx.fillStyle = hexA(hue, WASH * 0.5);
+    ctx.fillStyle = hexA(hue, wash * 0.5);
     fretSpaceBounds(ctx, to.x0, to.x1, s, X, Y);
     ctx.fill();
   }
@@ -830,7 +850,7 @@ function paintHandPositionBand(ctx, s, X, Y, { lane, now, seat, offered }) {
 
 }
 
-function paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last }) {
+function paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last, caps }) {
   const held = stringContactAt(now, i);
   const contact = held?.trill?.down ? { ...held, ...held.trill, lift: 0 } : held;
   const end = last + s.overhang, nut = -s.nutDepth;
@@ -890,17 +910,14 @@ function paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last }) {
     }
   } else { trace(nut); ctx.stroke(); }
   const fingerLight = kind === "hammer" || kind === "tap";
-  // Only an open string is struck on the board; a fretted pick pulses its fingertip (drawHand).
+  // A sounding string lights from end to end (from the capo with one), fretted or open.
+  const litStart = s.capo ? capoLine(s) : 0;
   const open = !(contact?.fret > 0);
-  const glow = moving && open ? stringGlow(contact, now.t) * (fingerLight ? 0.3 : 1) : 0;
-  const pulse = moving && open && !fingerLight ? stringAttackPulse(contact, now.t) : 0;
-  if (glow > 0.001 || pulse > 0.001) {
-    ctx.lineCap = "round"; trace(start);
-    ctx.strokeStyle = hexA(stringHue(s, i, lane.color || PAINT.accent), Math.min(1, glow * 0.3 + pulse * 0.45));
-    ctx.lineWidth = width + 3 + pulse * 3; ctx.stroke();
-    ctx.strokeStyle = hexA(PAINT.paper, Math.max(glow, pulse));
-    ctx.lineWidth = Math.max(1.4, width) + pulse * 1.8; ctx.stroke();
-  }
+  const glow = moving ? stringGlow(contact, now.t) : 0;
+  const pulse = moving && !fingerLight ? stringAttackPulse(contact, now.t) : 0;
+  const lit = glow > 0.001 || pulse > 0.001;
+  if (lit) paintNeon(ctx, () => trace(litStart), stringHue(s, i, lane.color || PAINT.accent),
+    Math.max(glow, pulse), width + pulse * 2);
   if ((kind === "hammer" || kind === "tap") && age >= 0 && age < 0.24) {
     ctx.lineCap = "butt";
     const steps = Math.max(32, Math.min(160, Math.ceil((X(end) - X(nut)) / 5)));
@@ -917,7 +934,56 @@ function paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last }) {
       ctx.lineWidth = width + 1.5; ctx.stroke();
     }
   }
+  const hue = stringHue(s, i, lane.color || PAINT.accent);
+  if (lit && open && !contact.dead) caps.push(() => paintOpenCap(ctx, s, scale, X, Y, i, hue, true));
+  if (!lit && now?.moving) paintAfterglow(ctx, s, scale, X, Y, i, { now, end, hue, width, caps });
   ctx.restore();
+}
+
+// A string lit as a neon tube: a wide halo, a bloom in its colour and a hot core.
+// A light board swallows a faint halo, so it takes a denser one there.
+function paintNeon(ctx, path, hue, level, width) {
+  const light = lightBoard();
+  ctx.save(); ctx.lineCap = "round";
+  path();
+  ctx.strokeStyle = hexA(hue, Math.min(1, level * (light ? 0.22 : 0.12))); ctx.lineWidth = width + 7; ctx.stroke();
+  ctx.shadowColor = hue; ctx.shadowBlur = 7 * dpr();
+  ctx.strokeStyle = hexA(hue, Math.min(1, level * 0.7)); ctx.lineWidth = width + 2; ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = hexA(PAINT.paper, Math.min(1, level * 0.45)); ctx.lineWidth = Math.max(1, width * 0.35); ctx.stroke();
+  ctx.restore();
+}
+
+// A straight string from `from` to its end, as the glow outside a held contact traces it.
+const stringPath = (ctx, s, X, Y, i, from, end) => () => {
+  ctx.beginPath();
+  ctx.moveTo(X(from), Y(stringOffsetAt(i, Math.max(0, from), s)));
+  ctx.lineTo(X(end), Y(stringOffsetAt(i, end, s)));
+};
+
+// A note that has ended keeps its string lit while it fades, after the hand has let go.
+function paintAfterglow(ctx, s, scale, X, Y, i, { now, end, hue, width, caps }) {
+  const last = now.found?.releaseFingers?.find((f) => {
+    const over = f.soundingEnd ?? f.note.end;
+    return f.string === i && !f.shapeHeld && over <= now.t && now.t < over + GLOW_RELEASE_SECONDS;
+  });
+  const level = last ? stringGlow(last, now.t) : 0;
+  if (level <= 0.001) return;
+  paintNeon(ctx, stringPath(ctx, s, X, Y, i, s.capo ? capoLine(s) : 0, end), hue, level, width);
+  if (!(last.fret > 0) && !last.dead) caps.push(() => paintOpenCap(ctx, s, scale, X, Y, i, hexA(hue, level), true));
+}
+
+// An open string's mark where its light starts, at the nut or capo, as a fretted
+// note has its fingertip; outlined where the grip is only shown.
+function paintOpenCap(ctx, s, scale, X, Y, i, colour, filled) {
+  const at = s.capo ? capoLine(s) : 0;
+  const spacing = Math.abs(stringOffsetAt(1, at, s) - stringOffsetAt(0, at, s)) * scale;
+  const w = 7, h = Math.max(6, spacing * 0.75);
+  ctx.beginPath();
+  ctx.roundRect(X(at) - w / 2, Y(stringOffsetAt(i, at, s)) - h / 2, w, h, 2);
+  ctx.lineWidth = 3.5; ctx.strokeStyle = PAINT.ink; ctx.stroke();
+  if (filled) { ctx.fillStyle = colour; ctx.fill(); }
+  ctx.lineWidth = 1.5; ctx.strokeStyle = colour; ctx.stroke();
 }
 
 function paintFretNumbers(ctx, s, X, Y, { endHalf, lastFret }) {
@@ -1127,9 +1193,12 @@ function paintFretboardNeck(ctx, s, scale, X, Y, { lane, now = null, seat = 0, o
 
   // Hand-driven waves are intentional technique cues. Ordinary picks only
   // brighten the string, including sustain beyond the authored note's end.
-  for (let i = 0; i < s.strings; i++) paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last });
+  // An open string's mark sits where the capo does, so it goes on over it.
+  const caps = [];
+  for (let i = 0; i < s.strings; i++) paintFretboardString(ctx, s, scale, X, Y, i, { lane, now, last, caps });
 
   paintBoardCapo(ctx, s, scale, X, Y);
+  for (const cap of caps) cap();
 
   paintFretNumbers(ctx, s, X, Y, { endHalf, lastFret });
   // The tuning, at the nut, where a player looks for it — it is the one thing the
@@ -1506,7 +1575,8 @@ function drawGrip(ctx, s, scale, X, Y, marks, base, filled, { digits = true, tim
   const showFingers = digits && (mode === "fingers" || mode === "both");
   for (const m of marks) if (!(m.fret > 0) && !m.dead && !m.shapeHeld && !liveStrings) {
     ctx.save(); ctx.globalAlpha *= (m.opacity ?? 1) * (m.note?.fx?.ghost ? 0.4 : 1);
-    glowString(ctx, s, scale, X, Y, m.string, stringHue(s, m.string, base)); ctx.restore();
+    glowString(ctx, s, scale, X, Y, m.string, stringHue(s, m.string, base));
+    paintOpenCap(ctx, s, scale, X, Y, m.string, stringHue(s, m.string, base), filled); ctx.restore();
   }
   // EVERY fretted mark carries its finger, a lone note included. It used not to, on
   // the grounds that one fretted note is finger 1 by definition and a mark that never

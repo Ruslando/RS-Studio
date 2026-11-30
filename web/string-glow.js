@@ -1,29 +1,20 @@
-// Pick energy shown as brightness, with no added movement of the string.
-// Song time keeps the decay and repeated attacks in step with slowed playback.
+// A lit string says it is in use: steady while its note lasts, fading out after.
+// Song time keeps the fade and repeated attacks in step with slowed playback.
 import { strikeTime } from "./articulations.js";
 
+export const GLOW_RELEASE_SECONDS = 0.6;
 export function stringGlow(mark, t) {
   const n = mark.note || {}, fx = n.fx || {};
   const start = n.start ?? mark.start;
   const end = mark.soundingEnd ?? (fx.staccato ? Math.min(n.end ?? Infinity, start + 0.18) : n.end ?? Infinity);
-  // Sustain decays in seconds since the pick. Release starts at the note's end,
-  // rather than shortening the attack envelope for short notes.
-  const releaseSeconds = 0.18;
-  if (t >= end + releaseSeconds) return 0;
+  if (t >= end + GLOW_RELEASE_SECONDS) return 0;
   const strike = strikeTime(mark, Math.min(t, end - 1e-8));
   if (strike == null || t < strike) return 0;
-  const age = t - strike;
-  const u = Math.max(0, (t - end) / releaseSeconds);
+  const u = Math.max(0, (t - end) / GLOW_RELEASE_SECONDS);
   const release = 1 - u * u * (3 - 2 * u);
-  const decay = fx.dead ? 0.025 : fx.palmMute ? 0.065 : 0.7;
-  let strength = fx.ghost ? 0.35 : fx.accent ? 1.3 : 1;
-  // Repeated picks need a dim resting level so the separate attack flashes
-  // remain visible instead of merging into an almost constant bright string.
-  if (mark.tremoloStep) strength *= 0.3;
-  if (mark.slurred) strength *= 0.75;
-  if (n.slap === "slap" || n.slap === "pop") strength *= 1.2;
-  return Math.min(1, 0.85 * strength * Math.exp(-age / decay)
-    * release);
+  const strength = fx.ghost ? 0.4 : fx.dead ? 0.5 : fx.palmMute ? 0.7 : fx.accent ? 1.15 : 1;
+  // Short of full brightness: the pick's pulse has to rise above it.
+  return Math.min(1, 0.7 * strength * release);
 }
 
 export function stringAttackPulse(mark, t) {
@@ -38,7 +29,7 @@ export function stringAttackPulse(mark, t) {
   return Math.min(1, strength * (1 - age / window) ** 2);
 }
 
-// A picked fretted note does not light its string: the fingertip takes the hit.
+// The fingertip takes a fretted pick's hit as well as the string lighting up.
 // Progress 0..1 through the pulse, or null outside it. Arrivals by hammer, pull or
 // legato slide are not picked, so they have none (their technique cue shows instead).
 const FRET_STRIKE_SECONDS = 0.22;
