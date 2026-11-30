@@ -44,7 +44,19 @@ class RocksmithPackageTests(unittest.TestCase):
     def test_song_length_includes_the_ten_second_minimum(self):
         spec = _spec([_track("Gtr", GUITAR, [0])], [{"track": 0, "kind": "lead"}], leadingSilence=0)
         _, songs, _, _ = _build(spec)
-        self.assertEqual(songs["Lead"]["SongLength"], 30.0, "20 s of audio behind the ten-second minimum")
+        self.assertEqual(songs["Lead"]["SongLength"], 32.0, "20 s of audio, its 2 s tail, and the ten-second minimum")
+
+    def test_song_length_includes_two_seconds_after_the_end_marker(self):
+        spec = _spec([_track("Gtr", GUITAR, [0])], [{"track": 0, "kind": "lead"}], leadingSilence=10)
+        spec["sections"] = [{"t": 19.5, "sectionType": "end"}]
+        _, songs, _, _ = _build(spec)
+        self.assertEqual(songs["Lead"]["SongLength"], 31.5, "19.5 s to the End marker, 2 s tail, 10 s lead-in")
+
+    def test_an_end_marker_past_the_audio_cannot_lengthen_the_chart(self):
+        spec = _spec([_track("Gtr", GUITAR, [0])], [{"track": 0, "kind": "lead"}], leadingSilence=10)
+        spec["sections"] = [{"t": 25.0, "sectionType": "end"}]
+        _, songs, _, _ = _build(spec)
+        self.assertEqual(songs["Lead"]["SongLength"], 32.0, "the audio ends at 20 s; its 2 s tail, then the lead-in")
 
     def test_package_carries_every_arrangement_and_the_audio(self):
         spec = _spec([_track("Gtr", DROP_D, [0, 3, 5, 7]), _track("Bass", BASS, [0, 3, 5])],
@@ -58,7 +70,7 @@ class RocksmithPackageTests(unittest.TestCase):
         lead, bass = songs["Lead"], songs["Bass"]
         self.assertEqual((lead["SongName"], lead["ArtistName"], lead["AlbumName"], lead["SongYear"]), ("Song", "Band", "LP", 2020))
         self.assertEqual((lead["NotesHard"], bass["NotesHard"]), (4, 3))
-        self.assertEqual(lead["SongLength"], 32.0, "20 s of audio behind 12 s of silence")
+        self.assertEqual(lead["SongLength"], 34.0, "20 s of audio, its 2 s tail, and 12 s of silence")
         self.assertEqual(lead["Tuning"]["string0"], -2, "the low string is tuned down to D")
         self.assertEqual(set(bass["Tuning"].values()), {0})
         self.assertNotIn("CapoFret", lead)

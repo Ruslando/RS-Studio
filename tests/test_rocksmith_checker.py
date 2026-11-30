@@ -40,6 +40,17 @@ class ThroughTheExporter(unittest.TestCase):
         end = next(pi.start_time for pi in arr.phrase_iterations if arr.phrases[pi.phrase_id].name == "END")
         self.assertAlmostEqual(end, 25.0)  # 20 seconds of audio + 5 second lead-in
 
+    def test_a_note_after_the_original_audio_is_still_reported_without_an_end_marker(self):
+        spec = _spec([_note(19.0, 19.5, 3, 5), _note(21.0, 21.5, 3, 5)], lead=10)
+        codes = _codes(spec)
+        self.assertNotIn(("I39", 19.0), codes)
+        self.assertIn(("I39", 21.0), codes)
+
+    def test_an_end_marker_past_the_audio_cannot_hide_a_note_after_it(self):
+        spec = _spec([_note(24.5, 24.8, 3, 5)], lead=10,
+                     sections=[{"t": 25.0, "sectionType": "end"}])
+        self.assertIn(("I39", 24.5), _codes(spec))
+
     def test_explicit_song_end_drives_the_checker_with_lead_in(self):
         for lead in (0, 5):
             with self.subTest(lead=lead):

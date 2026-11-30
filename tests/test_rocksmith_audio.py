@@ -42,6 +42,56 @@ class LeadInAudioTest(unittest.TestCase):
                             "the song follows the silence unchanged")
 
 
+class TailAudioTest(unittest.TestCase):
+    def test_prepare_audio_pads_two_seconds_after_the_reference(self):
+        sr, lead = 44100, 10.0
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "song.wav"
+            song = _sine(sr, 5, 0.05, 2)
+            sf.write(str(src), song, sr)
+            main, preview, length, _, _ = builder._prepare_audio(
+                src, 0.0, Path(tmp), [], lead, {}, tail_from=4.0)
+            self.assertAlmostEqual(length, 16.0, places=2)   # 4 s + 2 s tail + 10 s lead
+            padded, read_sr = sf.read(str(main), always_2d=True)
+            self.assertEqual(read_sr, sr)
+            self.assertFalse(np.any(padded[:int(round(lead * sr))]), "the lead-in is silence")
+            self.assertTrue(np.allclose(padded[int(round(lead * sr)):int(round((lead + 5) * sr))],
+                                        song, atol=1e-3), "the song follows the silence unchanged")
+            self.assertFalse(np.any(padded[int(round((lead + 5) * sr)):]), "the tail is silence")
+            self.assertAlmostEqual(sf.info(str(preview)).duration, 5.0, places=2,
+                                   msg="the preview is still the original audio")
+
+    def test_audio_that_already_runs_longer_is_left_alone(self):
+        sr, lead = 44100, 10.0
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "song.wav"
+            sf.write(str(src), _sine(sr, 8, 0.05, 2), sr)
+            _, _, length, _, _ = builder._prepare_audio(
+                src, 0.0, Path(tmp), [], lead, {}, tail_from=4.0)
+            self.assertAlmostEqual(length, 18.0, places=2)   # the 8 s audio already has 4 s after the reference
+
+    def test_boundary_is_the_end_section_then_song_end_then_audio_end(self):
+        track = {"notes": [{"start": 1.0, "end": 4.0}, {"start": 2.0, "end": 3.0}]}
+        spec = {"tracks": [track]}
+        self.assertEqual(builder._song_end_boundary(spec, spec["tracks"], [0], 20.0), 20.0)
+        spec["songEnd"] = 7.5
+        self.assertEqual(builder._song_end_boundary(spec, spec["tracks"], [0], 20.0), 7.5)
+        spec["sections"] = [{"t": 6.0, "sectionType": "end"}]
+        self.assertEqual(builder._song_end_boundary(spec, spec["tracks"], [0], 20.0), 6.0)
+        track["sections"] = [{"t": 5.0, "text": "End"}]
+        self.assertEqual(builder._song_end_boundary(spec, spec["tracks"], [0], 20.0), 5.0)
+
+    def test_the_audio_end_caps_an_end_marker_past_it(self):
+        track = {"notes": [{"start": 1.0, "end": 4.0}]}
+        spec = {"tracks": [track], "sections": [{"t": 25.0, "sectionType": "end"}]}
+        self.assertEqual(builder._song_end_boundary(spec, spec["tracks"], [0], 20.0), 20.0)
+
+    def test_tail_length_keeps_audio_that_is_already_long_enough(self):
+        self.assertEqual(builder._song_length_with_tail(20.0, 10.0), 20.0)
+        self.assertEqual(builder._song_length_with_tail(20.0, 19.0), 21.0)
+        self.assertEqual(builder._song_length_with_tail(20.0, 25.0), 27.0)
+
+
 class PreviewTest(unittest.TestCase):
     def test_window_is_a_start_and_a_length(self):
         def window(start, length, song=200):

@@ -937,7 +937,7 @@ def _beats_phrases_sections(grid: dict, song_length: float, section_markers: lis
     Sections come from the editor's markers when there are any and from an
     eight-measure fallback when there are not (_automatic_sections). Ordinary sections land on
     measure boundaries, with a warning if snapping exceeds 20ms. The special
-    End section retains its exact timestamp and defines the terminal phrase.
+    End section defines the terminal phrase; it is capped at the audio end.
     """
     # End is an editor section type with terminal semantics. Rocksmith stores
     # it as its END phrase plus the final noguitar section, not a riff section.
@@ -947,7 +947,8 @@ def _beats_phrases_sections(grid: dict, song_length: float, section_markers: lis
         and _f(raw.get("t"), -1.0) >= 0
     ]
     if ends:
-        song_end = min(ends)
+        # The audio is the hard limit: an End marker past it cannot place notes there.
+        song_end = min(ends + ([song_end] if song_end is not None else []))
     beats = _gen_beats(grid, song_length)
     measure_starts = [t for t, _, beat_in in beats if beat_in == 0]
     beat_starts = [t for t, _, _ in beats]

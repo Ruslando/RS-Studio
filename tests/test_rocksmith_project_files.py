@@ -71,7 +71,7 @@ class ProjectFilesTests(unittest.TestCase):
     def test_length_preview_start_and_dlc_builder_ignored_issues(self):
         files, _ = _export(ignoredIssues=["I15", "I04", "export.I29", "mine"], preview={"start": 3.0, "length": 10})
         project = json.loads(files["Band_Song.rs2dlc"])
-        self.assertEqual(project["AudioFileLength"], 32.0)            # 20 s of audio + 12 s leading silence
+        self.assertEqual(project["AudioFileLength"], 34.0)            # 20 s of audio + 2 s tail + 12 s leading silence
         self.assertEqual(project["AudioPreviewStartTime"], 15.0)      # 3 s into the audio, after the silence
         self.assertEqual(project["IgnoredIssues"], ["I04", "I15"])    # only DLC Builder's codes, sorted
         self.assertNotIn("PitchShift", project)

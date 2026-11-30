@@ -254,6 +254,7 @@ def _concert_pitch(spec: dict) -> tuple[float, float]:
 
 MAX_LEAD_IN = 30.0
 MIN_LEAD_IN = 10.0
+MIN_TAIL = 2.0
 
 
 def _lead_in_seconds(spec: dict) -> float:
@@ -406,6 +407,75 @@ def _package_lead_in(spec: dict, track_indexes) -> float:
     return lead
 
 
+def _section_end(sections) -> float | None:
+    """The End section's time, as chart._beats_phrases_sections reads it."""
+    ends = []
+    for raw in sections or []:
+        if not isinstance(raw, dict):
+            continue
+        kind = str(raw.get("sectionType") or raw.get("rocksmithType") or raw.get("text") or "").strip().lower()
+        value = chart._f(raw.get("t"), -1.0)
+        if kind != "end" or value < 0 or not math.isfinite(value):
+            continue
+        ends.append(value)
+    return min(ends) if ends else None
+
+
+def _last_note_end(track: dict) -> float:
+    """The end of the last played note, for a live check with no audio length yet."""
+    ends = []
+    for note in track.get("notes") or []:
+        if not isinstance(note, dict) or note.get("gripOnly"):
+            continue
+        value = note.get("end")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            value = note.get("start")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        value = float(value)
+        if math.isfinite(value):
+            ends.append(value)
+    return max(ends, default=0.0)
+
+
+def _song_end_boundary(spec: dict, tracks: list[dict], track_indexes, audio_end: float) -> float:
+    """The last moment a note may start, in the audio's own time.
+
+    An End section wins, as it does in the chart; a spec songEnd stands in when
+    a lane has none. Without either, the original song end is the boundary. The
+    audio is the hard limit: an End or songEnd past it cannot place notes there.
+    The package's tail follows the latest of its arrangements.
+    """
+    raw_end = spec.get("songEnd")
+    song_end = None
+    if (not isinstance(raw_end, bool) and isinstance(raw_end, (int, float))
+            and math.isfinite(raw_end) and raw_end > 0):
+        song_end = float(raw_end)
+    ends = []
+    for index in track_indexes:
+        if not isinstance(index, int) or not 0 <= index < len(tracks):
+            continue
+        track = tracks[index]
+        sections = track["sections"] if "sections" in track else spec.get("sections")
+        end = _section_end(sections)
+        if end is None:
+            end = song_end if song_end is not None else (
+                audio_end if audio_end > 0 else _last_note_end(track))
+        if audio_end > 0:
+            end = min(end, audio_end)
+        ends.append(end)
+    if not ends:
+        end = song_end if song_end is not None else (
+            audio_end if audio_end > 0 else 0.0)
+        return min(end, audio_end) if audio_end > 0 else end
+    return max(ends)
+
+
+def _song_length_with_tail(length: float, reference: float) -> float:
+    """At least two seconds after the reference, keeping audio that runs longer."""
+    return max(length, reference + MIN_TAIL)
+
+
 def read_audio(audio_path: Path) -> tuple[np.ndarray, int]:
     """(frames x channels float array, sample rate)."""
     try:
@@ -414,6 +484,18 @@ def read_audio(audio_path: Path) -> tuple[np.ndarray, int]:
         import librosa
         y, sr = librosa.load(str(audio_path), sr=None, mono=False)
         return np.atleast_2d(y).T, sr
+
+
+def _audio_length(audio_path: Path) -> float:
+    """The source audio's length, before the lead-in and the tail."""
+    try:
+        length = float(sf.info(str(audio_path)).duration)
+        if length > 0:
+            return length
+    except Exception:
+        pass
+    data, sr = read_audio(audio_path)
+    return len(data) / sr
 
 
 # Loudness the way DLC Builder measures it (Rocksmith2014.Audio/Volume, MIT):
@@ -504,11 +586,15 @@ def preview_clip(data: np.ndarray, sr: int, start: float, end: float) -> np.ndar
 
 def _prepare_audio(audio_path: Path, first_note: float, workdir: Path,
                    warnings: list[str], lead: float = 0.0,
-                   spec: dict | None = None) -> tuple[Path, Path, float, float, float]:
+                   spec: dict | None = None,
+                   tail_from: float | None = None) -> tuple[Path, Path, float, float, float]:
     """Returns (main wav, preview wav, song length, song volume dB, preview volume dB).
 
-    `first_note` is in the audio's own time; `lead` seconds of silence go in front
-    of the main track only, and the returned length includes them.
+    `first_note` and `tail_from` are in the audio's own time; `lead` seconds of
+    silence go in front of the main track only, and the returned length includes
+    them. With `tail_from`, the main track also gets silence up to two seconds
+    after that point, unless the audio already runs longer. The preview is cut
+    from the original audio, without either silence.
     """
     spec = spec or {}
     _, shift = _concert_pitch(spec)
@@ -519,9 +605,16 @@ def _prepare_audio(audio_path: Path, first_note: float, workdir: Path,
         audio_path = shifted
     data, sr = read_audio(audio_path)
     length = len(data) / sr
+    tail = 0.0 if tail_from is None else max(0.0, tail_from + MIN_TAIL - length)
 
     main = workdir / "main.wav"
-    padded = np.concatenate([np.zeros((int(round(lead * sr)), data.shape[1]), dtype=data.dtype), data]) if lead > 0 else data
+    pieces = []
+    if lead > 0:
+        pieces.append(np.zeros((int(round(lead * sr)), data.shape[1]), dtype=data.dtype))
+    pieces.append(data)
+    if tail > 0:
+        pieces.append(np.zeros((int(round(tail * sr)), data.shape[1]), dtype=data.dtype))
+    padded = np.concatenate(pieces) if len(pieces) > 1 else data
     sf.write(str(main), padded, sr, subtype="PCM_16")
 
     seg = preview_clip(data, sr, *preview_window(spec, length, first_note))
@@ -851,9 +944,14 @@ def check_spec(spec: dict) -> list[dict]:
     except (TypeError, ValueError):
         length = 0.0
     count = len(spec.get("tracks") or [])
-    lead = _package_lead_in(spec, sorted({
+    track_indexes = sorted({
         item.get("track") for item in (spec.get("rocksmith") or {}).get("arrangements") or []
-        if isinstance(item.get("track"), int) and 0 <= item["track"] < count}))
+        if isinstance(item.get("track"), int) and 0 <= item["track"] < count})
+    lead = _package_lead_in(spec, track_indexes)
+    boundary = _song_end_boundary(spec, spec.get("tracks") or [], track_indexes, length)
+    length = _song_length_with_tail(length, boundary)
+    # The tail may lengthen the audio, but not the range notes may start in.
+    spec = {**spec, "songEnd": boundary}
     spec = _with_lead_in(spec, lead)
     tracks = spec.get("tracks") or []
     key = package_key(spec)
@@ -922,7 +1020,12 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
     if not source_tracks:
         raise ValueError("No lanes with notes to export")
     arr_requests = _arrangement_specs(spec, source_tracks, warnings)
-    lead = _package_lead_in(spec, [req["track"] for req in arr_requests])
+    track_indexes = [req["track"] for req in arr_requests]
+    lead = _package_lead_in(spec, track_indexes)
+    source_length = (_song_length or 60.0) if _wems is not None else _audio_length(Path(audio_path))
+    tail_from = _song_end_boundary(spec, source_tracks, track_indexes, source_length)
+    # The tail may lengthen the audio, but not the range notes may start in.
+    spec = {**spec, "songEnd": tail_from}
     spec = _with_lead_in(spec, lead)
     tracks = spec.get("tracks") or []
     artist, title, album, year = _song_meta(spec)
@@ -958,11 +1061,11 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
 
         if _wems is not None:
             main_wem, preview_wem = _wems
-            song_length = (_song_length or 60.0) + lead
+            song_length = _song_length_with_tail(source_length, tail_from) + lead
             volume = preview_volume = -8.0
         else:
             main_wav, preview_wav, song_length, volume, preview_volume = _prepare_audio(
-                Path(audio_path), first_note, workdir, warnings, lead, spec)
+                Path(audio_path), first_note, workdir, warnings, lead, spec, tail_from)
             main_wem = wem.convert_to_wem(main_wav, wwise_console)
             preview_wem = wem.convert_to_wem(preview_wav, wwise_console)
 
@@ -1061,8 +1164,9 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
                 main_wem=main_wem, preview_wem=preview_wem, main_volume=volume,
                 preview_volume=preview_volume, version=version, author=_package_author(spec),
                 audio_length=song_length,
-                # In the main audio's time: the clip is cut from the audio before the lead-in.
-                preview_start=lead + preview_window(spec, song_length - lead, first_note)[0],
+                # In the main audio's time: the clip is cut from the audio before the lead-in,
+                # so the tail padding does not move it.
+                preview_start=lead + preview_window(spec, source_length, first_note)[0],
                 ignored_issues=[c for c in (spec.get("rocksmith") or {}).get("ignoredIssues") or []
                                 if c in checker.ISSUES]))
         return psarc.build_psarc(entries), warnings, package_filename(spec)
