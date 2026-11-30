@@ -172,13 +172,14 @@ class RocksmithPackageTests(unittest.TestCase):
         spec = _spec([_track("Gtr", GUITAR, [0, 3]), _track("Bass", BASS, [0, 3])],
                      [{"track": 0, "kind": "lead", "tuning": GUITAR, "scrollSpeed": 2.04},
                       {"track": 1, "kind": "bass", "tuning": BASS}])
-        songs = _build({**spec, "rocksmith": {**spec["rocksmith"], "dynamicDifficulty": False}})[1]
-        self.assertEqual(songs["Lead"]["DynamicVisualDensity"], [2.0] * 20, "one level: the speed throughout")
-        self.assertEqual(songs["Bass"]["DynamicVisualDensity"], [1.3] * 20, "unset: the usual 1.3")
+        songs = _build(spec)[1]
         # With levels: from 5.0 at the easiest down to the speed at the hardest (createDynamicVisualDensity).
-        levelled = _build(spec)[1]["Lead"]
-        self.assertEqual(levelled["DynamicVisualDensity"][0], 5.0)
-        self.assertEqual(levelled["DynamicVisualDensity"][levelled["MaxPhraseDifficulty"]:], [2.0] * (20 - levelled["MaxPhraseDifficulty"]))
+        for name, speed in (("Lead", 2.0), ("Bass", 1.3)):
+            level = songs[name]
+            self.assertGreater(level["MaxPhraseDifficulty"], 0)
+            self.assertEqual(level["DynamicVisualDensity"][0], 5.0)
+            self.assertEqual(level["DynamicVisualDensity"][level["MaxPhraseDifficulty"]:],
+                             [speed] * (20 - level["MaxPhraseDifficulty"]))
         self.assertEqual(builder._scroll_speed(0.1), 0.5)
         self.assertEqual(builder._scroll_speed(9), 5.0)
 
@@ -230,16 +231,18 @@ class RocksmithPackageTests(unittest.TestCase):
         plain = _build(_spec([_track("Gtr", GUITAR, [0, 3])], arrangements))[1]["Lead"]
         self.assertNotIn("JapaneseSongName", plain, "left out unless given, as DLC Builder leaves it null")
 
-    def test_difficulty_levels_are_made_unless_turned_off(self):
+    def test_difficulty_levels_ignore_the_old_off_switch(self):
         tracks = [_track("Gtr", GUITAR, [0, 3, 5, 7, 5, 3, 0, 3, 5, 7, 8, 10])]
         arrangements = [{"track": 0, "kind": "lead", "tuning": GUITAR}]
-        lead = _build(_spec(tracks, arrangements))[1]["Lead"]
-        self.assertGreater(lead["MaxPhraseDifficulty"], 0)
-        self.assertLess(lead["NotesEasy"], lead["NotesHard"])
-        self.assertEqual(lead["NotesHard"], 12)
-        self.assertAlmostEqual(lead["EasyMastery"], lead["NotesEasy"] / 12, places=9)
-        flat = _build(_spec(tracks, arrangements, dynamicDifficulty=False))[1]["Lead"]
-        self.assertEqual((flat["MaxPhraseDifficulty"], flat["NotesEasy"], flat["EasyMastery"]), (0, 12, 1.0))
+        plain = _spec(tracks, arrangements)
+        legacy = _spec(tracks, arrangements, dynamicDifficulty=False)
+        for label, spec in (("default", plain), ("old export switch", legacy)):
+            with self.subTest(label):
+                lead = _build(spec)[1]["Lead"]
+                self.assertGreater(lead["MaxPhraseDifficulty"], 0)
+                self.assertLess(lead["NotesEasy"], lead["NotesHard"])
+                self.assertEqual(lead["NotesHard"], 12)
+                self.assertAlmostEqual(lead["EasyMastery"], lead["NotesEasy"] / 12, places=9)
 
     def test_phrases_with_fewer_levels_than_last_time_are_reported(self):
         tracks = [_track("Gtr", GUITAR, [0, 3, 5, 7, 5, 3, 0, 3, 5, 7, 8, 10])]

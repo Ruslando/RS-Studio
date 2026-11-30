@@ -395,7 +395,6 @@ function openRocksmithExportModal() {
   renderRsArrangements(lanes);
   renderPreviewClip();
   try { $("rsAuthor").value = localStorage.getItem(LS_AUTHOR) || ""; } catch { /* storage blocked: empty */ }
-  try { $("rsDynamicDifficulty").checked = localStorage.getItem(LS_DD) !== "0"; } catch { /* storage blocked: on */ }
   try { $("rsMac").checked = localStorage.getItem(LS_MAC) === "1"; } catch { /* storage blocked: off */ }
   try { $("rsPsarcOnly").checked = localStorage.getItem(LS_PSARC_ONLY) === "1"; } catch { /* storage blocked: off */ }
   renderRsIssues();
@@ -435,8 +434,6 @@ const clearRsCover = () =>
 
 // The charter's name for toolkit.version, like DLC Builder's "Charter name": one per user.
 const LS_AUTHOR = "cw.rsAuthor";
-// Difficulty levels on or off, on unless turned off; one setting for every export.
-const LS_DD = "cw.rsDynamicDifficulty";
 // A Mac package beside the PC one: off unless turned on.
 const LS_MAC = "cw.rsMac";
 // The package alone instead of the zip with DLC Builder's project files: off unless turned on.
@@ -540,12 +537,11 @@ const rsOpenIssues = () => rsPickedLanes().flatMap((lane) => [...rocksmithIssueK
   .filter(([, issue]) => issueTone(issue) !== "note").map(([key]) => key));
 // The Export page in Settings edits the same stored values the window starts
 // from, live like the other pages (Cancel re-fires the inputs to undo).
-const RS_SETTINGS = [["setRsAuthor", LS_AUTHOR], ["setRsDynamicDifficulty", LS_DD], ["setRsMac", LS_MAC], ["setRsPsarcOnly", LS_PSARC_ONLY]];
+const RS_SETTINGS = [["setRsAuthor", LS_AUTHOR], ["setRsMac", LS_MAC], ["setRsPsarcOnly", LS_PSARC_ONLY]];
 
 export function fillRocksmithSettings() {
   const get = (key) => { try { return localStorage.getItem(key); } catch { return null; } };   // blocked: defaults
   $("setRsAuthor").value = get(LS_AUTHOR) || "";
-  $("setRsDynamicDifficulty").checked = get(LS_DD) !== "0";
   $("setRsMac").checked = get(LS_MAC) === "1";
   $("setRsPsarcOnly").checked = get(LS_PSARC_ONLY) === "1";
 }
@@ -622,8 +618,6 @@ async function submitRocksmithExport() {
   const leadingSilence = LEAD_IN_SECONDS;
   const author = $("rsAuthor").value.trim();
   rememberPref(LS_AUTHOR, author);
-  const dynamicDifficulty = $("rsDynamicDifficulty").checked;
-  rememberPref(LS_DD, dynamicDifficulty ? "1" : "0");
   const mac = $("rsMac").checked;
   rememberPref(LS_MAC, mac ? "1" : "0");
   const psarcOnly = $("rsPsarcOnly").checked;
@@ -661,7 +655,7 @@ async function submitRocksmithExport() {
       spec.name = songName;
       spec.metadata = metadataPayload(state.metadata);
       spec.rocksmith = { arrangements: picks.map((p, i) => ({ track: i, kind: p.kind, tuning: p.tuning, capo: p.capo, scrollSpeed: laneScrollSpeed(p.lane),
-        bassPicked: p.kind.includes("bass") && !!p.lane.bassPicked })), leadingSilence, version, author, dynamicDifficulty,
+        bassPicked: p.kind.includes("bass") && !!p.lane.bassPicked })), leadingSilence, version, author,
         mac, projectZip,
         ...exportIssueIgnores(picks.flatMap((pick, track) => rowsFor(pick.lane)
           .map(issue => ({lane: pick.lane, track, issue})))),

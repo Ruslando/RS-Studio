@@ -811,11 +811,6 @@ def _fewer_levels(arr: dict, song, phrase_levels: dict) -> list[str]:
     return [warning("difficulty-reduced", arrangement=arr['full_name'], phrases=', '.join(fewer))]
 
 
-def _dynamic_difficulty(spec: dict) -> bool:
-    """Whether the export makes difficulty levels: yes unless it says no."""
-    return (spec.get("rocksmith") or {}).get("dynamicDifficulty") is not False
-
-
 def to_mac(package: bytes) -> bytes:
     """The Mac package of a finished PC one, as DLC Builder builds for Mac
     (Platform.fs, GraphItem.fs): SNGs under the Mac key in bin/macos, audio in
@@ -871,8 +866,12 @@ def _blocking(spec: dict, issues: list, track: int | None = None, lead: float = 
 
 
 def _compile_arrangement(spec: dict, base_track: dict, req: dict, song_length: float,
-                         key: str, warnings: list[str], dynamic_difficulty: bool = False) -> _Built:
-    """One requested arrangement as the SNG it ships as."""
+                         key: str, warnings: list[str]) -> _Built:
+    """One requested arrangement as the SNG it ships as, with difficulty levels.
+
+    The levels are always generated; an old request cannot turn them off any
+    more.
+    """
     track = dict(base_track)
     if req.get("tuning"):
         track["tuning"] = req["tuning"]
@@ -893,7 +892,7 @@ def _compile_arrangement(spec: dict, base_track: dict, req: dict, song_length: f
             or track.get("practiceBoundaries")
             or []),
         song_end=_song_end(spec, song_length),
-        dynamic_difficulty=dynamic_difficulty)
+        dynamic_difficulty=True)   # every package ships levels; there is no switch
     warnings.extend(compiled.warnings)
     for song in compiled.sngs:
         song.metadata.tuning = tuple(offsets)
@@ -1075,8 +1074,7 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
         project_arrangements: list[tuple[str, object, dict]] = []
         for sort_idx, req in enumerate(arr_requests):
             arr = ARRANGEMENTS[req["kind"]]
-            built = _compile_arrangement(spec, tracks[req["track"]], req, song_length, key, warnings,
-                                         dynamic_difficulty=_dynamic_difficulty(spec))
+            built = _compile_arrangement(spec, tracks[req["track"]], req, song_length, key, warnings)
             partition = _partition([r["kind"] for r in arr_requests], req["kind"])
             for song in built.compiled.sngs:
                 song.metadata.part = partition   # SNG and manifest agree, as in DLC Builder

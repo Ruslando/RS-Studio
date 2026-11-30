@@ -177,10 +177,11 @@ class ExporterFixes(unittest.TestCase):
         song = _compiled(em)
         self.assertEqual(song.chords[0].fingers, [-1, 2, 3, -1, -1, -1])
         self.assertNotIn("I28", [c for c, _ in _codes(_spec(em, lead=5))])
-        # The same grip fingered another way is another chord template.
+        # The same grip fingered another way is another chord template. Difficulty
+        # levels may add easier voicings after the editor's own.
         other = _chord(4.0, 5.0, "022000", s5={"finger": 1}, s4={"finger": 2})
         song = _compiled(em + other)
-        self.assertEqual([c.fingers[1:3] for c in song.chords], [[2, 3], [1, 2]])
+        self.assertEqual([c.fingers[1:3] for c in song.chords[:2]], [[2, 3], [1, 2]])
 
     def test_a_chosen_thumb_is_rocksmiths_thumb(self):
         """D/F# with the thumb on the low E: finger 0 there, -1 on the open D."""
