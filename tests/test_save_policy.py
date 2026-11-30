@@ -47,6 +47,45 @@ class SavePolicyTests(unittest.TestCase):
         saved = server._read_manifest(self.job)
         self.assertEqual((saved["name"], saved["format"]), ("mine", server.PROJECT_FORMAT))
 
+    def test_a_newer_project_keeps_its_files_when_a_change_is_refused(self):
+        folder = self.root / self.job
+        for name in ("playback_mix.opus", "input.wav", "upload_mix.wav", "cover_art.png"):
+            (folder / name).write_bytes(b"keep")
+        newer = {**server._read_manifest(self.job), "format": server.PROJECT_FORMAT + 1, "inputRel": "input.wav",
+                 "stems": [{"id": "mix", "name": "Mix", "audio_rel": "playback_mix.opus", "spectrogram": {}}],
+                 "metadata": {"coverArt": "cover_art.png"}}
+        server._write_manifest(self.job, newer, opening=True)
+        before = {path.name: path.read_bytes() for path in folder.iterdir()}
+        client = TestClient(server.app, base_url="http://127.0.0.1:8000")
+        base = f"/api/projects/{self.job}"
+        file = {"file": ("new.mp3", b"new")}
+        image = io.BytesIO()
+        Image.new("RGB", (16, 16), "blue").save(image, "PNG")
+        for method, url, request in (
+            ("DELETE", f"{base}/stems/mix", {}),
+            ("POST", f"{base}/stems/mix/replace", {"files": file}),
+            ("POST", f"{base}/stems/upload", {"files": file}),
+            ("POST", f"{base}/stems/bass/separate", {"json": {"part": "bass"}}),
+            ("POST", "/api/stems/add", {"json": {"job": self.job, "stem": "bass"}}),
+            ("POST", f"{base}/cover", {"files": {"file": ("new.png", image.getvalue())}}),
+            ("DELETE", f"{base}/cover", {}),
+            ("POST", f"{base}/tuning", {"json": {"shift": 10}}),
+            ("POST", f"{base}/rocksmith/name", {"json": {}}),
+            ("POST", f"{base}/rocksmith", {"json": {}}),
+        ):
+            with self.subTest(url=url, method=method):
+                response = client.request(method, url, **request)
+                self.assertEqual((response.status_code, response.json()["detail"]), (409, server.NEWER_FORMAT_DETAIL))
+                self.assertEqual({path.name: path.read_bytes() for path in folder.iterdir()}, before)
+
+    def test_an_interrupted_tunings_save_keeps_the_old_tunings(self):
+        with patch.object(server, "CUSTOM_TUNINGS", self.root / "tunings.json"):
+            server.api_tunings_save([{"name": "Mine"}])
+            with patch.object(server.os, "replace", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                server.api_tunings_save([{"name": "Other"}])
+            self.assertEqual(server.api_tunings_get(), [{"name": "Mine"}])
+            self.assertEqual(list(self.root.glob("*.tmp")), [])
+
     def test_a_chart_without_a_format_number_opens_and_saves_as_always(self):
         """Every .chart from before the number existed has none: it is the oldest format, never "newer"."""
         project = {**server._blank_manifest("old"), "name": "From an older version"}

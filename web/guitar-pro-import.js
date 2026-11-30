@@ -267,8 +267,12 @@ async function importScore(selected, fresh) {
   refreshCounts();
   draw();
   refreshSaveState();
-  await saveToServer();
-  markSaved();
+  // A project from a newer version stays unsaved: only the user's own save, which
+  // asks first (saveProject), may write it.
+  if (!S.state.newerFormat) {
+    await saveToServer();
+    markSaved();
+  }
   pending = null;
   refreshTabIfOpen();
 }

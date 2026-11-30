@@ -756,6 +756,26 @@ class EndToEndTests(unittest.TestCase):
         page.evaluate("""async () => { const {S} = await import('/store.js');
             S.state.editLanes[0].notes.pop(); (await import('/save-state.js')).refreshSaveState(); }""")
         expect(page.locator("#projDirtyDot")).to_be_visible()
+        # A Guitar Pro import saves by itself, but not over a newer project.
+        page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            await (await import('/tablature.js')).loadAlphaTab();
+            const score = new alphaTab.model.Score(); score.title = 'Imported';
+            for (let i = 0; i < 2; i++) score.addMasterBar(new alphaTab.model.MasterBar());
+            const { appendCreatedLanes } = await import('/guitar-pro-edit.js');
+            appendCreatedLanes(alphaTab, score, [{ name: 'G', customTuning: 'E4 B3 G3 D3 A2 E2', gmProgram: 30,
+                notes: [{ start: 0, end: .5, pitch: 64, pos: { string: 0, fret: 0, scope: 'local' } }] }], [0, 2, 4]);
+            window.__gp = [...new alphaTab.exporter.Gp7Exporter().export(score, new alphaTab.Settings())];
+            window.__lanes = S.state.editLanes.length;
+        }""")
+        page.locator("#gpImportFile").set_input_files(
+            {"name": "import.gp", "mimeType": "application/octet-stream", "buffer": bytes(page.evaluate("window.__gp"))})
+        page.click("#gpImportConfirm")
+        page.wait_for_function("async () => (await import('/store.js')).S.state.editLanes.length === window.__lanes + 1")
+        expect(page.locator("#gpImportBackdrop")).to_be_hidden()
+        expect(page.locator("#projTabName")).to_contain_text("(newer version)")
+        expect(page.locator("#projDirtyDot")).to_be_visible()
+        self.assertEqual(writes, [], "an import does not overwrite a newer project")
         page.locator("#stage").click()
 
         page.keyboard.press("Control+s")

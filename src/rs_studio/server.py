@@ -234,6 +234,14 @@ def _newer_format(m: dict) -> bool:
         return True   # unreadable: assume the worst and leave the file alone
 
 
+def _require_writable(m: dict) -> None:
+    """409 for a newer project. A route that changes the project's files, or works
+    long before it writes the manifest, asks this first: _write_manifest's own
+    refusal would come after the damage or the wait."""
+    if _newer_format(m):
+        raise HTTPException(status_code=409, detail=NEWER_FORMAT_DETAIL)
+
+
 def _write_manifest(job: str, m: dict, *, opening: bool = False, overwrite: bool = False) -> None:
     """Replace a project's manifest atomically, stamped with PROJECT_FORMAT.
 
@@ -842,6 +850,7 @@ def api_project_mix(job: str, audio: UploadFile) -> JSONResponse:
     """Upload the full song into a draft. Always stored as stems[0] ("mix") —
     the frontend treats stems[0] as the master/audible-by-default source."""
     m = _draft_manifest(job)
+    _require_writable(m)
     job_dir = _job_dir(job)
     extracted_tags = {}
     view = _ingest_full_song(job, m, audio, extracted_tags)
@@ -912,6 +921,7 @@ def api_project_attach_audio(job: str, audio: UploadFile) -> JSONResponse:
         raise HTTPException(status_code=400, detail="Create the project before attaching audio")
     if m.get("stems"):
         raise HTTPException(status_code=400, detail="This project already has audio")
+    _require_writable(m)
     job_dir = _job_dir(job)
     view = _ingest_full_song(job, m, audio)
     m["stems"] = [_stem_entry(job_dir, view)]
@@ -933,6 +943,7 @@ def api_project_stem_separate(job: str, payload: dict = Body(...)) -> JSONRespon
     backend = payload.get("backend", "demucs")
     part = payload.get("part", "")
     m = _draft_manifest(job)
+    _require_writable(m)
     if not m["stems"] or m["stems"][0]["id"] != "mix":
         raise HTTPException(status_code=400, detail="Upload the full song first")
     if backend not in {s["id"] for s in pipeline.list_separators()}:
@@ -967,7 +978,7 @@ def api_project_stem_upload(job: str, file: UploadFile, name: str = Form("")) ->
     Project window and in the editor's Add stem menu, and gating it on the draft
     left the editor able to separate a stem but not to load one.
     """
-    m = _read_manifest(job)
+    _require_writable(_read_manifest(job))
     job_dir = _job_dir(job)
     out_id = f"stem_{uuid.uuid4().hex[:6]}"
     suffix = Path(file.filename or "stem").suffix or ".wav"
@@ -994,6 +1005,7 @@ def api_project_stem_remove(job: str, stem_id: str) -> JSONResponse:
     st = next((s for s in m["stems"] if s["id"] == stem_id), None)
     if st is None:
         return JSONResponse({"ok": True})
+    _require_writable(m)
     for rel in (st.get("audio_rel"), st.get("spectrogram", {}).get("image")):
         _drop_project_file(job_dir, rel)
     # ...and the original the stem was ingested from, which nothing deleted. For
@@ -1081,6 +1093,7 @@ def api_project_tuning(job: str, payload: dict = Body(...)) -> JSONResponse:
     m = _read_manifest(job)
     if m.get("tutorial"):
         raise HTTPException(status_code=403, detail="The walkthrough project cannot be changed")
+    _require_writable(m)
     tuning = _tuning(m)
     if payload.get("measure"):   # projects from before the estimate existed
         job_dir = _job_dir(job)
@@ -1157,6 +1170,8 @@ def api_project_cover_get(job: str, draft: str = "") -> FileResponse:
 
 
 def _store_cover_art(job: str, m: dict, source, source_name: str, draft: bool = False) -> JSONResponse:
+    if not draft:
+        _require_writable(m)
     job_dir = _job_dir(job)
     try:
         from PIL import Image, ImageOps
@@ -1300,6 +1315,7 @@ def api_project_cover_url(job: str, payload: dict = Body(...), draft: bool = Fal
 @app.delete("/api/projects/{job}/cover")
 def api_project_cover_delete(job: str) -> JSONResponse:
     m = _read_manifest(job)
+    _require_writable(m)
     job_dir = _job_dir(job)
     meta = _normalize_metadata(m.get("metadata"))
     path = _safe_project_file(job_dir, meta.get("coverArt"))
@@ -1318,6 +1334,22 @@ TUTORIAL_JOB = "tutorial"
 
 
 _TUTORIAL_PROGRESS: dict[str, str] = {}
+
+
+def _replace_text(path: Path, text: str) -> None:
+    """Replace a settings file atomically (see _write_manifest): an interrupted
+    write leaves the old file, not a truncated one that reads as empty."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.stem + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 # Your own tunings (web/tuning-editor.js). Kept here rather than in the window's
@@ -1347,8 +1379,7 @@ def api_tunings_get() -> list:
 def api_tunings_save(payload: list = Body(...)) -> dict:
     if not all(isinstance(t, dict) for t in payload) or len(json.dumps(payload)) > 1_000_000:
         raise HTTPException(status_code=400, detail="Bad tunings")
-    CUSTOM_TUNINGS.parent.mkdir(parents=True, exist_ok=True)
-    CUSTOM_TUNINGS.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    _replace_text(CUSTOM_TUNINGS, json.dumps(payload, ensure_ascii=False, indent=2))
     return {"ok": True}
 
 
@@ -1781,6 +1812,7 @@ def api_stem_add(payload: dict = Body(...)) -> JSONResponse:
     if not ID_RE.match(stem_id):
         raise HTTPException(status_code=400, detail="Invalid stem id")
     m = _read_manifest(job)
+    _require_writable(m)
 
     # The tutorial bass was synthesised, so it is already exact and on disk:
     # "separating" it hands it over. It is checked before the
@@ -1867,6 +1899,7 @@ def api_stem_replace(job: str, stem_id: str, file: UploadFile) -> JSONResponse:
     """Swap a stem's audio for a file the user already has, keeping its id/name
     (main editor's stem edit panel) — no separation step, just re-ingest."""
     m = _read_manifest(job)
+    _require_writable(m)
     st = _find_stem(m, stem_id)
     job_dir = _job_dir(job)
     suffix = Path(file.filename or "stem").suffix or ".wav"
@@ -1916,6 +1949,7 @@ def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSON
     part = payload.get("part", "")
     from_layer = payload.get("source") == "layer"   # else the full song
     m = _read_manifest(job)
+    _require_writable(m)
     st = _find_stem(m, stem_id)
     if m["stems"] and m["stems"][0]["id"] == stem_id:
         raise HTTPException(status_code=400, detail="Can't recreate the full song — replace it with a file instead")
@@ -2047,17 +2081,7 @@ def api_prefs_save(payload: dict = Body(...)) -> dict:
     text = json.dumps(prefs)
     if len(text) > _PREFS_MAX:
         raise HTTPException(status_code=413, detail="Preferences too large")
-    _CONFIG_ROOT.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=_CONFIG_ROOT, prefix="prefs.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, _PREFS)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    _replace_text(_PREFS, text)
     return {"saved": len(prefs)}
 
 
@@ -2089,7 +2113,9 @@ def api_rocksmith_name(job: str, payload: dict = Body(...)) -> JSONResponse:
     """
     from .rocksmith import builder as rs_builder
 
-    spec, rs = _rocksmith_spec(_read_manifest(job), payload)
+    m = _read_manifest(job)
+    _require_writable(m)
+    spec, rs = _rocksmith_spec(m, payload)
     name = rs_builder.package_filename(spec)
     return JSONResponse({"name": name.removesuffix("_p.psarc") + ".zip" if _zipped(rs) else name})
 
@@ -2103,6 +2129,7 @@ def api_rocksmith(job: str, payload: dict = Body(...)) -> Response:
     """
     job_dir = _job_dir(job)
     m = _read_manifest(job)
+    _require_writable(m)
     source_audio = _project_input(
         job_dir, m, "Full song audio is unavailable. Upload or replace the Full song audio, then export again.")
     from .rocksmith import builder as rs_builder  # lazy: pulls in cryptography/PIL

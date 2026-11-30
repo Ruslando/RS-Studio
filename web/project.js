@@ -153,13 +153,13 @@ function projectFileName() {
   return (projectBody().name || "project").replace(/[^A-Za-z0-9._ -]+/g, "_") + ".chart";
 }
 
-async function projectBundle() {
+async function projectBundle(overwrite) {
   if (!S.state) return;
   await prepareProjectHands();
   const state = S.state, body = structuredClone(projectBody());
   const used = new Set(body.editLanes.flatMap(lane => (lane.toneMarkers || []).map(marker => marker.tone)));
   body.tonePresets = Object.fromEntries(readAvailableSoundPresets().filter(preset => used.has(preset.id)).map(preset => [preset.id, preset.tone]));
-  const res = await fetch(`/api/projects/${S.state.job}/export${overwriteQuery()}`, {
+  const res = await fetch(`/api/projects/${S.state.job}/export${overwriteQuery(overwrite)}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -169,17 +169,18 @@ async function projectBundle() {
 }
 
 // A project saved by a newer RS Studio (server.py PROJECT_FORMAT) is written only
-// once the user agreed to (saveProject); the server refuses it otherwise.
-const overwriteQuery = () => S.state?.newerFormat ? "?overwrite=true" : "";
+// once the user agreed to (saveProject, which alone passes `overwrite`); the server
+// refuses it otherwise.
+const overwriteQuery = (overwrite) => overwrite ? "?overwrite=true" : "";
 
 // Persist the current editor state into the project's library folder (its .runs
 // dir). This is a true in-place save that works in every browser; reopening the
 // project from the library reflects it.
-export async function saveToServer() {
+export async function saveToServer({ overwrite = false } = {}) {
   if (S.state?.job === "tutorial") throw new Error("The walkthrough project cannot be saved");
   await prepareProjectHands();
   const state = S.state, body = structuredClone(projectBody());
-  const res = await fetch(`/api/projects/${state.job}${overwriteQuery()}`, {
+  const res = await fetch(`/api/projects/${state.job}${overwriteQuery(overwrite)}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -231,15 +232,16 @@ export async function saveProject({ saveAs = false } = {}) {
       + "doesn't support, also when you open it in the newer version again.",
     confirmLabel: "Save anyway", danger: true,
   })) return false;
+  const overwrite = !!S.state.newerFormat;   // true only when the question above was answered
   try {
     if (saveAs) {
       const target = await chooseExportFile(projectFileName());   // where to, before anything is built
       if (!target) return false;
-      const { blob } = await projectBundle();
+      const { blob } = await projectBundle(overwrite);
       await target.save(blob);
       toast(`Exported ${target.name}`, 2200, "ok");
     } else {
-      await saveToServer();
+      await saveToServer({ overwrite });
       toast("Saved", 2200, "ok");
     }
     if (S.state.newerFormat) { S.state.newerFormat = false; refreshSaveState(); }   // it is this version's project now
