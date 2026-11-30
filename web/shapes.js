@@ -5,7 +5,7 @@
 // user gave rides on the notes as `shapeName`, like a motif's. The export reads all
 // three (rocksmith/chart.py). DOM-free, so the rules can be tested.
 
-import { detectChord } from "./chords.js";
+import { detectChord, takesName } from "./chords.js";
 
 export const SHAPE_KINDS = { arpeggio: "Arpeggio", handshape: "Handshape" };
 const isShapeKind = (kind) => Object.hasOwn(SHAPE_KINDS, kind);
@@ -23,16 +23,18 @@ export function shapeGroups(notes) {
   return groups;
 }
 
+export const shapeTakesName = (notes) => takesName(notes.map((n) => n.pitch));
+
 // The grip's name in the game: the user's, else the chord of every pitch it holds.
-export const shapeChord = (notes) =>
-  notes.find((n) => n.shapeName)?.shapeName || detectChord([...new Set(notes.map((n) => n.pitch))]);
+export const shapeChord = (notes) => !shapeTakesName(notes) ? ""
+  : notes.find((n) => n.shapeName)?.shapeName || detectChord([...new Set(notes.map((n) => n.pitch))]);
 
 // Chord names already appear above the notes. A handshape only needs its type
 // below the frame, independently of the grip name kept for export.
 export function shapeLabel(notes) {
   if (notes[0]?.shapeKind === 'handshape') return 'Handshape';
   const chord = shapeChord(notes);
-  return `${chord || "Arpeggio"} arp`;
+  return chord ? `${chord} arp` : "Arpeggio";
 }
 
 // What the name field offers before the user types: the automatic chord name.

@@ -7,9 +7,13 @@
 // together is a candidate; the simplest one is the name, the rest are offered.
 
 // Roots and basses as guitar charts spell them: flats where flats are usual.
-export const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const pcName = (pc) => PC_NAMES[((pc % 12) + 12) % 12];
 const norm = (p) => ((p % 12) + 12) % 12;
+
+// Two tones are still a chord to the editor and the game, but get no name:
+// neither the engine's nor one of the user's.
+export const takesName = (pitches) => new Set(pitches).size !== 2;
 
 // How much more contrived than the name an alternative may be and still be offered.
 const ALTERNATIVE_RANGE = 2.5;
@@ -139,8 +143,8 @@ function nameChordReading({ third, fifth, seventh, sixth, nat, alt, cost, chordT
 function reading(iv) {
   const { third, fifth, seventh, sixth, used, chordTones } = readChordTones(iv);
   let cost = 0;
-  // Power chord: the root and its fifth, nothing else. Any other two tones are an
-  // interval, not a chord, and get no name.
+  // Power chord: the root and its fifth, here with an octave of one (takesName).
+  // Any other two pitch classes are an interval, not a chord, and get no name.
   if (!third && fifth === "P" && iv.size === 1) return { suffix: "5", cost: 0, chordTones };
   if (iv.size < 2) return null;
 
@@ -212,7 +216,7 @@ function chordCost(pitches, r) {
 // { symbol, root, bassPc, alternatives: [symbol…] } or null. One pitch class
 // (a note and its octaves) is named by that note.
 export function analyzeChord(pitches) {
-  if (!pitches.length) return null;
+  if (!pitches.length || !takesName(pitches)) return null;
   const pcs = new Set(pitches.map(norm));
   if (pcs.size === 1) {
     const pc = norm(pitches[0]);

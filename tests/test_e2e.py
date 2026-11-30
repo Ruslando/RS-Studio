@@ -1136,6 +1136,37 @@ class EndToEndTests(unittest.TestCase):
             S.voicingRevision++; (await import('/repaint.js')).draw();
         }""")
         expect(board).to_have_value("C7")
+        # Two notes are still a chord, but take no name: not even the one stored on them.
+        page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            const lane = S.state.editLanes[0];
+            lane.notes = lane.notes.slice(0, 2);
+            lane.notes[1].pitch = 55;
+            for (const n of lane.notes) { n.chordName = 'Mine'; n.chordNameFor = '48,55'; }
+            S.voicingRevision++; (await import('/repaint.js')).draw();
+        }""")
+        expect(page.locator('#fretboardChordField')).to_be_hidden()
+        page.wait_for_function("async () => (await import('/store.js')).S.chordLabels.length === 0")
+        self.assertEqual(page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            const { laneChords } = await import('/chord-names.js');
+            return laneChords(S.state.editLanes[0]).map(c => [c.notes.length, c.name]);
+        }"""), [[2, ""]])
+        # A shape of two notes says why a double-click opens no name field.
+        page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            for (const n of S.state.editLanes[0].notes) { n.shapeId = 'shape_1'; n.shapeKind = 'handshape'; }
+            S.voicingRevision++; (await import('/repaint.js')).draw();
+        }""")
+        page.wait_for_function("async () => (await import('/store.js')).S.shapeLabels.length === 1")
+        page.mouse.dblclick(*page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            const r = document.querySelector('#stage').getBoundingClientRect(), sc = document.querySelector('#scroll');
+            const l = S.shapeLabels[0];
+            return [l.x + l.w / 2 - sc.scrollLeft + r.left, l.y + l.h / 2 - sc.scrollTop + r.top];
+        }"""))
+        expect(page.get_by_text("A shape of two notes takes no name")).to_be_visible()
+        expect(page.locator(".artifact-rename")).to_have_count(0)
 
     def test_overrides_always_use_guided(self):
         self.open_reference_project()

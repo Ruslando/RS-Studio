@@ -2,10 +2,11 @@
 // One undoable step; an empty name returns to the numbered default.
 import { commit, snapshotEdit } from "./edit-history.js";
 import { motifLabel, motifName, renameMotif } from "./motifs.js";
-import { renameShape, shapeChord, shapeDefaultName, shapeGroups } from "./shapes.js";
+import { renameShape, shapeChord, shapeDefaultName, shapeGroups, shapeTakesName } from "./shapes.js";
 import { refreshSaveState } from "./save-state.js";
 import { refName } from "./references.js";
 import { draw } from "./repaint.js";
+import { toast } from "./notify.js";
 
 const shapeNotes = (lane, id) => shapeGroups(lane.notes).get(id) || [];
 
@@ -25,6 +26,10 @@ function setName(kind, lane, ref, name) {
 // A text field laid over `rect` (client px). Enter or leaving commits, Escape cancels.
 export function beginArtifactRename(kind, lane, ref, rect) {
   if (kind === "reference" && lane.refBoxes?.[ref]?.locked) return;
+  if (kind === "shape" && !shapeTakesName(shapeNotes(lane, ref))) {
+    toast("A shape of two notes takes no name", 2200);
+    return;
+  }
   const input = document.createElement("input");
   input.type = "text"; input.className = "artifact-rename";
   input.value = artifactName(kind, lane, ref);

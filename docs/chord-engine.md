@@ -47,9 +47,13 @@ alternatives, at most five.
 
 - **One pitch class is a note, not a chord.** A note and its octaves are named by
   the note.
-- **Two tones are a chord only as a fifth.** C G is `C5`, G C is `C5/G`. Any other
-  pair is an interval and has no name: naming every two-note line a chord would
-  put a name on every double stop.
+- **Two tones get no name.** The editor and the export still treat them as a
+  chord, but neither the engine nor the user names them, fifths and octaves
+  included: naming them would put a name on every double stop. A name already on
+  such notes is not shown or sent to the game. It stays on the notes, and a Guitar
+  Pro export writes it, so a file keeps the names it came with. With three or more
+  tones, two pitch classes are a chord only as a fifth: C G C is `C5`; other pairs
+  have no name.
 - **A missing fifth is not written.** C E Bb is `C7`. Guitar voicings drop the
   fifth constantly, and chord charts do not mark it.
 - **A missing third is written.** C G Bb is `C7(no3)`: the third decides major or

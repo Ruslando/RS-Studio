@@ -172,8 +172,10 @@ import { lineXAtRow, splitEvenly, splitNote } from "../../web/slice.js";
   // Spelled-out cases the old formula list got wrong or could not name.
   const name = (...pitches) => detectChord(pitches);
   assert.equal(name(48), "C", "one note names itself");
-  assert.equal(name(48, 60), "C", "and so does its octave");
-  assert.equal(name(43, 48), "C5/G", "an inverted power chord");
+  assert.equal(name(48, 48), "C", "and so does its unison");
+  assert.equal(name(48, 55), "", "two notes get no name, a fifth included");
+  assert.equal(name(48, 60), "", "or an octave");
+  assert.equal(name(43, 48, 55), "C5/G", "an inverted power chord");
   assert.equal(name(48, 52), "", "a third alone is an interval, not a chord");
   assert.equal(name(48, 49, 50), "", "a cluster no reading explains");
   assert.equal(name(48, 52, 58), "C7", "a missing fifth is not written");

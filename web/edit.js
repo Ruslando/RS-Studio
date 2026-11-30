@@ -1486,7 +1486,8 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
   }] : [];
   // The selection is (part of) one chord: it can be renamed from here too, which
   // is the way to name one the stage shows no name for.
-  const selChord = oneLane ? chordOfNote(laneOf(sel[0]), sel[0]) : null;
+  const found = oneLane ? chordOfNote(laneOf(sel[0]), sel[0]) : null;
+  const selChord = found?.nameable ? found : null;
   const chordEntry = selChord && sel.every((n) => selChord.notes.includes(n)) && canEditLane(laneOf(sel[0]))
     ? [{ label: "Rename chord…", kw: "chord name symbol", fn: () => beginChordRename(selChord, { left: clientX, top: clientY, width: 0, height: 0 }) }]
     : [];

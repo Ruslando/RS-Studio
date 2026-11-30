@@ -33,7 +33,7 @@ import { panelMotion } from "./panel-motion.js";
 import { splitter } from "./splitters.js";
 import { draw } from "./repaint.js";
 import { canEditLane, editLanes } from "./lanes.js";
-import { chordLabel, laneChords } from "./chord-names.js";
+import { laneChords } from "./chord-names.js";
 import { renameChord } from "./chord-rename.js";
 import { songBarStarts } from "./song-bars.js";
 import { gridAt, gridSegments, minDur, segBeatSec, snap, snapNote } from "./grid-read.js";
@@ -1718,13 +1718,13 @@ function gripBox(positions, scale, s, X, Y) {
 }
 
 // The bar's Name field: the chord's name as text, and Auto when it is not the
-// automatic one. A lone note has no name to give, so the field is not there.
+// automatic one. A lone note or a two-note chord takes no name, so the field is not there.
 function updateChordField(lane, disabled) {
-  const chord = chordAtBoard(lane), input = $("fretboardChordInput");
+  const found = chordAtBoard(lane), chord = found?.nameable ? found : null, input = $("fretboardChordInput");
   chordShown = chord;
   $("fretboardChordField").hidden = !chord;
   if (document.activeElement !== input) input.value = chord?.name || "";
-  input.placeholder = chordLabel(chord) || "Name";
+  input.placeholder = chord?.auto || "Name";
   input.disabled = disabled || !chord;
   $("fretboardChordAuto").hidden = !chord?.own || !chord.auto;
 }

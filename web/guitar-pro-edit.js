@@ -556,7 +556,8 @@ function restoreFileExtras(object, extras) {
 }
 
 // A chord name the layer holds (chord-names.js), on the beat it names. Only while it
-// still names these tones (chordNameFor), as the editor shows it.
+// still names these tones (chordNameFor). Unlike the editor, this keeps one on two
+// notes (takesName): it is the file's, and writing the file back must not lose it.
 function nameChord(alphaTab, staff, beat, onset) {
   const pitches = [...new Set(onset.filter((item) => !item.projected.fx?.dead).map((item) => item.projected.pitch))]
     .sort((a, b) => a - b).join(",");

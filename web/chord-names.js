@@ -2,7 +2,7 @@
 // gave it. A given name rides on the chord's notes (chordName) together with the
 // tones it was given to (chordNameFor), so a chord whose tones change goes back
 // to the engine's name instead of keeping one that no longer fits.
-import { PC_NAMES, analyzeChord } from "./chords.js";
+import { analyzeChord, takesName } from "./chords.js";
 import { chordColumns } from "./voicing-core.js";
 
 const pitchKey = (pitches) => [...new Set(pitches)].sort((a, b) => a - b).join(",");
@@ -14,16 +14,17 @@ function playedPitches(notes) {
   return (arr?.notes?.length ? arr.notes : notes.filter((n) => !n.fx?.dead)).map((n) => n.pitch);
 }
 
-// { t0, notes, key, auto, alternatives, name, own } for every column of two or
-// more sounding pitches. `name` is what is shown and exported; `own` says the user chose it.
+// { t0, notes, key, nameable, auto, alternatives, name, own } for every column of
+// two or more sounding pitches. `name` is what is shown and exported; `own` says the
+// user chose it. A chord that is not nameable (takesName) has neither.
 function chordsOf(notes) {
   return chordColumns(notes).flatMap(({ t0, notes: members }) => {
     const pitches = playedPitches(members);
     if (new Set(pitches).size < 2) return [];
-    const key = pitchKey(pitches), found = analyzeChord(pitches);
+    const key = pitchKey(pitches), found = analyzeChord(pitches), nameable = takesName(pitches);
     const auto = found?.symbol || "";
-    const given = members.find((n) => n.chordName && n.chordNameFor === key)?.chordName;
-    return [{ t0, notes: members, key, auto, alternatives: found?.alternatives || [],
+    const given = nameable && members.find((n) => n.chordName && n.chordNameFor === key)?.chordName;
+    return [{ t0, notes: members, key, nameable, auto, alternatives: found?.alternatives || [],
       name: given || auto, own: !!given }];
   });
 }
@@ -42,14 +43,6 @@ export function laneChords(lane) {
   const chords = chordsOf(lane.notes);
   cache.set(lane, { signature, chords, notes: lane.notes.slice() });
   return chords;
-}
-
-// What to call a chord the engine has no name for: two tones are spelled out ("A + C#").
-// Shown only — the export keeps no name for them, as before.
-export function chordLabel(chord) {
-  if (chord?.auto) return chord.auto;
-  const pcs = [...new Set(playedPitches(chord?.notes || []).sort((a, b) => a - b).map((p) => PC_NAMES[p % 12]))];
-  return pcs.length === 2 ? pcs.join(" + ") : "";
 }
 
 // The chord `note` belongs to, if it is part of one.
