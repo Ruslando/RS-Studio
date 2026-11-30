@@ -2000,6 +2000,10 @@ def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSON
         if held:
             held.unlink(missing_ok=True)
 
+    if from_file or from_layer:
+        # The separated wav just published is the layer's audio now; older uploads go.
+        for old in sorted(job_dir.glob(f"upload_{stem_id}.*"), key=lambda p: p.stat().st_mtime_ns)[:-1]:
+            old.unlink(missing_ok=True)
     st["spectrogram"] = view.spectrogram
     st["audio_rel"] = str(view.audio_path.relative_to(job_dir))
     st["separation"] = {"backend": backend, "part": part, "source": "layer" if from_layer or from_file else "song"}
