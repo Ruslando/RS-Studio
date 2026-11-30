@@ -29,6 +29,10 @@ try {
   assert.equal(saved.left, 160);
   assert.equal(saved.time, 12);
   assert.equal(view.savedView('unrelated'), null);
+  S.state.paneView = { 'b|fold:marker:tempo': true };
+  window.dispatchEvent(new Event('cw-pane-view-changed'));
+  await new Promise(resolve => setTimeout(resolve, 550));
+  assert.deepEqual(view.savedView('imported', 'original').paneView, S.state.paneView, 'the artifacts pane comes back too');
   view.beginProjectView();
   scroll.scrollLeft = 0; scroll.scrollTop = 0;
   window.dispatchEvent(new Event('cw-lanes-rendered'));

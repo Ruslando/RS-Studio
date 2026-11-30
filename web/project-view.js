@@ -1,4 +1,5 @@
-// Where you were in a project: zoom, scroll, playhead, stem, speed and the View panel. Kept per
+// Where you were in a project: zoom, scroll, playhead, stem, speed, the View panel and how the
+// artifacts pane stands (artifact-state.js). Kept per
 // project in the preferences (synced to the server, see index.html) whenever it
 // changes, so reopening a project lands there whether or not it was saved since.
 import { audio, scroll, speedSel } from "./dom.js";
@@ -20,6 +21,7 @@ export function currentView() {
     time: pendingTime ?? playbackTime(), stem: S.state.curStem, speed: speedSel.value,
     intensity: S.state.viewIntensity, spectrogram: S.state.specView || 'fine', sharp: !!S.state.specSharp,
     activeLane: S.state.editLanes?.find(lane => lane.active)?.id ?? null,
+    paneView: S.state.paneView || {},
   };
 }
 function save() {
@@ -73,7 +75,7 @@ export function initProjectView() {
   window.cwSaveProjectView = save;
   scroll.addEventListener("scroll", later, { passive: true });
   speedSel.addEventListener("change", later);
-  for (const event of ["cw-transport", "cw-stem-view-changed", "cw-zoom-changed", "cw-lanes-rendered"]) window.addEventListener(event, later);
+  for (const event of ["cw-transport", "cw-stem-view-changed", "cw-zoom-changed", "cw-lanes-rendered", "cw-pane-view-changed"]) window.addEventListener(event, later);
   window.addEventListener("cw-project-closed", () => { save(); cancelRestore(); loading = true; });
   window.addEventListener("pagehide", save);
 }

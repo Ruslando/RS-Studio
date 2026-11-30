@@ -3,9 +3,10 @@ import { issueId, issueInstanceKey, migrateIgnoredIssues } from './issue-identit
 import { snapshotEdit, commitDiagnostics } from "./edit-history.js";
 import { openDiagnosticMenu } from "./editor-menu.js";
 import { draw } from './repaint.js';
+import { paneValue, setPaneValue } from './artifact-state.js';
 
-export let showIgnoredIssues = false;
-export function setShowIgnoredIssues(value) { showIgnoredIssues = value; S.showIgnoredIssues = value; draw(); }
+export const showIgnored = lane => !!paneValue(lane?.id, 'showIgnored');
+export function setShowIgnored(lane, value) { setPaneValue(lane?.id, 'showIgnored', value); draw(); }
 let categorySource, categoryCache = new Set(), instanceSource, instanceCache = new Set();
 let restoredSource, restoredCache = new Set();
 let laneSource, laneCache = new Set();

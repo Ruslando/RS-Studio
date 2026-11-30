@@ -20,6 +20,7 @@ import { moveViewportTo, stopViewportMotion } from './viewport-motion.js';
 import { stopArtifactPreview } from './artifact-preview.js';
 import { draw } from './repaint.js';
 import { icon } from './icons.js';
+import { paneFold } from './artifact-state.js';
 import { rocksmithEventItems } from './rocksmith-events.js';
 import { RS_EVENT_NAMES } from './section-marker-core.js';
 import { clearMarkerSelection, pickMarker } from './marker-clipboard.js';
@@ -165,12 +166,7 @@ export function initMarkerArtifacts() {
     const body = document.createElement('div'); body.className = 'artifact-panel-body'; body.id = `artifact-${kind}-body`;
     const list = document.createElement('ul'); list.className = 'artifact-list'; list.dataset.markerKind = kind;
     body.append(list); head.append(toggle); root.append(head, body);
-    const sync = () => {
-      toggle.setAttribute('aria-controls', body.id); toggle.setAttribute('aria-expanded', String(!body.hidden));
-      toggle.title = `${body.hidden ? 'Expand' : 'Collapse'} ${label.toLowerCase()}`;
-      toggle.setAttribute('aria-label', toggle.title);
-    };
-    toggle.addEventListener('click', () => { body.hidden = !body.hidden; sync(); }); sync();
+    paneFold(`marker:${kind}`, toggle, body, label.toLowerCase());
     sections.set(kind, {list, count, head, body});
   }
 }

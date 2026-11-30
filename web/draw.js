@@ -3,7 +3,7 @@ import { paintSplitPane } from "./split-view.js";
 import { warningMarks } from './diagnostic-marks.js';
 import { issueInstanceKey } from './issue-identity.js';
 import { rowsFor } from './rocksmith-check.js';
-import { issueIgnored, showIgnoredIssues, issueIgnoreActions } from './issue-state.js';
+import { issueIgnored, showIgnored, issueIgnoreActions } from './issue-state.js';
 import { paintIntensity } from './spectrogram-intensity.js';
 import { paintBarNumber, paintNoteRow } from './timeline-paint.js';
 import { createOverview } from './overview.js';
@@ -440,7 +440,7 @@ function collectFrameDiagnostics() {
     collectStacks(lane, counts, badges);
     const ignored = frameIssues.get(lane).filter(i => i.kind === 'stack' && issueIgnored(lane, i));
     for (const issue of ignored) for (const note of issue.notes) ignoredStackNotes.add(note);
-    for (const [note, count] of counts) if (showIgnoredIssues || !ignoredStackNotes.has(note)) stackCount.set(note, count);
+    for (const [note, count] of counts) if (showIgnored(lane) || !ignoredStackNotes.has(note)) stackCount.set(note, count);
     // Ignoring the warning suppresses its warning color and tooltip, but the
     // count still tells the editor that more than one note occupies this bar.
     stackBadges.push(...badges.map(b => ({...b, ignored: !counts.has(b.note) || ignoredStackNotes.has(b.note)})));
@@ -513,7 +513,7 @@ function paintLaneNote(n, context) {
     const crossY = drop ? y - drop : y;
     omittedCrosses.push({ x, y: crossY, w, h: rowH + drop + dip, alpha: laneAlpha });
   }
-  if (outOfFretboardRange(n.pitch, tuning, laneFretCount(lane)) && (showIgnoredIssues || !issueIgnored(lane, {id: 'editor.note.outOfRange', notes: [n]})))
+  if (outOfFretboardRange(n.pitch, tuning, laneFretCount(lane)) && (showIgnored(lane) || !issueIgnored(lane, {id: 'editor.note.outOfRange', notes: [n]})))
     outOfRange.push({ x, y: drop ? y - drop : y, w, h: rowH + drop + dip, alpha: laneAlpha * (issueIgnored(lane, {id: 'editor.note.outOfRange', notes: [n]}) ? .35 : 1) });
   sctx.restore();
 }
@@ -605,7 +605,7 @@ function paintReferenceMarks(frameIssues) {
     const [, laneId, ref, i] = String(issue.target || "").split(":");
     if (!issue.target?.startsWith("reference:") || laneId !== lane.id) continue;
     const ignored = issueIgnored(lane, issue);
-    if (ignored && !showIgnoredIssues) continue;
+    if (ignored && !showIgnored(lane)) continue;
     const badge = S.refBadges?.find(b => b.lane === lane && String(b.ref) === ref && String(b.i) === i);
     if (!badge) continue;
     sctx.save(); if (ignored) sctx.globalAlpha = .35;
@@ -637,7 +637,7 @@ function paintDiagnosticMarks(vx0, vx1, frameIssues) {
   for (const lane of S.state.lanes) {
     if (!laneShown(lane)) continue;
     for (const issue of frameIssues.get(lane)) {
-      if (!issue.notes?.length || (!showIgnoredIssues && issueIgnored(lane, issue))) continue;
+      if (!issue.notes?.length || (!showIgnored(lane) && issueIgnored(lane, issue))) continue;
       const ignored = issueIgnored(lane, issue);
       const tip = { title: issue.title, body: issue.help, tone: issue.tone, diagnostic: {lane, issue}, ignored };
       const n = issue.notes[0];
@@ -661,7 +661,7 @@ function paintDiagnosticMarks(vx0, vx1, frameIssues) {
       if (!note.bend || xOf(note.end) < vx0 || xOf(note.start) > vx1) continue;
       for (const [slot, { x, y, count }] of stackedBendPoints(note).entries()) {
         const diagnostic = frameIssues.get(lane).find(i => i.kind === 'bendStack' && i.notes.includes(note) && (i.slot || 0) === slot);
-        if (diagnostic && !showIgnoredIssues && issueIgnored(lane, diagnostic)) continue;
+        if (diagnostic && !showIgnored(lane) && issueIgnored(lane, diagnostic)) continue;
         sctx.save(); if (diagnostic && issueIgnored(lane, diagnostic)) sctx.globalAlpha *= .35;
         const cx = x + 10, cy = y - 10;
         sctx.beginPath(); sctx.arc(cx, cy, 7.5, 0, Math.PI * 2);

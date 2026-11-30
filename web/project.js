@@ -442,6 +442,7 @@ function restoreLoadedProjectView(data, preferSavedView) {
   const v = { ...(live ? { ...live, stem: live.stemId, activeLane: live.laneId } : {}),
     ...(data.view || {}), ...(preferSavedView ? savedView(data.job, data.viewKey) || {} : {}) };
   S.state.viewIntensity = Array.isArray(v.intensity) ? v.intensity : [0, 100];
+  S.state.paneView = v.paneView && typeof v.paneView === 'object' ? { ...v.paneView } : {};
   S.state.specView = typeof v.spectrogram === 'string' ? v.spectrogram : 'fine';
   S.state.specSharp = !!v.sharp;
   S.zoomX = clamp(+v.zoomX || 1, ZOOM_MIN_X, ZOOM_MAX_X);

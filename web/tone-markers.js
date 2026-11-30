@@ -1,4 +1,4 @@
-import { issueIgnored, showIgnoredIssues, openIssueMenu } from './issue-state.js';
+import { issueIgnored, showIgnored, openIssueMenu } from './issue-state.js';
 import { paintDragGhost, paintMarkerFlag, paintWarningSymbol } from "./canvas-components.js";
 import { placeFloating } from "./floating-position.js";
 import { markerIssues } from "./rocksmith-check.js";
@@ -175,7 +175,7 @@ export function drawToneMarkers() {
     const x = xOf(normalized.t), text = tonePresetLabel(normalized.tone, normalized.toneData, presets);
     const problem = {id: 'marker.tone-preset-missing', target: `tone:${lane.id}:${marker.id}`};
     const issues = markerIssues(lane, marker.id);
-    const missing = issues.length > 0 || (tonePresetMissing(normalized.tone, presets, normalized.toneData) && (showIgnoredIssues || !issueIgnored(lane, problem)));
+    const missing = issues.length > 0 || (tonePresetMissing(normalized.tone, presets, normalized.toneData) && (showIgnored(lane) || !issueIgnored(lane, problem)));
     const ignored = issues.length ? issues.every(issue => issueIgnored(lane, issue)) : issueIgnored(lane, problem);
     // 11/700, the same as every other flag: three rails were drawing at 9, 10
     // and 11, all three in a font the app stopped loading in pass 1.

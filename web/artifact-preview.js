@@ -7,11 +7,12 @@ import { toast } from "./notify.js";
 import { laneClock } from "./reference-clock.js";
 import { noteBounds, notesInBox, occurrenceBox, shiftOf } from "./references.js";
 import { PAINT } from "./stage-paint.js";
+import { paneValue, setPaneValue } from "./artifact-state.js";
 import { S } from "./store.js";
 import { dpr, fmtTime, noteName } from "./util.js";
 
 let audition = null;
-const previews = new Map(), positions = new Map();
+const previews = new Map();
 import { motifGroups, motifLabel } from './motifs.js';
 import { artifactName as names } from './artifact-names.js';
 const artifactName = preview => names(preview.motif ? 'motif' : 'reference', preview.lane, preview.ref);
@@ -24,7 +25,7 @@ function groupFor(lane, preview) {
 }
 const memberNotes = (preview, box, lane = preview.lane) => preview.motif
   ? motifGroups(lane.notes).get(preview.ref) || [] : notesInBox(box, lane.notes);
-const refKey = (lane, ref) => `${lane.id}:${ref}`;
+const instanceName = preview => `instance:${preview.motif ? 'motif' : 'reference'}:${preview.ref}`;
 
 function syncPreviewState(preview, playing) {
   preview.root.toggleAttribute('data-playing', playing);
@@ -55,8 +56,8 @@ function updateOccurrence(preview) {
   preview.lane = lane;
   preview.geometry = JSON.stringify([group, S.state.duration]);
   const occurrences = group.anchors.map((anchor, index) => ({anchor, index})).sort((a,b) => a.anchor-b.anchor);
-  const position = Math.min(positions.get(refKey(lane, ref)) || 0, occurrences.length - 1);
-  positions.set(refKey(lane, ref), position);
+  const position = Math.min(Number(paneValue(lane.id, instanceName(preview))) || 0, occurrences.length - 1);
+  setPaneValue(lane.id, instanceName(preview), position);
   preview.position = position;
   const index = occurrences[position].index, o = preview.motif ? null : occurrenceBox(group, index, laneClock(lane));
   preview.box = preview.motif
@@ -132,9 +133,8 @@ async function playPreview(preview) {
   }
 }
 
-export function resetArtifactPreviews(clearSelection = false) {
+export function resetArtifactPreviews() {
   stopArtifactPreview(); previews.clear();
-  if (clearSelection) positions.clear();
 }
 
 export function referencePreview(lane, ref, moveTo, motif = false) {
@@ -150,7 +150,7 @@ export function referencePreview(lane, ref, moveTo, motif = false) {
   const preview = {lane, ref, motif, root, label, stage, previous, next, play, geometry: '', position: 0, box: null, key: '', image: null};
   const change = delta => {
     stopArtifactPreviewFor(root);
-    positions.set(refKey(lane, ref), preview.position + delta);
+    setPaneValue(preview.lane.id, instanceName(preview), preview.position + delta);
     updateOccurrence(preview); paintArtifactPreviews();
   };
   for (const [button, delta, name] of [[previous,-1,'Previous'],[next,1,'Next']]) {

@@ -23,11 +23,11 @@ import { initMarkerArtifacts, renderMarkerArtifacts, clearMarkerArtifacts, syncM
 import { checkResults } from "./rocksmith-results.js";
 import { initRocksmithIssues, renderRocksmithIssues, scheduleCheck } from './rocksmith-check.js';
 import { PAINT } from './stage-paint.js';
+import { paneFold, paneValue, setPaneValue, syncPaneFolds } from './artifact-state.js';
 
 const rows = new Map();
 let dragged = null;   // the reference or motif being dragged onto the stage
 let pressed = null;   // a row pressed but not yet moved far enough to drag
-const collapsedArtifacts = new Set();
 
 function jumpToReference(lane, ref, index) {
   const group = lane.refBoxes?.[ref];
@@ -57,7 +57,7 @@ function paneKey(markers) {
   const content = $('artifactsContent');
   if (content.inert) return null;
   return [S.state, S.voicingRevision, S.undoStack?.length, S.redoStack?.length, checkResults(), S.spectImg,
-    S.state?.curStem, PAINT.ground, content.clientWidth, JSON.stringify(S.state?.metadata?.rocksmith), S.showIgnoredIssues,
+    S.state?.curStem, PAINT.ground, content.clientWidth, JSON.stringify(S.state?.metadata?.rocksmith), JSON.stringify(S.state?.paneView),
     markers.map(m => `${m.key}@${m.t}:${m.name}:${m.issue?.title || ''}`).join('|'),
     ...(S.state?.editLanes || []).flatMap(l => [l.id, l.active, l.visible, l.locked, l.name, l.color, l.notes, l.notes.length,
       l.instrument, l.tuning, l.customTuning, l.capo, l.rocksmithArrangement, l.timing,
@@ -72,6 +72,7 @@ export function renderArtifacts() {
   const key = paneKey(markers);
   if (!key || sameKey(key, shownKey)) return;
   shownKey = key;
+  syncPaneFolds();
   const references = [], motifs = [];
   if (S.state) {
     // Only the active layer's artifacts: the pane follows the edit target.
@@ -113,7 +114,6 @@ export function renderArtifacts() {
       const currentLane = S.state?.editLanes.find(item => item.id === lane.id);
       if (canEditLane(currentLane)) beginArtifactRename(kind, currentLane, ref, name.getBoundingClientRect());
     });
-    const key = rowKey;
     row.dataset[kind] = String(ref);
     // The whole head is the disclosure, like a sidebar section header.
     const toggle = document.createElement('button'); toggle.type = 'button';
@@ -150,14 +150,14 @@ export function renderArtifacts() {
     occurrences.id = `artifact-occurrences-${kind}-${lane.id}-${ref}`;
     toggle.setAttribute('aria-controls', occurrences.id);
     const syncCollapse = () => {
-      const collapsed = collapsedArtifacts.has(key);
+      const collapsed = !!paneValue(lane.id, `closed:${kind}:${ref}`);
       occurrences.hidden = collapsed;
       if (collapsed) stopArtifactPreviewFor(occurrences);
       toggle.setAttribute('aria-expanded', String(!collapsed));
       toggle.title = `${collapsed ? 'Expand' : 'Collapse'} ${name.textContent}`;
     };
     toggle.addEventListener('click', () => {
-      if (collapsedArtifacts.has(key)) collapsedArtifacts.delete(key); else collapsedArtifacts.add(key);
+      setPaneValue(lane.id, `closed:${kind}:${ref}`, !paneValue(lane.id, `closed:${kind}:${ref}`));
       syncCollapse();
     });
     syncCollapse();
@@ -325,22 +325,14 @@ export function init_artifacts() {
   initArtifactsPanel();
   initMarkerArtifacts();
   initRocksmithIssues();
-  for (const [toggleId, bodyId, name] of [['artifactReferencesToggle','artifactReferencesBody','references'],['artifactMotifsToggle','artifactMotifsBody','motifs']]) {
-    $(toggleId).addEventListener('click', () => {
-      const button = $(toggleId), body = $(bodyId);
-      body.hidden = !body.hidden;
-      if (body.hidden) stopArtifactPreview();
-      button.setAttribute('aria-expanded', String(!body.hidden));
-      button.title = `${body.hidden ? 'Expand' : 'Collapse'} ${name}`;
-      button.setAttribute('aria-label', button.title);
-    });
-  }
+  for (const [toggleId, bodyId, name] of [['artifactReferencesToggle','artifactReferencesBody','references'],['artifactMotifsToggle','artifactMotifsBody','motifs']])
+    paneFold(name, $(toggleId), $(bodyId), name, stopArtifactPreview);
   audio.addEventListener("play", stopArtifactPreview);
   window.addEventListener("cw-transport", event => { if (event.detail === "play") stopArtifactPreview(); });
   const clear = () => {
     shownKey = null;
     clearMarkerArtifacts();
-    resetArtifactPreviews(true); rows.clear(); collapsedArtifacts.clear(); $('artifactList').replaceChildren(); $('motifList').replaceChildren();
+    resetArtifactPreviews(); rows.clear(); $('artifactList').replaceChildren(); $('motifList').replaceChildren();
   };
   window.addEventListener('cw-project-opened', () => { clear(); renderArtifacts(); });
   window.addEventListener('cw-project-closed', clear);

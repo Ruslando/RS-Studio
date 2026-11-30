@@ -50,8 +50,15 @@ const env = vm.createContext({checkResults: () => env.results || new Map(), S, i
 function load(file, expose) {
   const source = readFileSync(new URL(`../../web/${file}.js`, import.meta.url), 'utf8')
     .replace(/^import[\s\S]*?;\s*$/gm, '').replace(/\bexport /g, '');
-  vm.runInContext(source + `;globalThis.${expose} = {${expose === 'stateApi' ? 'setIssueIgnored, setCategoriesIgnored, setLaneKindsIgnored, issueIgnored, setShowIgnoredIssues, openIssueMenu, issueIgnoreActions, restoreIssues, exportIssueIgnores' : 'rowsFor, rocksmithIssueKinds, initRocksmithIssues, renderRocksmithIssues'}};`, env);
+  const names = {
+    paneApi: 'paneValue, setPaneValue, paneFold, syncPaneFolds',
+    stateApi: 'setIssueIgnored, setCategoriesIgnored, setLaneKindsIgnored, issueIgnored, showIgnored, setShowIgnored, openIssueMenu, issueIgnoreActions, restoreIssues, exportIssueIgnores',
+    listApi: 'rowsFor, rocksmithIssueKinds, initRocksmithIssues, renderRocksmithIssues',
+  }[expose];
+  // Each module in its own scope, as in the app; what it exports is shared by name.
+  vm.runInContext(`(() => {${source};globalThis.${expose} = {${names}};Object.assign(globalThis, globalThis.${expose});})()`, env);
 }
+load('artifact-state', 'paneApi');
 load('issue-state', 'stateApi');
 load('rocksmith-check', 'listApi');
 const {stateApi: state, listApi: list} = env;
@@ -107,7 +114,7 @@ actions[0].fn(); // reveal ignored through the actual header menu
 list.renderRocksmithIssues();
 warningHeader.children.at(-1).onclick();
 assert.equal(actions[0].label, '\u2713 Show ignored');
-state.setShowIgnoredIssues(true); list.renderRocksmithIssues();
+state.setShowIgnored(lane, true); list.renderRocksmithIssues();
 assert.equal(warningList.children[0].children[1].children.length, 2, 'show ignored restores access');
 state.setIssueIgnored(lane, issues[0], true, false);
 assert.equal(state.issueIgnored(lane, issues[0]), true, 'restoring category preserves individual acknowledgement');
@@ -124,7 +131,7 @@ state.setCategoriesIgnored(['editor.adapt.ghost', 'editor.note.stack'], true);
 assert.equal(commits, beforeBulk + 1);
 state.setCategoriesIgnored(['editor.adapt.ghost', 'editor.note.stack'], true);
 assert.equal(commits, beforeBulk + 1);
-state.setShowIgnoredIssues(false);
+state.setShowIgnored(lane, false);
 lane.notes = []; S.voicingRevision++;
 list.renderRocksmithIssues();
 assert.equal(warningHeader.classList.contains('is-empty'), true);
@@ -230,7 +237,7 @@ env.testIssues = [
 ];
 vm.runInContext('results = new Map([["a", {issues: testIssues}], ["b", {issues: [testIssues[1]]}]]);', env);
 state.setCategoriesIgnored(['I01', 'I35', 'export.test-note'], true);
-state.setShowIgnoredIssues(false);
+state.setShowIgnored(lane, false);
 list.renderRocksmithIssues();
 assert.equal(warningHeader.children[0].children.at(-1).textContent, '0 (2 ignored)');
 for (const [index, tone, count] of [[2, 'warning', 2], [0, 'error', 1], [4, 'note', 1]]) {
