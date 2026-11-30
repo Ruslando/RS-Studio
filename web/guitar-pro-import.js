@@ -255,7 +255,7 @@ async function importScore(selected, fresh) {
       timing: timingIdOf(lane), projection: gpProjectionSignature(lane) };
   });
   S.state.editLanes = [...base, ...imported];
-  S.state.comments = [...(S.state.comments || []), ...textComments(imported, S.state.comments)];
+  for (const lane of imported) lane.comments = [...(lane.comments || []), ...textComments(lane)];
   dedupeIds();   // the same file again brings the same layer and note ids; the new copies get fresh ones
   syncTiming();   // live: the first imported layer's timing
   if (!own) { installImportedScoreBars(converted); applyImportedGrid(converted.grid); }

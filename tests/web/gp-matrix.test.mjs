@@ -38,14 +38,14 @@ console.log(`gp-matrix: ok (${rows.length} cases)`);
   console.log("gp-matrix: fingers ok");
 }
 
-// The file's texts come in as song comments, over the beat's highest note.
+// A track's texts come in as its layer's comments, over the beat's highest note.
 {
   const { textComments } = await import("../../web/guitar-pro-core.js");
   const lane = { notes: [{ start: 1, pitch: 50 }, { start: 1, pitch: 57 }, { start: 3, pitch: 45 }],
     scoreText: [{ t: 1, text: "riff" }, { t: 2.8, text: "rest" }, { t: 4, chord: "Am" }] };
-  const made = textComments([lane]);
+  const made = textComments(lane);
   assert.deepEqual(made.map((c) => [c.t, c.pitch, c.text]), [[1, 57, "riff"], [2.8, 45, "rest"]]);
-  assert.deepEqual(textComments([lane], made), [], "the same file again adds no copies");
+  assert.deepEqual(textComments({ ...lane, comments: made }), [], "the same texts again add no copies");
   console.log("gp-matrix: text comments ok");
 }
 

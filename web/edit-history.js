@@ -28,7 +28,6 @@ function structureSnapshot() {
     tempoMap: cloneJson(S.state.tempoMap),
     scoreBars: cloneJson(S.state.scoreBars),
     sectionMarkers: cloneJson(S.state.sectionMarkers),
-    comments: cloneJson(S.state.comments || []),
     scoreDuration: S.state.scoreDuration,
     duration: S.state.duration,
     projectStart: S.state.projectStart,
@@ -75,7 +74,8 @@ export function snapshotEdit() {
     // The capo too: moving it rewrites every fret, and those frets are undone above.
     snap.capo[l.id] = Number(l.capo) || 0;
     // Tone and phrase markers: a tempo change re-times them along with the notes.
-    snap.marks[l.id] = { tone: cloneJson(l.toneMarkers), phrase: cloneJson(l.phraseBoundaries), crowd: cloneJson(l.crowdEvents || []) };
+    snap.marks[l.id] = { tone: cloneJson(l.toneMarkers), phrase: cloneJson(l.phraseBoundaries), crowd: cloneJson(l.crowdEvents || []),
+      comment: cloneJson(l.comments || []) };
     snap.ui[l.id] = { visible: l.visible, muted: l.muted, _autoMuted: !!l._autoMuted, locked: l.locked,
       tablatureEnabled: l.tablatureEnabled !== false, volume: normLayerVolume(l.volume) };
   }
@@ -154,7 +154,6 @@ function restore(snap) {
     S.state.tempoMap = cloneJson(snap.structure.tempoMap);
     S.state.scoreBars = cloneJson(snap.structure.scoreBars);
     S.state.sectionMarkers = cloneJson(snap.structure.sectionMarkers);
-    if (snap.structure.comments) S.state.comments = cloneJson(snap.structure.comments);
     S.state.scoreDuration = snap.structure.scoreDuration;
     S.state.projectStart = snap.structure.projectStart;
     if (snap.structure.duration != null) S.state.duration = snap.structure.duration;
@@ -186,6 +185,7 @@ function restore(snap) {
       l.toneMarkers = cloneJson(snap.marks[l.id].tone);
       l.phraseBoundaries = cloneJson(snap.marks[l.id].phrase);
       l.crowdEvents = cloneJson(snap.marks[l.id].crowd || []);
+      l.comments = cloneJson(snap.marks[l.id].comment || []);
     }
     const ui = snap.ui && snap.ui[l.id];
     if (ui) {

@@ -135,7 +135,6 @@ function projectBody() {
     // The project's own grid, sections and bars are the SONG's timing — whichever
     // layer is active; layers with their own timing save theirs under `timings`.
     sectionMarkers: normalizeSectionMarkers(song.sectionMarkers || [], Number(S.state.duration) || Infinity),
-    comments: normalizeComments(S.state.comments),
     scoreBars: (song.scoreBars || []).map((bar) => ({ ...bar })),
     timings: timingsForSave(),
     scoreDuration: Number(S.state.scoreDuration) || Number(S.state.duration) || 1,
@@ -374,6 +373,12 @@ export function mapLane(l, startAt = 0) {
 let projectVisuals = Promise.resolve();
 export const waitForProjectVisuals = () => projectVisuals;
 
+// Before project format 2 comments were the song's: the first layer takes them.
+function adoptSongComments(lanes, comments) {
+  const song = normalizeComments(comments);
+  if (lanes[0] && song.length) lanes[0].comments = [...(lanes[0].comments || []), ...song];
+}
+
 // Restore file-owned structure before replacing the currently open state.
 function restoredProjectStructure(data) {
   // 2. score structure. The imported file's bars stand in for the song's only while
@@ -417,7 +422,6 @@ function restoredProjectState(data, { sourceLanes, coveredBars, restoredSections
     metadata: normalizeMetadata(data.metadata || {}),
     tuning: { estimate: null, reference: 0, shift: 0, ...data.tuning },   // cents from A440 (server.py _tuning)
     sectionMarkers: restoredSections,
-    comments: normalizeComments(data.comments),
     timings: loadTimings(data.timings, Number(data.songEnd) || Number(data.duration) || Number(data.scoreDuration),
       Number(data.duration) || Number(data.scoreDuration) || Infinity),
     scoreBars: coveredBars,
@@ -486,7 +490,8 @@ function renderLoadedProjectWarnings(data, idsRepaired) {
 }
 
 export async function applyProject(data, { preferSavedView = true, retainEdits = false } = {}) {
-  if (retainEdits) data = { ...data, ...projectBody() };
+  // The kept edits already hold any comments an older file still lists for the song.
+  if (retainEdits) data = { ...data, ...projectBody(), comments: [] };
   beginProjectView();
   try { await loadPresetFolderData(); }
   catch (error) { console.warn("Tone presets could not be loaded", error); }
@@ -501,6 +506,7 @@ export async function applyProject(data, { preferSavedView = true, retainEdits =
   // 4. Publish the payload-derived state before repairing ids and restoring views.
   S.state = restoredProjectState(data, structure);
   S.state.restoreFileView = !preferSavedView;
+  adoptSongComments(S.state.editLanes, data.comments);
   // 5. ids
   syncUidPastLoaded();   // bump uid past loaded ids so new notes/lanes never collide
   const idsRepaired = dedupeIds();   // heal duplicate ids baked in by the old uid bug

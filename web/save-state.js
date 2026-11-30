@@ -2,7 +2,7 @@
 // Dirty = the content that only persists on an explicit Save (notes, grid, and
 // mixer settings) has diverged from the last saved/loaded baseline. View state
 // (zoom/stem/speed) is deliberately excluded so panning or zooming never reads
-// as "unsaved". Comments and diagnostic acknowledgements are authored content.
+// as "unsaved". Diagnostic acknowledgements are authored content.
 // Project details use their own Save changes action; audio assets persist
 // independently of note edits.
 let savedSig = null, savedContent = null;
@@ -14,7 +14,7 @@ export function configureSaveState(dependencies) { services = dependencies; }
 
 function content(b) {
   return { editLanes: b.editLanes.map(({ active, ...lane }) => lane), grid: b.grid, sectionMarkers: b.sectionMarkers, timings: b.timings,
-    comments: b.comments, diagnostics: Object.fromEntries(['ignoredIssues', 'ignoredLaneIssues', 'ignoredInstances', 'restoredInstances']
+    diagnostics: Object.fromEntries(['ignoredIssues', 'ignoredLaneIssues', 'ignoredInstances', 'restoredInstances']
       .map(key => [key, b.metadata?.rocksmith?.[key] || []])), scoreBars: b.scoreBars, scoreDuration: b.scoreDuration,
     projectStart: b.projectStart, stemSettings: b.stemSettings, mix: b.mix };
 }

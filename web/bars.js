@@ -100,6 +100,7 @@ export function retimeSpan(lanes, sectionMarkers, dur, minCell, t0, t1, oldBpm, 
     retimeMarks(lane.toneMarkers);
     retimeMarks(lane.phraseBoundaries);
     retimeMarks(lane.crowdEvents);
+    retimeMarks(lane.comments);
   }
   retimeMarks(sectionMarkers);
   return spilled;

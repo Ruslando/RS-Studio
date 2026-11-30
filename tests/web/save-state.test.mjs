@@ -25,7 +25,7 @@ withoutDirtying(() => false);
 assert.equal(isDirty(), false, 'a no-op does not change save state');
 body.editLanes[0].active = true;
 assert.equal(isDirty(), false, 'active layer is workspace state');
-body.comments = [{ t: 1, text: 'Remember this' }];
+body.editLanes[0].comments = [{ t: 1, text: 'Remember this' }];
 assert.equal(isDirty(), true, 'comments require a project save');
 markSaved();
 body.metadata = { rocksmith: { ignoredIssues: ['I01'] } };

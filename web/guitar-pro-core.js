@@ -46,18 +46,18 @@ export function gpProjectionSignature(lane) {
 // JSON, gzipped and base64'd so it is saved inside the layer. `full` is the file's
 // score as parsed JSON (JsonConverter.scoreToJson), made once per import.
 // ponytail: alphaTab's JSON is version-specific; a vendored alphaTab update must read the old one.
-// The file's texts as song comments (comments.js), over the highest note the beat
-// plays, or the note nearest in time on a rest. One already there is not added again.
-export function textComments(lanes, existing = []) {
-  const have = new Set(existing.map((c) => `${c.t}|${c.text}`));
+// A layer's texts from the file as its comments (comments.js), over the highest note
+// the beat plays, or the note nearest in time on a rest. One already there is not added again.
+export function textComments(lane) {
+  const have = new Set((lane.comments || []).map((c) => `${c.t}|${c.text}`));
   const out = [];
-  for (const lane of lanes) for (const item of lane.scoreText || []) {
+  for (const item of lane.scoreText || []) {
     if (!item.text || !lane.notes.length || have.has(`${item.t}|${item.text}`)) continue;
     const onBeat = lane.notes.filter((n) => Math.abs(n.start - item.t) < 1e-6);
     const pitch = onBeat.length ? Math.max(...onBeat.map((n) => n.pitch))
       : lane.notes.reduce((a, b) => Math.abs(b.start - item.t) < Math.abs(a.start - item.t) ? b : a).pitch;
     have.add(`${item.t}|${item.text}`);
-    out.push({ id: `comment_gp_${Date.now().toString(36)}_${out.length}`, t: item.t, pitch, text: item.text });
+    out.push({ id: `comment_gp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`, t: item.t, pitch, text: item.text });
   }
   return out;
 }

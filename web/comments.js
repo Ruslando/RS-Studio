@@ -1,8 +1,11 @@
-// Free comments on the spectrogram. Each sits at a grid time and a pitch row
-// (S.state.comments: { id, t, pitch, text }), belongs to the song rather than a
-// layer, and is listed under Artifacts (marker-artifacts.js).
+// Free comments on the spectrogram. Each sits at a grid time and a pitch row and
+// belongs to one layer (lane.comments: { id, t, pitch, text }): it shows while that
+// layer is the active one, and is listed under Artifacts (marker-artifacts.js).
+// A lane marker like phrases and tones, so saving and retiming carry it along.
 import { paintDragGhost, paintMarkerFlag } from './canvas-components.js';
-import { clearDragGhost, dragGhostTime, setDragGhost } from './marker-rails.js';
+import { normalizeComments } from './comment-core.js';
+import { canEditLane, laneShown } from './lane-state.js';
+import { clearDragGhost, dragGhostTime, registerLaneField, setDragGhost } from './marker-rails.js';
 import { stageUi } from './constants.js';
 import { $, scroll, sctx, stage } from './dom.js';
 import { commit, snapshotEdit, STATE_RESTORED } from "./edit-history.js";
@@ -12,13 +15,16 @@ import { placeFloating } from './floating-position.js';
 import { registerEscapeLayer, ESC_DEPTH } from './escape-stack.js';
 import { refreshSaveState } from "./save-state.js";
 import { draw } from './repaint.js';
+import { toast } from './notify.js';
 import { PAINT } from './stage-paint.js';
 import { S } from './store.js';
 
 const H = 20, MAX_W = 220;
 let rects = [], editing = null;
 
-const comments = () => (S.state.comments ||= []);
+const activeLane = () => S.state?.editLanes?.find(lane => lane.active);
+const laneOf = comment => S.state?.editLanes?.find(lane => lane.comments?.includes(comment));
+const editable = lane => !!lane && canEditLane(lane);
 const clampTime = t => Math.max(0, Math.min(Number(S.state.duration) || Infinity, snap(Math.max(0, t))));
 const toCanvas = (clientX, clientY) => {
   const r = stage.getBoundingClientRect();
@@ -28,11 +34,12 @@ export const commentAt = (x, y) => rects.findLast(r => x >= r.x0 && x <= r.x1 &&
 
 export function drawComments() {
   rects = [];
-  if (!S.state?.comments?.length) return;
+  const lane = activeLane();
+  if (!lane?.comments?.length || !laneShown(lane)) return;
   const left = scroll.scrollLeft, right = left + scroll.clientWidth;
   sctx.save();
   sctx.font = stageUi(11, 600); sctx.textBaseline = 'middle';
-  for (const comment of S.state.comments) {
+  for (const comment of lane.comments) {
     let label = comment.text.split('\n')[0] || 'Comment';
     const fits = s => sctx.measureText(s).width + 18 <= MAX_W;
     if (!fits(label)) { while (label && !fits(label + '…')) label = label.slice(0, -1); label += '…'; }
@@ -56,7 +63,7 @@ export function commentMouseDown(event) {
   if (!S.state || event.button !== 0) return false;
   const [x0, y0] = toCanvas(event.clientX, event.clientY);
   const comment = commentAt(x0, y0);
-  if (!comment) return false;
+  if (!comment || !editable(laneOf(comment))) return false;
   event.preventDefault();
   const prev = snapshotEdit(), t0 = comment.t, p0 = comment.pitch;
   let moved = false;
@@ -87,16 +94,19 @@ export function commentMouseDown(event) {
 
 export function addCommentAt(clientX, clientY) {
   if (!S.state) return;
+  const lane = activeLane();
+  if (!editable(lane)) { toast('Unlock the layer to add a comment'); return; }
   const [x, y] = toCanvas(clientX, clientY);
   const prev = snapshotEdit();
   const comment = { id: `comment_${Date.now()}`, t: clampTime(timeAt(x)), pitch: pitchAt(y), text: '' };
-  comments().push(comment);
+  (lane.comments ||= []).push(comment);
   commit(prev);
   openCommentPop(clientX, clientY, comment);
 }
 
 export function openCommentPop(clientX, clientY, comment) {
   closeCommentPop();
+  if (!editable(laneOf(comment))) return;
   editing = comment;
   $('commentText').value = comment.text;
   $('commentPop').hidden = false;
@@ -114,13 +124,15 @@ export function closeCommentPop() {
 }
 
 function removeComment(comment) {
-  if (!S.state?.comments?.includes(comment)) return;
+  const lane = laneOf(comment);
+  if (!lane) return;
   const prev = snapshotEdit();
-  S.state.comments = S.state.comments.filter(c => c !== comment);
+  lane.comments = lane.comments.filter(c => c !== comment);
   commit(prev);
 }
 
 export function initComments() {
+  registerLaneField('comments', { normalize: normalizeComments });
   $('commentText').addEventListener('input', () => {
     if (!editing) return;
     editing.text = $('commentText').value;

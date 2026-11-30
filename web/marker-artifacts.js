@@ -79,12 +79,11 @@ export function markerArtifacts(requestedLane = null) {
           help: "The sound library does not contain this tone preset. Select another preset or import the missing preset." } : null,
       });
     }
+    for (const marker of lane.comments || []) entries.push({
+      key: `comment:${lane.id}:${marker.id}`, kind: 'comment', lane, owner: lane.name,
+      marker, t: marker.t, name: marker.text.split('\n')[0] || 'Comment',
+    });
   }
-  // Comments belong to the song, so they show whichever layer is active.
-  for (const marker of S.state.comments || []) entries.push({
-    key: `comment:${marker.id}`, kind: 'comment', owner: 'Song',
-    marker, t: marker.t, name: marker.text.split('\n')[0] || 'Comment',
-  });
   rocksmithEventItems().forEach((item, index) => entries.push({
     key: `rocksmith:${index}:${item.code}`, kind: 'rocksmith', owner: 'Export', readOnly: true,
     code: item.code, t: item.t, name: item.name || EXPORT_NAMES[item.code] || item.code,
@@ -116,7 +115,7 @@ function actOnMarker(key, edit, target, event) {
   // Commit an open editor while its original timing and layer still own it.
   closeMarkerPop(); closeSectionMarkerPop(); closePhraseMarkerPop(); closeCrowdEventPop(); closeToneMarkerPop(); closeCommentPop();
   const entry = markerArtifacts().find(item => item.key === key);
-  if (!entry || (edit && entry.readOnly) || (edit && ['tone', 'phrase', 'crowd'].includes(entry.kind) && !canEditLane(entry.lane))) return;
+  if (!entry || (edit && entry.readOnly) || (edit && ['tone', 'phrase', 'crowd', 'comment'].includes(entry.kind) && !canEditLane(entry.lane))) return;
   const { lane, kind, marker, timing, t } = entry;
   if (lane) { lane.visible = true; activateLane(lane); renderLanes(); }
   if (!edit) {
@@ -223,7 +222,7 @@ export function renderMarkerArtifacts() {
       // As on the rail: COUNT is a phrase, the ticks keep time like the tempo flags.
       if (entry.kind === 'rocksmith') row.style.setProperty('--mark', `var(${entry.code === 'COUNT' ? '--stage-phrase' : '--stage-marker'})`);
       row.querySelector('.artifact-marker-edit').hidden = !!entry.readOnly;
-      row.querySelector('.artifact-marker-edit').disabled = ['tone', 'phrase', 'crowd'].includes(entry.kind) && !canEditLane(entry.lane);
+      row.querySelector('.artifact-marker-edit').disabled = ['tone', 'phrase', 'crowd', 'comment'].includes(entry.kind) && !canEditLane(entry.lane);
       if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
     });
   }

@@ -1936,7 +1936,8 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#commentPop')).to_be_visible()
         expect(page.locator('#commentText')).to_be_focused()
         page.keyboard.type('Check the bend here')
-        comment = page.evaluate("async () => (await import('/store.js')).S.state.comments[0]")
+        active = "async () => (await import('/store.js')).S.state.editLanes.find(l => l.active)"
+        comment = page.evaluate(f"async () => (await ({active})()).comments[0]")
         self.assertEqual(comment['text'], 'Check the bend here')
         snapped = page.evaluate("async t => (await import('/grid-read.js')).snap(t)", comment['t'])
         self.assertAlmostEqual(comment['t'], snapped, places=6)
@@ -1946,15 +1947,44 @@ class EndToEndTests(unittest.TestCase):
         row = page.locator('[data-marker-key^="comment:"]')
         expect(row.locator('.artifact-name')).to_have_text('Check the bend here')
         page.screenshot(path=str(Path('.runs/comments.png')), full_page=True)
-        body = page.evaluate("async () => { const {S} = await import('/store.js'); return S.state.comments; }")
-        self.assertEqual(len(body), 1)
-        page.keyboard.press('Control+z')
+        # It belongs to the layer it was made on: another layer neither shows nor lists it.
+        first = page.evaluate(f"async () => (await ({active})()).id")
+        page.click("#addLane")
+        page.click("#layerSave")
+        switch = "async id => { const {S} = await import('/store.js'); (await import('/lanes.js')).activateLane(S.state.editLanes.find(l => l.id === id)); }"
+        second = page.evaluate("async () => (await import('/store.js')).S.state.editLanes[1].id")
+        page.evaluate(switch, second)
         expect(row).to_have_count(0)
+        page.evaluate(switch, first)
+        expect(row).to_have_count(1)
+        # Saved and opened again, it is still that layer's, and only that one's.
+        job = page.evaluate("async () => { await (await import('/project.js')).saveProject(); return (await import('/store.js')).S.state.job; }")
+        stored = "async job => { const m = await (await fetch(`/api/projects/${job}`)).json(); return [m.comments, m.editLanes.map(l => l.comments.map(c => c.text))]; }"
+        self.assertEqual(page.evaluate(stored, job), [[], [['Check the bend here'], []]])
+        # A project from before, with the song's own list: the first layer takes it over.
+        page.evaluate("""async () => { const {S} = await import('/store.js'); const project = await import('/project.js');
+            const old = await (await fetch(`/api/projects/${S.state.job}`)).json();
+            old.editLanes.forEach(lane => { delete lane.comments; });
+            old.comments = [{ id: 'comment_old', t: 2, pitch: 52, text: 'From before' }];
+            await project.applyProject(old, { preferSavedView: false }); }""")
+        self.assertEqual(page.evaluate("async () => (await import('/store.js')).S.state.editLanes.map(l => l.comments.map(c => c.text))"),
+                         [['From before'], []])
+        page.evaluate("async job => { await (await import('/project.js')).loadCached(job); }", job)
+        expect(row).to_have_count(1)
+        # Adding it can still be undone.
+        page.mouse.click(x, y + 60, button='right')
+        page.locator('.ctxmenu-item', has_text='Add comment').click()
+        page.keyboard.type('Second thought')
+        page.keyboard.press('Escape')
+        expect(row).to_have_count(2)
+        page.keyboard.press('Control+z')
+        expect(row).to_have_count(1)
         # An empty comment is removed when closed.
         page.mouse.click(x, y, button='right')
         page.locator('.ctxmenu-item', has_text='Add comment').click()
         page.keyboard.press('Escape')
-        self.assertEqual(page.evaluate("async () => (await import('/store.js')).S.state.comments.length"), 0)
+        expect(row).to_have_count(1)
+        self.assertEqual(page.evaluate(f"async () => (await ({active})()).comments.length"), 1)
 
     def test_drawing_search_range_five_is_removed_and_migrated(self):
         page = self.page

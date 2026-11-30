@@ -224,7 +224,7 @@ def _read_manifest(job: str) -> dict:
 # lose or misread something a save now contains: older apps then warn before
 # saving over what they don't understand, and save only once the user agrees.
 # Missing means a project from before the number existed (0).
-PROJECT_FORMAT = 1
+PROJECT_FORMAT = 2   # 2: comments belong to layers; an older app would drop them
 NEWER_FORMAT_DETAIL = ("This project was saved by a newer version of RS Studio. "
                        "Saving it here may lose what this version doesn't support.")
 
@@ -490,8 +490,8 @@ def _save_payload_into_manifest(job: str, payload: dict, overwrite: bool) -> dic
         m["scoreBars"] = payload["scoreBars"]
     if "sectionMarkers" in payload and isinstance(payload.get("sectionMarkers"), list):
         m["sectionMarkers"] = payload["sectionMarkers"]
-    if isinstance(payload.get("comments"), list):   # free spectrogram comments (web/comments.js)
-        m["comments"] = payload["comments"]
+    if payload.get("editLanes"):   # they carry the comments now; the song's old list is done with
+        m.pop("comments", None)
     # Layers with their own tempo/sections (web/timing.js); the song's stay in grid & co.
     if isinstance(payload.get("timings"), dict):
         m["timings"] = payload["timings"]
