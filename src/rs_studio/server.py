@@ -49,12 +49,13 @@ import shutil
 import socket
 import sys
 import tempfile
-from threading import Lock
+from threading import Lock, RLock
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 import zipfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -285,6 +286,21 @@ def _write_manifest(job: str, m: dict, *, opening: bool = False, overwrite: bool
         raise
 
 
+# Held while a manifest is read, changed and written back where another request
+# may be doing the same: a save, and the end of a long job. Such a job reads the
+# manifest again then, so what was saved while it ran stays.
+_manifest_lock = RLock()
+
+
+@contextmanager
+def _updating_manifest(job: str):
+    """The manifest as it is now, written back unless the block raises."""
+    with _manifest_lock:
+        current = _read_manifest(job)
+        yield current
+        _write_manifest(job, current)
+
+
 def _find_stem(m: dict, stem: str) -> dict:
     if not ID_RE.match(stem):
         raise HTTPException(status_code=400, detail="Invalid stem id")
@@ -429,6 +445,11 @@ def _tuning(m: dict) -> dict:
 
 
 def _apply_save_payload(job: str, payload: dict, overwrite: bool = False) -> dict:
+    with _manifest_lock:
+        return _save_payload_into_manifest(job, payload, overwrite)
+
+
+def _save_payload_into_manifest(job: str, payload: dict, overwrite: bool) -> dict:
     """Merge an editor-state payload into the on-disk manifest and persist it."""
     m = _read_manifest(job)
     if m.get("tutorial"):
@@ -664,6 +685,16 @@ def _new_recording_tuning(source: Path) -> dict:
     return {"estimate": estimate, "reference": 0.0, "shift": 0.0}
 
 
+def _staging(job_dir: Path):
+    """A folder to take new audio in: nothing of the project changes until it is published."""
+    return tempfile.TemporaryDirectory(prefix=".incoming-", dir=job_dir)
+
+
+def _publish_stem(view: pipeline.StemView, staging, job_dir: Path) -> pipeline.StemView:
+    view, _ = processing._publish((view, None), Path(staging), job_dir)
+    return view
+
+
 def _ingest_full_song(job: str, m: dict, audio: UploadFile, extracted_tags: dict | None = None) -> pipeline.StemView:
     """Store an uploaded full song as the project's source audio and analyze it.
 
@@ -681,17 +712,21 @@ def _ingest_full_song(job: str, m: dict, audio: UploadFile, extracted_tags: dict
     """
     job_dir = _job_dir(job)
     suffix = Path(audio.filename or "input").suffix or ".wav"
-    in_path = job_dir / f"input{suffix}"
-    _save_upload(audio.file, in_path)
-    if extracted_tags is not None:
-        extracted_tags.update(extract_audio_metadata(in_path))
+    with _staging(job_dir) as folder:
+        staging = Path(folder)
+        staged = staging / f"input{suffix}"
+        _save_upload(audio.file, staged)
+        if extracted_tags is not None:
+            extracted_tags.update(extract_audio_metadata(staged))
+        try:
+            view = pipeline.ingest_stem(staged, staging, "mix", "Full song", with_tempo=True)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Could not process the full song: {exc}") from exc
+        view = _publish_stem(view, staging, job_dir)
+    in_path = job_dir / staged.name
     for stale in job_dir.glob("input.*"):
         if stale != in_path:
             stale.unlink(missing_ok=True)
-    try:
-        view = pipeline.ingest_stem(in_path, job_dir, "mix", "Full song", with_tempo=True)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not process the full song: {exc}") from exc
     m["tuning"] = _new_recording_tuning(in_path)
     m["inputRel"] = in_path.name
     m["filename"] = audio.filename
@@ -815,13 +850,10 @@ def _blank_manifest(job_id: str) -> dict:
     }
 
 
-_stem_updates_lock = Lock()
-
-
 def _append_processed_stem(job, job_dir, view, separator=None, part=None):
     # Several upload/separation requests can finish together. Merge into the
     # latest manifest instead of overwriting other newly completed audio.
-    with _stem_updates_lock:
+    with _manifest_lock:
         current = _read_manifest(job)
         entry = _stem_entry(job_dir, view)
         if separator and part:
@@ -933,9 +965,11 @@ def api_project_attach_audio(job: str, audio: UploadFile) -> JSONResponse:
     m["duration"] = view.spectrogram.get("duration") or m.get("scoreDuration")
     m["songEnd"] = view.spectrogram.get("songEnd") or m["duration"]
     m["tempo"] = view.spectrogram.get("tempo") or m.get("tempo")
-    m["saved_at"] = _now()
-    _write_manifest(job, m)
-    return JSONResponse(_response_from_manifest(m))
+    with _updating_manifest(job) as current:
+        for key in ("tuning", "inputRel", "filename", "stems", "duration", "songEnd", "tempo"):
+            current[key] = m.get(key)
+        current["saved_at"] = _now()
+    return JSONResponse(_response_from_manifest(current))
 
 
 @app.post("/api/projects/{job}/stems/separate")
@@ -1118,6 +1152,9 @@ def api_project_tuning(job: str, payload: dict = Body(...)) -> JSONResponse:
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not -limit <= value <= limit:
                 raise HTTPException(status_code=400, detail=f"{key} must be between {-limit} and {limit} cents")
             tuning[key] = _cents(value, limit=limit)
+    changed = [key for key in ("reference", "shift") if key in payload]
+    if payload.get("measure"):
+        changed.append("estimate")
     if tuning["shift"]:
         from .audio_channels import shifted_audio
         job_dir = _job_dir(job)
@@ -1128,9 +1165,9 @@ def api_project_tuning(job: str, payload: dict = Body(...)) -> JSONResponse:
                     shifted_audio(source, tuning["shift"])
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Could not shift the audio: {exc}") from exc
-    m["tuning"] = tuning
-    m["saved_at"] = _now()
-    _write_manifest(job, m)
+    with _updating_manifest(job) as m:   # rendering takes a while
+        m["tuning"] = {**_tuning(m), **{key: tuning[key] for key in changed}}
+        m["saved_at"] = _now()
     response = _response_from_manifest(m)
     return JSONResponse({"tuning": response["tuning"], "stems": response["stems"]})
 
@@ -1312,9 +1349,10 @@ def api_project_cover_url(job: str, payload: dict = Body(...), draft: bool = Fal
     url = _clean_text((payload or {}).get("url"), 4096)
     if not url:
         raise HTTPException(status_code=400, detail="Cover URL is required")
-    m = _read_manifest(job)
+    _read_manifest(job)   # an unknown project fails before the download
     data = _download_cover_url(url)
-    return _store_cover_art(job, m, io.BytesIO(data), _cover_name_from_url(url), draft=draft)
+    with _manifest_lock:
+        return _store_cover_art(job, _read_manifest(job), io.BytesIO(data), _cover_name_from_url(url), draft=draft)
 
 
 @app.delete("/api/projects/{job}/cover")
@@ -1908,37 +1946,44 @@ def api_stem_replace(job: str, stem_id: str, file: UploadFile) -> JSONResponse:
     st = _find_stem(m, stem_id)
     job_dir = _job_dir(job)
     suffix = Path(file.filename or "stem").suffix or ".wav"
-    src_path = job_dir / f"upload_{stem_id}{suffix}"
-    _save_upload(file.file, src_path)
-    # A replace with a different extension used to leave the old upload behind,
-    # one per replace, for the life of the project.
-    for stale in job_dir.glob(f"upload_{stem_id}.*"):
-        if stale != src_path:
-            stale.unlink(missing_ok=True)
-    try:
-        view = pipeline.ingest_stem(src_path, job_dir, stem_id, st["name"])
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not process '{file.filename}': {exc}") from exc
-
-    st["spectrogram"] = view.spectrogram
-    st["audio_rel"] = str(view.audio_path.relative_to(job_dir))
-    st.pop("separation", None)   # a file the user brought, not a separation
     is_master = m["stems"] and m["stems"][0]["id"] == stem_id
-    if is_master:
-        m["duration"] = view.spectrogram.get("duration")
-        m["songEnd"] = view.spectrogram.get("songEnd") or m["duration"]
-        # The new full song is what "separate from full song" means from now on.
-        # It used to keep pointing at the first upload.
-        old = _safe_project_file(job_dir, m.get("inputRel"))
-        # Older portable projects may use playback_mix.opus as their source.
-        # Ingest has just regenerated that same path for the replacement.
-        if old and old not in (src_path.resolve(), view.audio_path.resolve()):
-            old.unlink(missing_ok=True)
-        m["inputRel"] = src_path.name
-        m["filename"] = file.filename or m.get("filename")
-        _drop_separation_cache(job_dir, m)
-        m["tuning"] = _new_recording_tuning(src_path)
-    _write_manifest(job, m)
+    with _staging(job_dir) as folder:
+        staging = Path(folder)
+        staged = staging / f"upload_{stem_id}{suffix}"
+        _save_upload(file.file, staged)
+        try:
+            view = pipeline.ingest_stem(staged, staging, stem_id, st["name"])
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Could not process '{file.filename}': {exc}") from exc
+        tuning = _new_recording_tuning(staged) if is_master else None
+
+        with _updating_manifest(job) as m:
+            _require_writable(m)
+            st = _find_stem(m, stem_id)
+            view = _publish_stem(view, staging, job_dir)
+            src_path = job_dir / staged.name
+            # A replace with a different extension used to leave the old upload behind,
+            # one per replace, for the life of the project.
+            for stale in job_dir.glob(f"upload_{stem_id}.*"):
+                if stale != src_path:
+                    stale.unlink(missing_ok=True)
+            st["spectrogram"] = view.spectrogram
+            st["audio_rel"] = str(view.audio_path.relative_to(job_dir))
+            st.pop("separation", None)   # a file the user brought, not a separation
+            if is_master:
+                m["duration"] = view.spectrogram.get("duration")
+                m["songEnd"] = view.spectrogram.get("songEnd") or m["duration"]
+                # The new full song is what "separate from full song" means from now on.
+                # It used to keep pointing at the first upload.
+                old = _safe_project_file(job_dir, m.get("inputRel"))
+                # Older portable projects may use playback_mix.opus as their source.
+                # Publishing has just replaced that same path with the replacement.
+                if old and old not in (src_path.resolve(), view.audio_path.resolve()):
+                    old.unlink(missing_ok=True)
+                m["inputRel"] = src_path.name
+                m["filename"] = file.filename or m.get("filename")
+                _drop_separation_cache(job_dir, m)
+                m["tuning"] = tuning
 
     spec, audio_url = _cache_busted(job, stem_id)
     resp = {"stem": {"id": stem_id, "name": st["name"], "spectrogram": spec, "audio_url": audio_url}}
@@ -2004,12 +2049,13 @@ def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSON
         # The separated wav just published is the layer's audio now; older uploads go.
         for old in sorted(job_dir.glob(f"upload_{stem_id}.*"), key=lambda p: p.stat().st_mtime_ns)[:-1]:
             old.unlink(missing_ok=True)
-    st["spectrogram"] = view.spectrogram
-    st["audio_rel"] = str(view.audio_path.relative_to(job_dir))
-    st["separation"] = {"backend": backend, "part": part, "source": "layer" if from_layer or from_file else "song"}
-    m["separated"] = True
-    m["separator"] = m.get("separator") or backend
-    _write_manifest(job, m)
+    with _updating_manifest(job) as m:   # the editor stayed usable: it may have saved since
+        st = _find_stem(m, stem_id)
+        st["spectrogram"] = view.spectrogram
+        st["audio_rel"] = str(view.audio_path.relative_to(job_dir))
+        st["separation"] = {"backend": backend, "part": part, "source": "layer" if from_layer or from_file else "song"}
+        m["separated"] = True
+        m["separator"] = m.get("separator") or backend
 
     spec, audio_url = _cache_busted(job, stem_id)
     resp = {"stem": {"id": stem_id, "name": st["name"], "spectrogram": spec, "audio_url": audio_url,
@@ -2183,15 +2229,14 @@ def api_rocksmith(job: str, payload: dict = Body(...)) -> Response:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"CDLC build failed: {exc}") from exc
-    current = _read_manifest(job)
-    # Fixed from now on: renaming the song keeps its key, ids and progress.
-    if not current.get("rocksmithKey"):
-        current["rocksmithKey"] = rs["dlcKey"]
-    current["rocksmithPhraseLevels"] = phrase_levels   # for the next export's comparison
-    meta = _normalize_metadata(None, current.get("metadata"))
-    meta["rocksmith"] = {**(meta.get("rocksmith") or {}), "version": rs_builder._package_version(spec)}
-    current["metadata"] = meta
-    _write_manifest(job, current)
+    with _updating_manifest(job) as current:
+        # Fixed from now on: renaming the song keeps its key, ids and progress.
+        if not current.get("rocksmithKey"):
+            current["rocksmithKey"] = rs["dlcKey"]
+        current["rocksmithPhraseLevels"] = phrase_levels   # for the next export's comparison
+        meta = _normalize_metadata(None, current.get("metadata"))
+        meta["rocksmith"] = {**(meta.get("rocksmith") or {}), "version": rs_builder._package_version(spec)}
+        current["metadata"] = meta
     if _zipped(rs):
         # One zip: the package(s), the Mac one too when asked, and DLC Builder's project folder for them.
         packages = {filename: data}
