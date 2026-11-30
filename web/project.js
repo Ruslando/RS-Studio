@@ -1183,6 +1183,8 @@ function applyStemReplacement(stem, s, warn, duration) {
     // Preserve an authored End section when replacing the recording.
     S.state.sectionMarkers = withEndSection(S.state.sectionMarkers, Number(s.spectrogram.songEnd) || duration, duration);
     layout(); draw();
+    // The server dropped the old recording's tuning: take its answer, every layer's audio with it.
+    setTuning({}).catch((err) => toast(err.message, 6000, "warn"));
   }
   if (warn) toast(warn, 6000, "warn");
 }

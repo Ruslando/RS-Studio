@@ -19,7 +19,8 @@ your saved `.chart` files untouched.
   POST /api/projects/{job}/finalize  - name a draft and make it a real project
   POST /api/projects/{job}/stems/{stem}/rename   - rename a stem in a real project
   POST /api/projects/{job}/stems/{stem}/replace  - swap a stem's audio for an uploaded file
-  POST /api/projects/{job}/stems/{stem}/separate - recreate a stem from the full song in place
+  POST /api/projects/{job}/stems/{stem}/source   - hold a file to separate a stem from
+  POST /api/projects/{job}/stems/{stem}/separate - recreate a stem from the full song or that file
   POST /api/projects/{job}/export   - persist editor state + download a .chart bundle
   POST /api/projects/import         - open a .chart bundle into a fresh cache dir
   POST /api/cache/clear             - delete every cached project under .runs/
@@ -653,6 +654,16 @@ def _save_upload(src, dest: Path, limit: int = _AUDIO_MAX_BYTES) -> None:
         raise
 
 
+def _new_recording_tuning(source: Path) -> dict:
+    """New audio, new recording: an earlier shift was for the old one. The pitch
+    starts at A440; the estimate is only shown, for the user to apply."""
+    try:
+        estimate = pipeline.estimate_tuning(source)
+    except Exception:
+        estimate = None   # best effort, like the tempo: the song still opens at A440
+    return {"estimate": estimate, "reference": 0.0, "shift": 0.0}
+
+
 def _ingest_full_song(job: str, m: dict, audio: UploadFile, extracted_tags: dict | None = None) -> pipeline.StemView:
     """Store an uploaded full song as the project's source audio and analyze it.
 
@@ -681,13 +692,7 @@ def _ingest_full_song(job: str, m: dict, audio: UploadFile, extracted_tags: dict
         view = pipeline.ingest_stem(in_path, job_dir, "mix", "Full song", with_tempo=True)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Could not process the full song: {exc}") from exc
-    try:
-        estimate = pipeline.estimate_tuning(in_path)
-    except Exception:
-        estimate = None   # best effort, like the tempo: the song still opens at A440
-    # New audio, new recording: an earlier shift was for the old one. The pitch
-    # starts at A440; the estimate is only shown, for the user to apply.
-    m["tuning"] = {"estimate": estimate, "reference": 0.0, "shift": 0.0}
+    m["tuning"] = _new_recording_tuning(in_path)
     m["inputRel"] = in_path.name
     m["filename"] = audio.filename
     _drop_separation_cache(job_dir, m)
@@ -1932,6 +1937,7 @@ def api_stem_replace(job: str, stem_id: str, file: UploadFile) -> JSONResponse:
         m["inputRel"] = src_path.name
         m["filename"] = file.filename or m.get("filename")
         _drop_separation_cache(job_dir, m)
+        m["tuning"] = _new_recording_tuning(src_path)
     _write_manifest(job, m)
 
     spec, audio_url = _cache_busted(job, stem_id)
@@ -1941,12 +1947,27 @@ def api_stem_replace(job: str, stem_id: str, file: UploadFile) -> JSONResponse:
     return JSONResponse(resp)
 
 
+@app.post("/api/projects/{job}/stems/{stem_id}/source")
+def api_stem_source(job: str, stem_id: str, file: UploadFile) -> JSONResponse:
+    """Hold a file to separate a layer from. The layer stays as it is until
+    `/separate` with source "file" succeeds."""
+    m = _read_manifest(job)
+    _require_writable(m)
+    _find_stem(m, stem_id)
+    job_dir = _job_dir(job)
+    for stale in job_dir.glob(f"source_{stem_id}.*"):
+        stale.unlink(missing_ok=True)
+    _save_upload(file.file, job_dir / f"source_{stem_id}{Path(file.filename or 'stem').suffix or '.wav'}")
+    return JSONResponse({"ok": True})
+
+
 @app.post("/api/projects/{job}/stems/{stem_id}/separate")
 def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSONResponse:
     """Recreate a stem from the full song with a (possibly different) backend/part,
     overwriting its audio in place (main editor's stem edit panel)."""
     backend = payload.get("backend", "demucs")
     part = payload.get("part", "")
+    from_file = payload.get("source") == "file"     # the one held by /source
     from_layer = payload.get("source") == "layer"   # else the full song
     m = _read_manifest(job)
     _require_writable(m)
@@ -1957,10 +1978,14 @@ def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSON
         raise HTTPException(status_code=400, detail="Unknown separator")
 
     job_dir = _job_dir(job)
+    held = next(job_dir.glob(f"source_{st['id']}.*"), None) if from_file else None
+    if from_file and not held:
+        raise HTTPException(status_code=404, detail="The file to separate from is missing")
     try:
-        if from_layer:
+        if from_file or from_layer:
             view, warn = processing.run(payload.get("progress_id"), pipeline.separate_into_stem, job_dir,
-                                        _layer_audio(job_dir, st), backend, part, stem_id, st["name"], output_dir=job_dir)
+                                        held or _layer_audio(job_dir, st), backend, part, stem_id, st["name"],
+                                        output_dir=job_dir)
         else:
             source = _project_input(job_dir, m, "Full song audio isn't available to separate from")
             view, warn = processing.run(payload.get("progress_id"), pipeline.add_stem, job_dir, source, backend, part, stem_id, output_dir=job_dir)
@@ -1971,10 +1996,13 @@ def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSON
         return JSONResponse(status_code=409, content={"detail": "Operation cancelled", "cancelled": True})
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Separation failed: {exc}") from exc
+    finally:
+        if held:
+            held.unlink(missing_ok=True)
 
     st["spectrogram"] = view.spectrogram
     st["audio_rel"] = str(view.audio_path.relative_to(job_dir))
-    st["separation"] = {"backend": backend, "part": part, "source": "layer" if from_layer else "song"}
+    st["separation"] = {"backend": backend, "part": part, "source": "layer" if from_layer or from_file else "song"}
     m["separated"] = True
     m["separator"] = m.get("separator") or backend
     _write_manifest(job, m)

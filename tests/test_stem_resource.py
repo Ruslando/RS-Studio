@@ -36,6 +36,41 @@ class ReplacedFullSongTests(unittest.TestCase):
             self.assertEqual(m["inputRel"], "upload_mix.wav")
             self.assertEqual(server._project_input(job_dir, m).read_bytes(), b"new source")
 
+    def test_replace_full_song_drops_the_old_recordings_tuning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job_dir = Path(tmp)
+            m = {"tuning": {"estimate": 30.0, "reference": 30.0, "shift": 32.0},
+                 "stems": [{"id": "mix", "name": "Full song", "audio_rel": "playback_mix.opus", "spectrogram": {}}]}
+            view = pipeline.StemView("mix", "Full song", job_dir / "playback_mix.opus", {"duration": 2.0})
+            with patch.object(server, "_read_manifest", return_value=m), \
+                 patch.object(server, "_write_manifest"), \
+                 patch.object(server, "_job_dir", return_value=job_dir), \
+                 patch.object(server, "_cache_busted", return_value=({}, "u")), \
+                 patch.object(server.pipeline, "estimate_tuning", return_value=1.5), \
+                 patch.object(server.pipeline, "ingest_stem", return_value=view):
+                server.api_stem_replace("j", "mix", UploadFile(io.BytesIO(b"new"), filename="song.wav"))
+            self.assertEqual(m["tuning"], {"estimate": 1.5, "reference": 0.0, "shift": 0.0})
+
+    def test_a_failed_separation_from_a_file_leaves_the_layer_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            job_dir = Path(tmp)
+            (job_dir / "upload_bass.wav").write_bytes(b"old layer")
+            stem = {"id": "bass", "name": "Bass", "audio_rel": "playback_bass.opus", "spectrogram": {}}
+            m = {"stems": [{"id": "mix", "name": "Full song"}, stem]}
+            before = dict(stem)
+            with patch.object(server, "_read_manifest", return_value=m), \
+                 patch.object(server, "_write_manifest") as write, \
+                 patch.object(server, "_job_dir", return_value=job_dir), \
+                 patch.object(server.pipeline, "list_separators", return_value=[{"id": "roformer"}]), \
+                 patch.object(server.processing, "run",
+                              side_effect=server.processing.OperationCancelled()):
+                server.api_stem_source("j", "bass", UploadFile(io.BytesIO(b"mix"), filename="mix.flac"))
+                resp = server.api_stem_recreate("j", "bass", {"backend": "roformer", "part": "bass", "source": "file"})
+            self.assertEqual(resp.status_code, 409)
+            self.assertEqual((stem, [p.name for p in job_dir.iterdir()]), (before, ["upload_bass.wav"]))
+            self.assertEqual((job_dir / "upload_bass.wav").read_bytes(), b"old layer")
+            write.assert_not_called()
+
     def test_replace_full_song_then_separate_uses_new_file_and_records_settings(self):
         with tempfile.TemporaryDirectory() as tmp:
             job_dir = Path(tmp)

@@ -66,6 +66,7 @@ class SavePolicyTests(unittest.TestCase):
             ("POST", f"{base}/stems/mix/replace", {"files": file}),
             ("POST", f"{base}/stems/upload", {"files": file}),
             ("POST", f"{base}/stems/bass/separate", {"json": {"part": "bass"}}),
+            ("POST", f"{base}/stems/mix/source", {"files": file}),
             ("POST", "/api/stems/add", {"json": {"job": self.job, "stem": "bass"}}),
             ("POST", f"{base}/cover", {"files": {"file": ("new.png", image.getvalue())}}),
             ("DELETE", f"{base}/cover", {}),

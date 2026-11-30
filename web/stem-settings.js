@@ -315,13 +315,13 @@ function failStemEdit(stem, message) {
   }
 }
 
-// `file`: separate from an audio file the user picks. It becomes the layer's
-// audio first, then is separated as "this layer's audio".
+// `file`: separate from an audio file the user picks. The server only holds it:
+// cancelling or failing leaves the layer's audio as it was.
 async function startStemEditSeparate(file = null) {
   const stem = stemEditTarget;
   const state = S.state;   // drop the result if another project opens mid-separation
   const backend = stemEditBackend, part = stemEditPart;
-  const source = file ? "layer" : "song";
+  const source = file ? "file" : "song";
   stemEditState = "working";
   stemEditWorkLabel = `Separating with ${backendLabel(backend)}…`;
   stemEditError = null;
@@ -331,7 +331,7 @@ async function startStemEditSeparate(file = null) {
     if (file) {
       const fd = new FormData();
       fd.append("file", file);
-      await uploadRequest(`/api/projects/${state.job}/stems/${stem.id}/replace`, fd, "Uploading audio", file.name);
+      await uploadRequest(`/api/projects/${state.job}/stems/${stem.id}/source`, fd, "Uploading audio", file.name);
       if (S.state !== state) return;
     }
     const data = await operationRequest(
