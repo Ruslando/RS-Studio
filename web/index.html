@@ -423,7 +423,7 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
                       <span data-ui-icon="fit" aria-hidden="true"></span>
                     </button>
                   </div></div>
-                  <div class="stage-channel-row" title="The silence the Rocksmith export puts in front of the song, shown before its start. It follows the export's Leading silence, and is never shorter than two measures for the count-in."><span id="stageLeadInLabel">Leading silence</span>
+                  <div class="stage-channel-row" title="The silence the Rocksmith export puts in front of the song, shown before its start. It is always at least ten seconds, and never shorter than two measures for the count-in."><span id="stageLeadInLabel">Leading silence</span>
                     <input type="checkbox" id="stageLeadIn" aria-labelledby="stageLeadInLabel" />
                   </div>
                 </div>
@@ -1291,10 +1291,6 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
           <label class="field-group block" title="Your name as the package's author, shown by CustomsForge Song Manager.">Author
             <input type="text" id="setRsAuthor" maxlength="100" autocomplete="name" />
           </label>
-          <div class="field-group block is-narrow" title="Silence added in front of the song. Never shorter than two measures: the count-in phrase, then the count-in ticks.">
-            <label class="label" for="setRsLeadIn">Leading silence</label>
-            <span class="stepper"><span class="pop-field"><input type="number" id="setRsLeadIn" class="num-4" min="0" max="30" step="0.5" data-stepper /><span class="pop-unit">s</span></span></span>
-          </div>
           <label class="chk"><input type="checkbox" id="setRsDynamicDifficulty" /> Dynamic difficulty</label>
           <label class="chk"><input type="checkbox" id="setRsMac" /> Include Mac</label>
           <label class="chk"><input type="checkbox" id="setRsPsarcOnly" /> Only the CDLC file (.psarc)</label>
@@ -1590,10 +1586,6 @@ if(!saved||Object.keys(saved).length!==ls.length)later(ls);}catch(e){}})();</scr
           <div class="field-pair">
           <!-- A div and a label[for], not a wrapping label: the stepper's buttons sit
                beside the field, and a click on them must not land on the field. -->
-          <div class="field-group block is-narrow" title="Silence added in front of the song. Never shorter than two measures: the count-in phrase, then the count-in ticks.">
-            <label class="label" for="rsLeadIn">Leading silence</label>
-            <span class="stepper"><span class="pop-field"><input type="number" id="rsLeadIn" class="num-4" min="0" max="30" step="0.5" value="10" data-stepper /><span class="pop-unit">s</span></span></span>
-          </div>
           <div class="field-group block is-narrow" title="Goes into the file name (…_v2_p.psarc) and the package info">
             <label class="label" for="rsVersion">Version</label>
             <span class="stepper"><input type="number" id="rsVersion" class="num-4" min="1" step="1" value="1" data-stepper /></span>

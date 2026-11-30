@@ -1,4 +1,4 @@
-import { LS_LEAD_IN, leadIn } from "./rocksmith-preferences.js";
+import { LEAD_IN_SECONDS } from "./rocksmith-preferences.js";
 import { renderCoverPreview } from "./cover-preview.js";
 import { rowsFor } from './rocksmith-check.js';
 import { exportIssueIgnores, ignoredCategories, setLaneKindsIgnored } from './issue-state.js';
@@ -394,7 +394,6 @@ function openRocksmithExportModal() {
   renderRsCover(meta);
   renderRsArrangements(lanes);
   renderPreviewClip();
-  $("rsLeadIn").value = String(leadIn(localStorage.getItem(LS_LEAD_IN)));
   try { $("rsAuthor").value = localStorage.getItem(LS_AUTHOR) || ""; } catch { /* storage blocked: empty */ }
   try { $("rsDynamicDifficulty").checked = localStorage.getItem(LS_DD) !== "0"; } catch { /* storage blocked: on */ }
   try { $("rsMac").checked = localStorage.getItem(LS_MAC) === "1"; } catch { /* storage blocked: off */ }
@@ -541,12 +540,11 @@ const rsOpenIssues = () => rsPickedLanes().flatMap((lane) => [...rocksmithIssueK
   .filter(([, issue]) => issueTone(issue) !== "note").map(([key]) => key));
 // The Export page in Settings edits the same stored values the window starts
 // from, live like the other pages (Cancel re-fires the inputs to undo).
-const RS_SETTINGS = [["setRsAuthor", LS_AUTHOR], ["setRsLeadIn", LS_LEAD_IN], ["setRsDynamicDifficulty", LS_DD], ["setRsMac", LS_MAC], ["setRsPsarcOnly", LS_PSARC_ONLY]];
+const RS_SETTINGS = [["setRsAuthor", LS_AUTHOR], ["setRsDynamicDifficulty", LS_DD], ["setRsMac", LS_MAC], ["setRsPsarcOnly", LS_PSARC_ONLY]];
 
 export function fillRocksmithSettings() {
   const get = (key) => { try { return localStorage.getItem(key); } catch { return null; } };   // blocked: defaults
   $("setRsAuthor").value = get(LS_AUTHOR) || "";
-  $("setRsLeadIn").value = String(leadIn(get(LS_LEAD_IN)));
   $("setRsDynamicDifficulty").checked = get(LS_DD) !== "0";
   $("setRsMac").checked = get(LS_MAC) === "1";
   $("setRsPsarcOnly").checked = get(LS_PSARC_ONLY) === "1";
@@ -556,7 +554,7 @@ function initRocksmithSettings() {
   for (const [id, key] of RS_SETTINGS) {
     const el = $(id);
     el.addEventListener(el.type === "checkbox" ? "change" : "input", () => rememberPref(key,
-      el.type === "checkbox" ? (el.checked ? "1" : "0") : id === "setRsLeadIn" ? leadIn(el.value) : el.value.trim()));
+      el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value.trim()));
   }
 }
 
@@ -621,8 +619,7 @@ async function submitRocksmithExport() {
   const meta = rsMetaFromForm();
   meta.rocksmith = { ...S.state.metadata?.rocksmith, ...meta.rocksmith, previewStart: clip.start, previewLength: clip.length, ignoredIssues: [...ignoredCategories()].sort() };
   S.state.metadata = { ...normalizeMetadata(S.state.metadata || {}), ...meta };
-  const leadingSilence = leadIn($("rsLeadIn").value);
-  rememberPref(LS_LEAD_IN, leadingSilence);
+  const leadingSilence = LEAD_IN_SECONDS;
   const author = $("rsAuthor").value.trim();
   rememberPref(LS_AUTHOR, author);
   const dynamicDifficulty = $("rsDynamicDifficulty").checked;

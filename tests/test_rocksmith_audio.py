@@ -25,6 +25,23 @@ class LoudnessTest(unittest.TestCase):
         self.assertEqual(builder.auto_volume(np.zeros((48000 * 2, 2)), 48000), 0.0)
 
 
+class LeadInAudioTest(unittest.TestCase):
+    def test_prepare_audio_pads_the_lead_in(self):
+        sr, lead = 44100, 10.0
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "song.wav"
+            song = _sine(sr, 5, 0.05, 2)
+            sf.write(str(src), song, sr)
+            main, _, length, _, _ = builder._prepare_audio(src, 0.0, Path(tmp), [], lead, {})
+            self.assertAlmostEqual(length, 15.0, places=2)
+            padded, read_sr = sf.read(str(main), always_2d=True)
+            self.assertEqual(read_sr, sr)
+            self.assertEqual(padded.shape[0], len(song) + int(round(lead * sr)))
+            self.assertFalse(np.any(padded[:int(round(lead * sr))]), "the lead-in is silence")
+            self.assertTrue(np.allclose(padded[int(round(lead * sr)):], song, atol=1e-3),
+                            "the song follows the silence unchanged")
+
+
 class PreviewTest(unittest.TestCase):
     def test_window_is_a_start_and_a_length(self):
         def window(start, length, song=200):

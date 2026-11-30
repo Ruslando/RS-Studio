@@ -21,10 +21,16 @@ def _spec(lead=None):
 
 
 class LeadInTest(unittest.TestCase):
-    def test_absent_means_none(self):
+    def test_absent_means_none_in_the_request(self):
         spec = _spec()
         self.assertEqual(builder._lead_in_seconds(spec), 0.0)
         self.assertIs(builder._with_lead_in(spec, 0.0), spec)
+
+    def test_the_package_always_gets_ten_seconds(self):
+        self.assertEqual(builder._package_lead_in(_spec(), [0]), 10.0)
+        self.assertEqual(builder._package_lead_in(_spec(0), [0]), 10.0)
+        self.assertEqual(builder._package_lead_in(_spec(5), [0]), 10.0)
+        self.assertEqual(builder._package_lead_in(_spec(20), [0]), 20.0)
 
     def test_everything_timed_moves_and_the_source_is_untouched(self):
         spec = _spec(5)
@@ -58,10 +64,10 @@ class LeadInTest(unittest.TestCase):
         notes = compile_track(moved["tracks"][0], moved["grid"], 20.0).sng.levels[0].notes
         self.assertAlmostEqual(notes[0].time, 5.5)
 
-    def test_at_least_two_measures_before_the_song(self):
-        """As long as asked for, but never shorter than two measures at the first tempo."""
-        self.assertEqual(builder._package_lead_in(_spec(5), [0]), 5.0)
-        self.assertEqual(builder._package_lead_in(_spec(0), [0]), 3.5)    # 2 × 2 s, first beat at 0.5 s
+    def test_at_least_ten_seconds_and_two_measures_before_the_song(self):
+        """Ten seconds, or two measures at the first tempo when they need more."""
+        self.assertEqual(builder._package_lead_in(_spec(5), [0]), 10.0)
+        self.assertEqual(builder._package_lead_in(_spec(0), [0]), 10.0)
         # The grid runs back exactly two measures: COUNT on the first, the ticks on the second.
         moved = builder._with_lead_in(_spec(10), 10.0)
         self.assertAlmostEqual(moved["grid"]["offset"], 6.5)
@@ -70,16 +76,22 @@ class LeadInTest(unittest.TestCase):
     def test_a_pickup_takes_a_measure_more(self):
         spec = _spec(0)
         spec["tracks"][0]["notes"][0].update(start=0.0, end=0.4)   # before the first beat
-        self.assertEqual(builder._package_lead_in(spec, [0]), 5.5)
-        self.assertAlmostEqual(builder._with_lead_in(spec, 5.5)["grid"]["offset"], 0.0)
+        self.assertEqual(builder._package_lead_in(spec, [0]), 10.0)  # the minimum wins
         slow = _spec(10)
         slow["grid"] = {"bpm": 20, "offset": 0.0, "tsNum": 4}   # 12 s measures
         self.assertEqual(builder._package_lead_in(slow, [0]), 24.0)
+        # A pickup that needs more than ten seconds: 6 s measures, note before the first beat.
+        pickup = _spec(0)
+        pickup["grid"] = {"bpm": 40, "offset": 0.5, "tsNum": 4}
+        pickup["tracks"][0]["notes"][0].update(start=0.0, end=0.4)
+        self.assertEqual(builder._package_lead_in(pickup, [0]), 17.5)
 
     def test_clamped(self):
         self.assertEqual(builder._lead_in_seconds(_spec(999)), builder.MAX_LEAD_IN)
         self.assertEqual(builder._lead_in_seconds(_spec(-3)), 0.0)
         self.assertEqual(builder._lead_in_seconds(_spec("x")), 0.0)
+        self.assertEqual(builder._package_lead_in(_spec(-3), [0]), 10.0)
+        self.assertEqual(builder._package_lead_in(_spec(999), [0]), builder.MAX_LEAD_IN)
 
 
 if __name__ == "__main__":

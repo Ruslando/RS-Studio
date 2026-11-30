@@ -233,11 +233,15 @@ class ExporterFixes(unittest.TestCase):
         self.assertEqual([n.parent_prev_note for n in rest].count(0), 1)
 
     def test_the_check_reports_the_silence_the_package_starts_with(self):
-        # The editor shows it: the setting, or two measures when that is shorter.
+        # The editor shows it: ten seconds, or two measures when they need more.
         [found] = builder.check_spec(_spec([_note(12.0, 12.5, 3, 5)], lead=5))
-        self.assertEqual(found["leadIn"], 5.0)
+        self.assertEqual(found["leadIn"], 10.0)
         [found] = builder.check_spec(_spec([_note(2.0, 2.5, 3, 5)], lead=0))
-        self.assertEqual(found["leadIn"], 4.0)    # two 2 s measures
+        self.assertEqual(found["leadIn"], 10.0)
+        slow = _spec([_note(2.0, 2.5, 3, 5)], lead=0)
+        slow["grid"] = {"bpm": 20, "offset": 0.0, "tsNum": 4, "tsDen": 4}
+        [found] = builder.check_spec(slow)
+        self.assertEqual(found["leadIn"], 24.0)    # two 12 s measures
 
     def test_the_silence_ends_with_a_count_in_measure(self):
         # As EOF's Add silence: a high tick on the downbeat of the measure before

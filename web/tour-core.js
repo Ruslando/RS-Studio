@@ -651,7 +651,7 @@ export const TOURS = {
         back: ACT.rsExportClose,
         target: "rocksmithExportModal",
         title: "Rocksmith",
-        body: "Before exporting to Rocksmith, you can fill in the song information, select your arrangements, add a leading silence and set a version number for the track.",
+        body: "Before exporting to Rocksmith, you can fill in the song information, select your arrangements and set a version number for the track. The export adds its ten-second leading silence automatically.",
         lockApp: true,
       },
       {

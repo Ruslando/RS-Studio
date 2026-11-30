@@ -4,8 +4,8 @@ let results = new Map();
 export const checkResults = () => results;
 export function replaceCheckResults(found) { results = found; }
 
-// The silence the export will put in front, which it raises past the setting
-// for an early first note; null until a check has measured it.
+// The silence the export will put in front, which it raises past the ten-second
+// minimum for an early first note; null until a check has measured it.
 export function rocksmithLeadIn() {
   const lead = [...results.values()][0]?.leadIn;
   return Number.isFinite(lead) ? lead : null;

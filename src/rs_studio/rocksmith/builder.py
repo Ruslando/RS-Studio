@@ -253,6 +253,7 @@ def _concert_pitch(spec: dict) -> tuple[float, float]:
 
 
 MAX_LEAD_IN = 30.0
+MIN_LEAD_IN = 10.0
 
 
 def _lead_in_seconds(spec: dict) -> float:
@@ -389,13 +390,14 @@ def _lead_groups(spec: dict, track_indexes=None) -> list:
 
 
 def _package_lead_in(spec: dict, track_indexes) -> float:
-    """The silence the package starts with: what the export asked for, or more.
+    """The silence the package starts with: ten seconds, or more.
 
-    Never shorter than the measures _lead_measures puts before the song's first
-    beat (two empty ones at the first tempo: COUNT, DLC Builder's I25, and the
-    count-in ticks), so asking for none still gives those two.
+    Never shorter than ten seconds (the Ignition 2025 minimum), and never
+    shorter than the measures _lead_measures puts before the song's first beat
+    (two empty ones at the first tempo: COUNT, DLC Builder's I25, and the
+    count-in ticks). A project that asks for more keeps it.
     """
-    lead = _lead_in_seconds(spec)
+    lead = max(MIN_LEAD_IN, _lead_in_seconds(spec))
     for _, grid, notes, marks in _lead_groups(spec, track_indexes):
         placed = _grid_measure(grid)
         if placed is not None:

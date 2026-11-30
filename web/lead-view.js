@@ -1,7 +1,7 @@
 // The Rocksmith export's leading silence, shown before the song when the View
 // panel's toggle is on (S.leadView; geometry.js maps time around it). As long
 // as the package will start with: the live check's measure, since the export
-// raises the setting for an early first note; until then, the setting.
+// raises the ten-second minimum for an early first note; until then, the minimum.
 import { scroll } from "./dom.js";
 import { layout } from "./geometry.js";
 import { playbackTime, seekPlayback } from "./playback.js";

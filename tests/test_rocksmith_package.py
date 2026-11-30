@@ -41,6 +41,11 @@ def _build(spec):
 
 
 class RocksmithPackageTests(unittest.TestCase):
+    def test_song_length_includes_the_ten_second_minimum(self):
+        spec = _spec([_track("Gtr", GUITAR, [0])], [{"track": 0, "kind": "lead"}], leadingSilence=0)
+        _, songs, _, _ = _build(spec)
+        self.assertEqual(songs["Lead"]["SongLength"], 30.0, "20 s of audio behind the ten-second minimum")
+
     def test_package_carries_every_arrangement_and_the_audio(self):
         spec = _spec([_track("Gtr", DROP_D, [0, 3, 5, 7]), _track("Bass", BASS, [0, 3, 5])],
                      [{"track": 0, "kind": "lead", "tuning": DROP_D}, {"track": 1, "kind": "bass", "tuning": BASS}],
