@@ -310,7 +310,6 @@ function startServer(command, { fallback = false } = {}) {
   // The server quits once this process is gone (RS_STUDIO_SHELL_PID), also after a crash.
   // No stdin: a pipe there would be inherited by every FFmpeg and Wwise the server starts.
   server = spawn(command.python, command.args, { cwd: command.cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true, env });
-  server.on("error", (error) => stopped(`Could not start ${command.python}:\n${error.message}`));
   server.stderr.on("data", (chunk) => {
     process.stderr.write(chunk);
     errorTail.push(...chunk.toString().split(/\r?\n/).filter(Boolean));
@@ -329,17 +328,24 @@ function startServer(command, { fallback = false } = {}) {
       settled.then(updateApp);
     }
   });
-  server.on("exit", (code) => {
+  // The server ended, or never started (spawnError). Once: after "error", "exit" may follow.
+  let over = false;
+  const ended = (code, spawnError) => {
+    if (over) return;
+    over = true;
     if (fallback && !appUrl && !quitting) {
-      fs.writeFileSync(failedFile(), JSON.stringify({ version: command.version, error: errorTail.join("\n") }));
+      fs.writeFileSync(failedFile(), JSON.stringify({ version: command.version, error: spawnError || errorTail.join("\n") }));
       errorTail.length = 0;
       installer(["command"]).then((previous) => startServer(previous))
         .catch((error) => showPage("RS Studio cannot start", error.message));
       return;
     }
-    if (code === 0) quit();   // a deliberate exit
+    if (spawnError) stopped(spawnError);
+    else if (code === 0) quit();   // a deliberate exit
     else stopped(`The RS Studio server ended unexpectedly (exit code ${code}).\n\n${errorTail.join("\n")}`);
-  });
+  };
+  server.on("error", (error) => ended(null, `Could not start ${command.python}:\n${error.message}`));
+  server.on("exit", (code) => ended(code));
 }
 
 // Where a file goes: asked with the file's name, starting in the folder the last one

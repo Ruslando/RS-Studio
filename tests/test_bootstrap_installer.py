@@ -640,6 +640,11 @@ sys.path[:0] = [{str(Path(installer.__file__).parent)!r}, {str(Path(__file__).pa
 import installer, test_bootstrap_installer
 installer.install_environment = test_bootstrap_installer.InstallerTests.real_environment
 installer.health_check = lambda *args, **kwargs: None
+# A test names a version here whose server cannot be spawned: its folder is not there.
+unstartable = __import__("pathlib").Path({str(self.root / "unstartable")!r})
+if unstartable.is_file() and sys.argv[-2:] == ["command", unstartable.read_text()]:
+    ready = installer.ready_release
+    installer.ready_release = lambda *args, **kwargs: {{**ready(*args, **kwargs), "app_dir": str(unstartable) + "-folder"}}
 sys.exit(installer.main())
 """)
         return self.electron_window({"RS_STUDIO_INSTALLER": str(wrapper)})
@@ -694,6 +699,15 @@ sys.exit(installer.main())
         started("1.1.0")
         self.assertEqual(json.loads((self.destination / "update-failed.json").read_text())["version"], "1.2.0")
         self.assertEqual(self.versions(), [("1.2.0", False, True), ("1.1.0", True, True)])
+
+        # One whose server cannot even be spawned: the same.
+        page, _ = started("1.1.0")
+        self.stub_release("1.3.0", torch=b"more torch" * 60)
+        page.evaluate("() => window.desktop.update_now()")
+        test_electron_shell._until(lambda: update_state(page)["state"] == "ready", 120, "the update was not installed")
+        (self.root / "unstartable").write_text("1.3.0")
+        started("1.1.0")
+        self.assertEqual(json.loads((self.destination / "update-failed.json").read_text())["version"], "1.3.0")
 
     @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
     def test_setup_updates_an_installation_from_before_1_0_keeping_its_projects(self):
