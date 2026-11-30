@@ -4,9 +4,9 @@ from rs_studio.rocksmith import sng as S
 from rs_studio.rocksmith.chart import compile_track
 
 
-def _compile(**fields):
+def _compile(capo=0, **fields):
     note = {"string": 5, "fret": 7, "start": 1.0, "end": 2.0, "pitch": 52, **fields}
-    track = {"name": "Lead", "tuning": [64, 59, 55, 50, 45, 40], "notes": [note]}
+    track = {"name": "Lead", "tuning": [64, 59, 55, 50, 45, 40], "notes": [note], "capo": capo}
     compiled = compile_track(track, {"bpm": 120, "offset": 0, "tsNum": 4}, 10.0)
     return compiled.sng.levels[-1].notes, [code for code, _ in compiled.fixes]
 
@@ -62,6 +62,14 @@ class AdditionalTechniquesTest(unittest.TestCase):
                 self.assertTrue(notes[0].mask & S.TAP)
                 self.assertTrue(notes[0].mask & S.MUTE)
                 self.assertNotIn("slide", fixes)
+
+    def test_a_capo_does_not_move_a_pick_slide(self):
+        for kind, fret, target in (("pickDown", 22, 17), ("pickUp", 17, 22)):
+            for capo in (3, 8):
+                with self.subTest(kind=kind, capo=capo):
+                    (note,), fixes = _compile(capo=capo, slide=kind)
+                    self.assertEqual((note.fret, note.slide_unpitch_to), (fret, target))
+                    self.assertNotIn("fret", fixes)
 
     def test_ghost_note_is_visible_but_ignored(self):
         notes, _ = _compile(fx={"ghost": True})

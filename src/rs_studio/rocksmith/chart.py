@@ -362,7 +362,7 @@ def _ornament_as_hammers(notes: list, grid: dict, fixes: list) -> list:
 _PICK_SLIDES = {"pickDown": (22, "outDown"), "pickUp": (17, "outUp")}
 
 
-def _pick_slides(notes: list) -> list:
+def _pick_slides(notes: list, capo: int = 0) -> list:
     out = []
     for n in notes:
         kind = _PICK_SLIDES.get(n.get("slide"))
@@ -370,6 +370,8 @@ def _pick_slides(notes: list) -> list:
             out.append(n)
             continue
         fret, slide = kind
+        # A fret of the neck; the note's frets count from the capo (_voiced_entities adds it).
+        fret = max(1, fret - capo)
         out.append({**n, "fret": fret, "pitch": _f(n.get("pitch")) - int(n["fret"]) + fret, "slide": slide,
                     "slideFrets": 5, "slap": "tap", "_pickSlide": True, "fx": {**(n.get("fx") or {}), "dead": True}})
     return out
@@ -2045,7 +2047,7 @@ def compile_track(track: dict, grid: dict, song_length: float,
     notes = _add_grace_notes(played, grid, fixes)
     notes = _add_slide_ins(notes, grid, fixes, capo)
     notes = _trill_as_hammers(_whammy_as_official(notes), grid, fixes)
-    notes = _pick_slides(_ornament_as_hammers(notes, grid, fixes))
+    notes = _pick_slides(_ornament_as_hammers(notes, grid, fixes), capo)
     notes = _link_bend_continuations(_split_late_effects(notes, fixes))
     onsets = {round(_f(n.get("start")) * 1000) for n in notes if abs(_f(n.get("start")) - n["noteStart"]) < 1e-6}
     # A time an editor note also starts at stays that note's.
