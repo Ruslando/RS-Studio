@@ -1,6 +1,6 @@
 import { initLayerDialog } from "./layer-dialog.js";
 import { snapshotInputs, revertInputs, inputsDirty } from "./settings-inputs.js";
-import { OWN_ARROWS, initSettingsArrows } from "./arrow-nav.js";
+import { initSettingsArrows } from "./arrow-nav.js";
 import { rememberModalOpener } from "./modal-focus.js";
 import { renderCoverPreview } from "./cover-preview.js";
 import { closeMenus, wireMenuAnchors, wireMenu } from "./menus.js";
@@ -149,7 +149,7 @@ export function openSettingsModal(section = "trace", selectTuning = null) {
   settingsModalBackdrop.hidden = false;
   snapshotSettings();
   // It opens on its page in the left list, where the arrow keys start.
-  if (section !== "project" && !OWN_ARROWS.includes(section)) {
+  if (section !== "project") {
     rememberModalOpener($("settingsModal"), document.activeElement);
     $("settingsNav").querySelector(".active")?.focus();
   }

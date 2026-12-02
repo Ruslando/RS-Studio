@@ -2469,7 +2469,9 @@ class EndToEndTests(unittest.TestCase):
         self.pick_sound_gear("Pedal_EQ8")
         expect(page.locator("#soundDevices")).to_have_attribute("data-layout", "graphic")
         expect(page.locator(".sound-fader")).to_have_count(8)
-        page.get_by_role("slider", name="PrePedal1 50HZ", exact=True).press("ArrowUp")
+        fader = page.get_by_role("slider", name="PrePedal1 50HZ", exact=True)
+        fader.press("Enter")
+        fader.press("ArrowUp")
         expect(page.get_by_role("spinbutton", name="PrePedal1 50HZ value", exact=True)).to_have_value("5")
 
     def test_sound_designer_large_device_view_preserves_edits_and_focus(self):
@@ -2765,6 +2767,7 @@ class EndToEndTests(unittest.TestCase):
         def slider():
             control = page.get_by_role("slider", name="Amp Loudness 1", exact=True)
             control.fill("42")
+            control.press("Enter")   # a slider takes the arrows only once opened
             control.press("ArrowRight")
             expect(control).to_have_value("43")
         def amp_number():
@@ -5044,6 +5047,58 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press("Escape")
         expect(page.locator("#settingsModal")).to_be_hidden()
         expect(page.locator("#welcomeSettingsBtn")).to_be_focused()
+
+    def test_settings_arrows_walk_the_tuning_and_tone_editors(self):
+        page = self.page
+        def press(key, target):
+            page.keyboard.press(key)
+            expect(target).to_be_focused()
+
+        page.click("#welcomeSettingsBtn")
+        page.locator('[data-settings-pane="tunings"]').click()
+        tiles = page.locator("#tuningList .tuning-item")
+        expect(tiles.first).to_have_attribute("aria-selected", "true")
+        tiles.first.focus()
+        press("ArrowRight", tiles.nth(1))
+        expect(tiles.nth(1)).to_have_attribute("aria-selected", "false")   # the arrows only move
+        press("ArrowDown", tiles.nth(6))                                   # the same column
+        page.keyboard.press("Enter")
+        expect(tiles.nth(6)).to_have_attribute("aria-selected", "true")
+        expect(tiles.nth(6)).to_be_focused()
+        up = page.locator('[data-string="4"] [aria-label$="up a semitone"]')
+        up.focus()
+        press("ArrowRight", page.locator('[data-string="3"] [aria-label$="up a semitone"]'))
+        press("ArrowDown", page.locator('[data-string="3"] .tuning-pitch'))
+        page.locator("#settingsCancel").click() if page.locator("#settingsCancel").is_visible() else None
+
+        page.locator('[data-settings-pane="sounds"]').click()
+        page.wait_for_timeout(1000)   # the preset library draws the chain again once it has loaded
+        amp = page.locator('#soundChain [data-slot="Amp"]')
+        expect(amp).to_have_attribute("aria-pressed", "true")
+        amp.focus()
+        expect(amp).to_be_focused()
+        page.keyboard.press("ArrowRight")
+        reached = page.locator("#soundChain .sound-chain-item:focus")
+        expect(reached).to_have_attribute("aria-pressed", "true")         # shown at once
+        expect(amp).to_have_attribute("aria-pressed", "false")
+        press("ArrowLeft", amp)
+        knobs = page.locator("#soundDevices .sound-hidden-range")
+        knobs.first.focus()
+        value = knobs.first.input_value()
+        press("ArrowRight", knobs.nth(1))
+        press("ArrowLeft", knobs.first)
+        self.assertEqual(knobs.first.input_value(), value)
+        page.keyboard.press("Enter")
+        page.keyboard.press("ArrowDown")
+        expect(knobs.first).to_be_focused()
+        self.assertNotEqual(knobs.first.input_value(), value)
+        page.keyboard.press("Escape")                                      # closes only the knob
+        expect(page.locator("#settingsModal")).to_be_visible()
+        press("ArrowRight", knobs.nth(1))
+        amp.focus()
+        page.keyboard.press("Enter")                                       # the device list
+        expect(page.locator("#soundGearSearch")).to_be_focused()
+        press("ArrowDown", page.locator("#soundGearSelect"))
 
     def test_welcome_detail_stays_visible_and_empty_states_align(self):
         self.open_reference_project()

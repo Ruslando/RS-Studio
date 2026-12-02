@@ -276,7 +276,10 @@ function tile(target, name, midis, selected) {
   const n = document.createElement("span"); n.className = "tuning-item-name"; n.textContent = name;
   const notes = document.createElement("span"); notes.className = "tuning-item-notes"; notes.textContent = notesLowToHigh(midis);
   b.append(n, notes);
-  b.addEventListener("click", () => { if (!selected) select(target); });
+  // The list is drawn anew for the chosen tuning: its tile takes the focus back.
+  b.addEventListener("click", async () => {
+    if (!selected && await select(target)) listEl.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+  });
   return b;
 }
 
@@ -505,17 +508,5 @@ function renderEditor() {
   editorEl.replaceChildren(top, columns, pickers, under);
   markPlaying();
 }
-
-// The arrow keys walk the tiles; the editor follows.
-listEl.addEventListener("keydown", (e) => {
-  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-  if (!step) return;
-  e.preventDefault(); e.stopPropagation();
-  const items = [...listEl.querySelectorAll(".tuning-item")];
-  const i = items.findIndex((b) => b.getAttribute("aria-selected") === "true");
-  const next = items[Math.max(0, Math.min(items.length - 1, i + step))];
-  if (next && next !== items[i]) next.click();
-  requestAnimationFrame(() => listEl.querySelector('.tuning-item[aria-selected="true"]')?.focus());
-});
 
 newBtn.addEventListener("click", () => newTuning());

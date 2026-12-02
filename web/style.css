@@ -917,6 +917,7 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .dial-cap { fill: var(--surface-card); stroke: var(--line-mark); }
 .dial-pointer { stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; }
 .sound-dial:has(.sound-hidden-range:focus-visible) .dial-cap { stroke: var(--accent); stroke-width: 2; }
+.sound-dial:has(.sound-hidden-range[data-adjusting]) .dial-cap { stroke: var(--accent); stroke-width: 6; }
 .sound-dial .parameter-default { height: 16px; padding: 0 2px; transform: translate(-50%, -100%); }
 .sound-dial .parameter-default[data-side="left"] { transform: translate(-100%, -50%); }
 .sound-dial .parameter-default[data-side="right"] { transform: translate(0, -50%); }

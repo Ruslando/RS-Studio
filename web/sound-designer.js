@@ -690,7 +690,8 @@ export function init_sound_designer() {
   });
   $("soundDeviceDialogClose").addEventListener("click", () => $("soundDeviceDialog").close());
   $("soundDeviceDialog").addEventListener("keydown", event => {
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); $("soundDeviceDialog").close(); }
+    // Escape on an opened knob closes only the knob.
+    if (event.key === "Escape" && !event.target.matches("[data-adjusting]")) { event.preventDefault(); event.stopPropagation(); $("soundDeviceDialog").close(); }
   });
   $("soundDeviceDialog").addEventListener("close", () => {
     $("soundWorkbenchHome").append($("soundDeviceEditor").closest(".sound-workbench")); deviceOverflow();
@@ -709,6 +710,7 @@ export function init_sound_designer() {
   $("soundGearDialog").addEventListener("keydown", event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); $("soundGearDialog").close(); }
   });
+  $("soundGearSearch").addEventListener("keydown", event => { if (event.key === "ArrowDown") { event.preventDefault(); $("soundGearSelect").focus(); } });
   $("soundGearSelect").addEventListener("change", () => { pickerKey = $("soundGearSelect").value; syncGearApply(); });
   $("soundGearSelect").addEventListener("dblclick", event => { if (event.target.closest("option")) $("soundGearApply").click(); });
   $("soundGearSelect").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); $("soundGearApply").click(); } });

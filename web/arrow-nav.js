@@ -12,19 +12,20 @@ export function arrowStep(e) {
   return step;
 }
 
-// Controls, given in document order, as the lines they make on screen.
+// Controls as the lines they make on screen, top to bottom and left to right, however the
+// page is built: the tuning's strings and the knobs come column by column.
 export function linesOf(controls) {
   const lines = [];
   for (const el of controls) {
     if (el.disabled || !el.checkVisibility({ visibilityProperty: true })) continue;
-    const { top, bottom } = el.getBoundingClientRect(), middle = (top + bottom) / 2, line = lines.at(-1);
-    if (line && middle > line.top && middle < line.bottom) {
-      line.items.push(el);
-      line.top = Math.min(line.top, top);
-      line.bottom = Math.max(line.bottom, bottom);
-    } else lines.push({ top, bottom, items: [el] });
+    const { top, bottom, left } = el.getBoundingClientRect(), middle = (top + bottom) / 2;
+    let line = lines.find((other) => middle > other.top && middle < other.bottom);
+    if (!line) lines.push(line = { top, bottom, items: [] });
+    line.top = Math.min(line.top, top);
+    line.bottom = Math.max(line.bottom, bottom);
+    line.items.push({ el, left });
   }
-  return lines.map((line) => line.items);
+  return lines.sort((a, b) => a.top - b.top).map((line) => line.items.sort((a, b) => a.left - b.left).map((item) => item.el));
 }
 
 // By keyboard a slider or number field changes only between Enter or Space and the next one
@@ -40,11 +41,13 @@ export function adjustKey(e) {
   return true;
 }
 
-// Settings pages that are editors with arrow keys of their own.
-export const OWN_ARROWS = ["tunings", "sounds"];
-
 // Help icons and preview pictures take focus too, but only by Tab: arrows go from setting to setting.
-const CONTROLS = 'button, input:not([type="hidden"], [type="file"]), select, textarea, a[href]';
+// So are a chain device's × (Delete does the same) and a knob's small reset button.
+const CONTROLS = 'button:not(.sound-chain-remove, .sound-dial .parameter-default), input:not([type="hidden"], [type="file"]), select, textarea, a[href]';
+// Where up and down keep their column; elsewhere they take the first control of a line.
+const GRIDS = "#tuningList, .tuning-strings, #soundDevices";
+const CHOSEN = ':checked, [aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]';
+const centre = (el) => { const box = el.getBoundingClientRect(); return box.left + box.width / 2; };
 
 // In the left list up and down open each page; right goes into it, and left at the start of a
 // line comes back. On a page the arrows only move: Enter or Space chooses.
@@ -53,23 +56,33 @@ export function initSettingsArrows(modal) {
   // The footer floats over the page, so each part makes its own lines.
   const parts = [modal.querySelector(":scope > .dialog-header"), body, modal.querySelector(":scope > .dialog-footer")];
   const current = () => nav.querySelector(".active");
-  const ownArrows = () => OWN_ARROWS.includes(current()?.dataset.settingsPane);
   const lines = (root) => linesOf([...root.querySelectorAll(CONTROLS)].filter((el) => !nav.contains(el)));
-  // Up and down land on the chosen one of a set of choices.
-  const land = (line) => (line.find((el) => el.matches('input[type="radio"]:checked')) || line[0]).focus();
+  // A device in the signal chain shows its settings as soon as the arrows reach it.
+  const reach = (el) => {
+    el.focus();
+    if (el.matches('.sound-chain-item[aria-pressed="false"]')) el.click();
+  };
+  // Up and down: within a grid the same column, into a set of choices the chosen one.
+  const land = (line, from) => {
+    const grid = from?.closest(GRIDS);
+    const same = grid && line.filter((el) => grid.contains(el));
+    reach(same?.length ? same.reduce((a, b) => Math.abs(centre(b) - centre(from)) < Math.abs(centre(a) - centre(from)) ? b : a)
+      : line.find((el) => el.matches(CHOSEN)) || line[0]);
+  };
 
   modal.addEventListener("keydown", (e) => {
     // Escape on an open dropdown closes only that: the window must not see the key.
     if (e.key === "Escape" && e.target.tagName === "OPTION") { e.stopPropagation(); return; }
-    if (nav.hidden) return;   // project details: a form without the list
-    const el = e.target, item = el.closest("[data-settings-pane]");
+    const el = e.target, item = el.closest("[data-settings-pane]"), pop = el.closest("dialog");
+    // Project details is a form without the list; the gear picker is a list with its own keys.
+    if (nav.hidden || pop?.id === "soundGearDialog") return;
     if (item) {
       const into = e.key === "Enter" || arrowStep(e)?.[0] > 0, step = arrowStep(e);
       if (!into && !step) return;
       e.preventDefault();
       if (into) {
         if (item !== current()) item.click();
-        const first = !ownArrows() && lines(body)[0];
+        const first = lines(body)[0];
         if (first) land(first);
       } else if (step[1]) {
         const items = [...nav.querySelectorAll("[data-settings-pane]")];
@@ -78,16 +91,19 @@ export function initSettingsArrows(modal) {
       }
       return;
     }
-    if (ownArrows() || adjustKey(e)) return;
+    if (adjustKey(e)) return;
     if (e.key === "Enter" && el.matches('input[type="radio"], input[type="checkbox"]')) { e.preventDefault(); el.click(); return; }
     const step = arrowStep(e);
     if (!step) return;
     e.preventDefault();
-    const all = parts.flatMap(lines), y = all.findIndex((line) => line.includes(el));
-    if (y < 0) { current().focus(); return; }
+    // A dialog or the open list of pitches floats over the page and is walked on its own.
+    const over = el.closest(".tuning-pitch-picker");
+    const areas = over ? [over] : pop ? [...pop.querySelectorAll(":scope > .dialog-header, :scope > .dialog-body")] : parts;
+    const all = areas.flatMap(lines), y = all.findIndex((line) => line.includes(el));
+    if (y < 0) { if (!pop) current().focus(); return; }
     const [dx, dy] = step, x = all[y].indexOf(el);
-    if (dy) { if (all[y + dy]) land(all[y + dy]); }
-    else if (all[y][x + dx]) all[y][x + dx].focus();
-    else if (dx < 0) current().focus();
+    if (dy) { if (all[y + dy]) land(all[y + dy], el); }
+    else if (all[y][x + dx]) reach(all[y][x + dx]);
+    else if (dx < 0 && !pop && !over) current().focus();
   });
 }
