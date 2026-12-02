@@ -11,6 +11,7 @@
 // project module without the two of them importing each other.
 
 import { confirmAction } from "./dialog.js";
+import { modalOpen } from "./modal-focus.js";
 import { icon } from './icons.js';
 import { $, appbar, openProjBackdrop, openProjClose, openProjList, openProjMenuBtn, recentCountEl, recentListEl, recentNextBtn, recentPageEl, recentPageSizeSel, recentPaginationEl, recentPrevBtn, recentSearchEl, welcome, welcomeNewBtn, welcomeOpenBtn, welcomeRecent, welcomeVersion } from "./dom.js";
 import { ESC_DEPTH, registerEscapeLayer } from "./escape-stack.js";
@@ -210,6 +211,74 @@ function onLibraryKey(e) {
   next.focus();
 }
 
+// Where the keys start: the newest project, or New project when there is none.
+function focusHome() {
+  const row = recentListEl.querySelector('.lib-row[tabindex="0"]');
+  if (row) goTo(row); else welcomeNewBtn.focus();
+}
+
+// Arrows move the way the home screen looks: up and down inside a column, left and right
+// along a line and then into the next column, up from the top into Settings and Updates.
+const TOOLS = ".welcome-tools";
+const COLUMNS = [".welcome-start", ".welcome-recent", "#welcomeDetail"];
+const AREAS = [TOOLS, ...COLUMNS];
+const STEPS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+const lastIn = new Map();   // area → where the focus last was
+let cameFrom = COLUMNS[1];
+
+// An area's controls as the lines they make on screen.
+function linesOf(area) {
+  const lines = [];
+  for (const el of welcome.querySelector(area).querySelectorAll("button, input, select, .lib-row")) {
+    if (el.disabled || !el.checkVisibility({ visibilityProperty: true })) continue;
+    const { top, bottom } = el.getBoundingClientRect(), line = lines.at(-1);
+    if (line && top < line.bottom) { line.items.push(el); line.bottom = Math.max(line.bottom, bottom); }
+    else lines.push({ bottom, items: [el] });
+  }
+  return lines.map((line) => line.items);
+}
+
+// A project reached by arrow is selected, as it is inside the list.
+function goTo(el) {
+  if (el.matches(".lib-row")) selectRecent(el.dataset.job);
+  el.focus();
+}
+
+// Back to where you were in an area; the first time to its selected project or Play.
+function enter(area) {
+  const items = linesOf(area).flat();
+  const target = items.includes(lastIn.get(area)) ? lastIn.get(area)
+    : items.find((el) => el.matches('.lib-row[tabindex="0"], .lp-play')) || items[0];
+  if (target) goTo(target);
+}
+
+function onHomeArrow(e) {
+  const step = STEPS[e.key], el = e.target;
+  if (!step || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || welcome.hidden || modalOpen()) return;
+  if (el !== document.body && (!welcome.contains(el) || el.tagName === "OPTION")) return;
+  const [dx, dy] = step;
+  // An opened volume slider keeps the arrows; the search box moves its cursor first.
+  if (el.matches("[data-adjusting]")) return;
+  if (dx && el.type === "search" && (dx < 0 ? el.selectionStart > 0 : el.selectionEnd < el.value.length)) return;
+  e.preventDefault();
+  const area = AREAS.find((a) => el.closest(a));
+  const lines = area ? linesOf(area) : [];
+  const y = lines.findIndex((line) => line.includes(el));
+  if (y < 0) { focusHome(); return; }
+  const x = lines[y].indexOf(el);
+  if (dy) {
+    // Always the first control of the line, so up and down never land on Delete.
+    const line = lines[y + dy];
+    if (line) goTo(line[0]);
+    else if (area === TOOLS && dy > 0) enter(cameFrom);
+    else if (area !== TOOLS && dy < 0) { cameFrom = area; enter(TOOLS); }
+  } else if (lines[y][x + dx]) goTo(lines[y][x + dx]);
+  else if (area !== TOOLS) {
+    const next = COLUMNS[COLUMNS.indexOf(area) + dx];
+    if (next) enter(next);
+  }
+}
+
 // The list stays on its page; the details close with the project they showed.
 async function deletePicked() {
   const project = pickedProject();
@@ -217,6 +286,7 @@ async function deletePicked() {
   if (!project || !await deleteProject(project.job, projectCardInfo(project).title)) return;
   recentItems = recentItems.filter((p) => p !== project);
   renderRecents();
+  focusHome();
 }
 
 async function loadRecents() {
@@ -227,8 +297,9 @@ async function loadRecents() {
     if (!response.ok) throw new Error('Project library unavailable');
     recentItems = await response.json();
     recentPage = 0;
-    renderRecents();
     welcomeRecent.hidden = false;
+    renderRecents();
+    if (!welcome.hidden && document.activeElement === document.body && !modalOpen()) focusHome();
   } catch {
     welcomeRecent.hidden = false;
     recentItems = [];
@@ -460,15 +531,23 @@ export function initProjectLibrary({ onNew, onOpenFile, onPick }) {
   recentPrevBtn?.addEventListener("click", () => { recentPage = Math.max(0, recentPage - 1); renderRecents(); });
   recentNextBtn?.addEventListener("click", () => { recentPage += 1; renderRecents(); });
   recentListEl?.addEventListener("keydown", onLibraryKey);
+  document.addEventListener("keydown", onHomeArrow);
+  welcome.addEventListener("focusin", (e) => {
+    const area = AREAS.find((a) => e.target.closest(a));
+    if (area) lastIn.set(area, e.target);
+  });
   welcome.addEventListener("click", onLibraryDoubleClick, true);
   registerEscapeLayer(ESC_DEPTH.selection, () => {
     if (welcome.hidden || !recentPick) return false;
-    selectRecent(null); return true;
+    // The pane's controls go with the details: focus returns to their project.
+    const row = $("welcomeDetail").contains(document.activeElement) && recentListEl.querySelector('[aria-selected="true"]');
+    selectRecent(null);
+    if (row) row.focus();
+    return true;
   });
   $("libOpen").addEventListener("click", () => { if (recentPick) openFromLibrary(recentPick); });
   welcome.querySelector(".welcome-start").addEventListener("click", stopSong);
   $("libDelete").addEventListener("click", deletePicked);
-  window.addEventListener("resize", () => { if (!welcome.hidden) renderRecents(); });
 
   openProjMenuBtn.addEventListener("click", openProjectPicker);
   openProjClose.addEventListener("click", closeOpenProjPicker);

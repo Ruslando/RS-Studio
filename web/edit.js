@@ -17,7 +17,7 @@ import { MAX_POINTS, SLIDE_END_MIN, SLIDE_IN, SLIDE_OUT, SLIDES_TO_NEXT, SLIDE_S
 import { openDetectPanel, updateDetectStatus } from "./detect.js";
 import { conflictsWith } from "./effects.js";
 
-import { $, actionConfirmAccept, offsetInput, pasteAsRefBtn, pasteBackdrop, pasteCancelBtn, pasteCopyBtn, redoMI, scroll, stage, undoMI } from "./dom.js";
+import { $, actionConfirmAccept, offsetInput, pasteAsRefBtn, pasteBackdrop, pasteCancelBtn, pasteCopyBtn, redoMI, scroll, stage, undoMI, welcome } from "./dom.js";
 import { draw } from "./repaint.js";
 import { resetZoom, xOf, yOf } from "./geometry.js";
 import { currentGridState, gridOffset, restoreGridState } from "./grid-controls.js";
@@ -1746,6 +1746,8 @@ export function init_edit({ openSettingsModal }) {
       else if (mod && ["s", "n", "o"].includes(e.key.toLowerCase())) e.preventDefault();
       return;
     }
+    // The home screen runs on focus, as a dialog does: Tab walks it, Space presses.
+    if (!welcome.hidden && (e.key === "Tab" || e.key === " ")) return;
     // Space = play/pause from anywhere (suppress button clicks / page scroll),
     // except while typing in a text field where a space is a real character.
     if (matchKey(e, "playPause")) {

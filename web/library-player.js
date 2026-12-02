@@ -93,6 +93,16 @@ export function attachSong(pane, source, duration) {
     rememberPref(VOLUME, view.slider.value / 100);
     paintVolume();
   });
+  // By keyboard the slider changes only between Enter or Space and the next one (or Escape);
+  // until then the arrows walk past it, as past a button.
+  const slider = view.slider;
+  slider.addEventListener("keydown", (e) => {
+    const on = slider.hasAttribute("data-adjusting");
+    if (e.key !== "Enter" && e.key !== " " && !(on && e.key === "Escape")) return;
+    e.preventDefault();
+    slider.toggleAttribute("data-adjusting", !on);
+  });
+  slider.addEventListener("blur", () => slider.removeAttribute("data-adjusting"));
   const seek = (e) => {
     const box = spec.getBoundingClientRect();
     load();

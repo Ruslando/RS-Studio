@@ -100,8 +100,8 @@ export function initModalFocus() {
   // (a click, a closing menu or dialog handing it back) drops it again, so Space and
   // the arrows always reach the editor. Menus, the note menu, popovers and the tour
   // keep focus for their own keys, as does the project start handle and the
-  // home screen's project list (arrows, Enter); text fields keep it for typing.
-  const ownKeys = '.ctxmenu, .menu-list, .live-editor, .tour-card, [aria-modal="true"], #projectStartHandle, #recentList';
+  // whole home screen; text fields keep it for typing.
+  const ownKeys = '.ctxmenu, .menu-list, .live-editor, .tour-card, [aria-modal="true"], #projectStartHandle, #welcome';
   const typing = 'input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, [contenteditable]';
   // Blurring a control during pointerdown cancels Chromium's pending native
   // drag, including a drag of an ancestor row. Keep focus until release, then

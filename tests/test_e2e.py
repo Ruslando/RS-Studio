@@ -4888,6 +4888,101 @@ class EndToEndTests(unittest.TestCase):
                 for key in ['stageRight', 'canvasRight', 'footerRight', 'moveRight']:
                     self.assertLessEqual(box[key], box['rowRight'], f'{key} overflows at sidebar width {width}')
 
+    def test_home_screen_works_by_keyboard_and_the_editor_keeps_its_keys(self):
+        page = self.page
+        focused = "() => document.activeElement.id"
+        inside = "() => !!document.activeElement.closest('#welcome, #titlebar') || document.activeElement === document.body"
+
+        def walk():
+            seen = []
+            for _ in range(12):
+                page.keyboard.press("Tab")
+                self.assertTrue(page.evaluate(inside), "Tab left the home screen")
+                seen.append(page.evaluate(focused))
+            return seen
+
+        self.assertTrue({"welcomeNew", "welcomeOpen", "welcomeGp"} <= set(walk()))
+        page.locator("#welcomeNew").focus()
+        page.keyboard.press("Space")
+        expect(page.locator("#npDrop")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#npDrop")).to_be_hidden()
+
+        self.open_reference_project()
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate("() => document.activeElement.tagName"), "BODY")
+        page.click("#homeBtn")
+        self.assertIn("welcomeNew", walk())
+
+    def test_home_screen_arrows_move_between_the_columns(self):
+        self.open_reference_project()
+        page = self.page
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith(f"/api/projects/{self.reference_job}")):
+            page.keyboard.press("Control+s")
+        page.reload()
+        row = page.locator("#recentList .lib-row >> nth=0").first
+        expect(row).to_be_focused()
+        expect(row).to_have_attribute("aria-selected", "true")
+
+        def press(key, target):
+            page.keyboard.press(key)
+            expect(page.locator(target)).to_be_focused()
+
+        expect(page.locator("#libOpen")).to_be_visible()
+        press("ArrowRight", "#libOpen")   # this project has no audio, so no Play
+        press("ArrowRight", "#libDelete")
+        press("ArrowLeft", "#libOpen")
+        press("ArrowLeft", "#recentList .lib-row >> nth=0")
+        press("ArrowLeft", "#welcomeNew")
+        press("ArrowDown", "#welcomeOpen")
+        press("ArrowRight", "#recentList .lib-row >> nth=0")
+        press("ArrowLeft", "#welcomeOpen")
+        press("ArrowRight", "#recentList .lib-row >> nth=0")
+        press("ArrowUp", "#recentSearch")
+        press("ArrowRight", "#recentPageSize")
+        press("ArrowUp", "#welcomeSettingsBtn")
+        press("ArrowRight", "#welcomeUpdateBtn")
+        press("ArrowDown", "#recentPageSize")
+        press("ArrowDown", "#recentList .lib-row >> nth=0")
+        press("ArrowRight", "#libOpen")
+        press("Escape", "#recentList .lib-row >> nth=0")   # the pane is gone, its project keeps the focus
+
+    def test_home_screen_volume_changes_only_after_enter_or_space(self):
+        self.open_reference_project()
+        page = self.page
+        with page.expect_response(lambda response: response.request.method == "POST" and response.url.endswith(f"/api/projects/{self.reference_job}")):
+            page.keyboard.press("Control+s")
+        # The player needs a project with audio; the arrows never fetch the audio itself.
+        page.route("**/preview", lambda route: route.fulfill(json={"duration": 24, "stem": "master", "stems": [], "layers": [], "sections": []}))
+        page.reload()
+        slider = page.locator(".lp-slide input")
+        expect(page.locator(".lp-play")).to_be_visible()
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowRight")
+        expect(page.locator(".lp-mute")).to_be_focused()
+        page.keyboard.press("ArrowLeft")
+        expect(slider).to_be_focused()
+        start = slider.input_value()
+        page.keyboard.press("ArrowLeft")   # closed: the arrows walk past, back to Play
+        expect(page.locator(".lp-play")).to_be_focused()
+        self.assertEqual(slider.input_value(), start)
+        for key in ["Enter", " "]:
+            slider.focus()
+            page.keyboard.press(key)
+            before = int(slider.input_value())
+            page.keyboard.press("ArrowLeft")
+            self.assertEqual(int(slider.input_value()), before - 5)
+            expect(slider).to_be_focused()
+            page.keyboard.press(key)
+            page.keyboard.press("ArrowLeft")
+            expect(page.locator(".lp-play")).to_be_focused()
+        slider.focus()
+        page.keyboard.press("Enter")
+        page.keyboard.press("Escape")   # leaves the slider closed, the details stay
+        expect(slider).to_be_focused()
+        expect(slider).not_to_have_attribute("data-adjusting", "")
+        expect(page.locator("#libOpen")).to_be_visible()
+
     def test_welcome_detail_stays_visible_and_empty_states_align(self):
         self.open_reference_project()
         page = self.page

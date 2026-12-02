@@ -216,6 +216,7 @@ html[data-frameless] #titlebar {
 .lp-volume .lp-mute { width: 28px; height: 28px; color: var(--label); }
 .lp-level { min-width: 4ch; color: var(--label); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; }
 .lp-level.muted { color: var(--hint); text-decoration: line-through; }
+.lp-volume:has([data-adjusting]) .lp-level { padding: var(--s-pair); border-radius: var(--r-compact); background: var(--accent); color: var(--on-accent); }
 .lp-slide { position: absolute; right: 100%; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 var(--s-sibling); background: var(--panel); clip-path: inset(0 0 0 100%); visibility: hidden; transition: clip-path var(--dur-overlay) var(--ease) 200ms, visibility 0s linear calc(var(--dur-overlay) + 200ms); }
 .lp-volume:is(:hover, :focus-within) .lp-slide, .lp-slide:has(input:active) { clip-path: inset(0); visibility: visible; transition: clip-path var(--dur-overlay) var(--ease), visibility 0s; }
 .lp-slide input[type="range"] { width: 110px; height: 20px; }
@@ -227,6 +228,7 @@ html[data-frameless] #titlebar {
 .lib-row { flex: none; display: flex; align-items: center; gap: var(--s-row); height: 60px; padding: 0 var(--s-row) 0 var(--s-sibling); border: 1px solid var(--line); border-radius: var(--r-container); cursor: default; user-select: none; }
 .lib-row:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .lib-row[aria-selected="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lib-row[aria-selected="true"]:focus-visible { box-shadow: 0 0 0 1px var(--accent), 0 0 0 3px var(--ring); }
 .lib-cover { width: 44px; height: 44px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-control); background: var(--control); color: var(--hint); }
 .lib-cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .lib-cover svg { width: 18px; height: 18px; }
