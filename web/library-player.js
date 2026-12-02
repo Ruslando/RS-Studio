@@ -1,6 +1,7 @@
 // The full song of the project that is open on the home screen: play or pause, the editor
 // overview's playhead on its spectrogram (click or drag there to seek) and a volume of its own,
 // in steps of 5 %. One song at a time, and nothing is fetched before the first play or seek.
+import { adjustKey } from "./arrow-nav.js";
 import { icon } from "./icons.js";
 import { toast } from "./notify.js";
 import { rememberPref } from "./util.js";
@@ -93,16 +94,7 @@ export function attachSong(pane, source, duration) {
     rememberPref(VOLUME, view.slider.value / 100);
     paintVolume();
   });
-  // By keyboard the slider changes only between Enter or Space and the next one (or Escape);
-  // until then the arrows walk past it, as past a button.
-  const slider = view.slider;
-  slider.addEventListener("keydown", (e) => {
-    const on = slider.hasAttribute("data-adjusting");
-    if (e.key !== "Enter" && e.key !== " " && !(on && e.key === "Escape")) return;
-    e.preventDefault();
-    slider.toggleAttribute("data-adjusting", !on);
-  });
-  slider.addEventListener("blur", () => slider.removeAttribute("data-adjusting"));
+  view.slider.addEventListener("keydown", adjustKey);
   const seek = (e) => {
     const box = spec.getBoundingClientRect();
     load();

@@ -4983,6 +4983,68 @@ class EndToEndTests(unittest.TestCase):
         expect(slider).not_to_have_attribute("data-adjusting", "")
         expect(page.locator("#libOpen")).to_be_visible()
 
+    def test_settings_arrows_open_pages_and_choose_only_on_enter(self):
+        page = self.page
+        def nav(name):
+            return page.locator(f'[data-settings-pane="{name}"]')
+        def press(key, target):
+            page.keyboard.press(key)
+            expect(target).to_be_focused()
+
+        page.click("#welcomeSettingsBtn")
+        expect(nav("appearance")).to_be_focused()
+        press("ArrowDown", nav("keys"))
+        expect(page.locator("#spKeys")).to_be_visible()
+        press("ArrowUp", nav("appearance"))
+        expect(page.locator("#spAppearance")).to_be_visible()
+
+        chosen = page.locator('#spAppearance input[type="radio"]:checked')
+        before = chosen.input_value()
+        press("ArrowRight", chosen)
+        other = page.locator(f'#spAppearance input[name="theme"]:not([value="{before}"])')
+        key = "ArrowRight" if before == page.locator('input[name="theme"]').first.input_value() else "ArrowLeft"
+        press(key, other)
+        expect(other).not_to_be_checked()   # the arrows only move
+        page.keyboard.press("Enter")
+        expect(other).to_be_checked()
+
+        scale = page.locator("#uiScale")
+        press("ArrowDown", scale)
+        value = scale.input_value()
+        page.keyboard.press("Enter")
+        page.keyboard.press("ArrowRight")
+        self.assertNotEqual(scale.input_value(), value)
+        page.keyboard.press("Enter")
+        value = scale.input_value()
+        press("ArrowLeft", nav("appearance"))   # closed again: left leaves the page
+        self.assertEqual(scale.input_value(), value)
+
+        nav("trace").focus()
+        page.keyboard.press("Enter")
+        dropdown = page.locator("#spectrogramNoteNames")
+        press("ArrowDown", dropdown)
+        page.keyboard.press("Enter")   # opens it
+        expect(dropdown).not_to_be_focused()
+        press("Escape", dropdown)      # closes only the dropdown
+        expect(page.locator("#settingsModal")).to_be_visible()
+
+        # A changed setting brings up Apply, below the page.
+        nav("export").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#setRsAuthor")).to_be_focused()
+        press("ArrowDown", page.locator("#setRsMac"))
+        page.keyboard.press("Enter")
+        expect(page.locator("#setRsMac")).to_be_checked()
+        press("ArrowDown", page.locator("#setRsPsarcOnly"))
+        press("ArrowDown", page.locator("#settingsCancel"))
+        press("ArrowRight", page.locator("#settingsApply"))
+        press("ArrowUp", page.locator("#setRsPsarcOnly"))
+        press("ArrowUp", page.locator("#setRsMac"))
+        press("ArrowLeft", nav("export"))
+        page.keyboard.press("Escape")
+        expect(page.locator("#settingsModal")).to_be_hidden()
+        expect(page.locator("#welcomeSettingsBtn")).to_be_focused()
+
     def test_welcome_detail_stays_visible_and_empty_states_align(self):
         self.open_reference_project()
         page = self.page

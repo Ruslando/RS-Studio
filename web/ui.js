@@ -1,5 +1,7 @@
 import { initLayerDialog } from "./layer-dialog.js";
 import { snapshotInputs, revertInputs, inputsDirty } from "./settings-inputs.js";
+import { OWN_ARROWS, initSettingsArrows } from "./arrow-nav.js";
+import { rememberModalOpener } from "./modal-focus.js";
 import { renderCoverPreview } from "./cover-preview.js";
 import { closeMenus, wireMenuAnchors, wireMenu } from "./menus.js";
 import { panelControls, syncPanelControls } from "./canvas-controls.js";
@@ -146,6 +148,11 @@ export function openSettingsModal(section = "trace", selectTuning = null) {
   showSettingsPane(section);
   settingsModalBackdrop.hidden = false;
   snapshotSettings();
+  // It opens on its page in the left list, where the arrow keys start.
+  if (section !== "project" && !OWN_ARROWS.includes(section)) {
+    rememberModalOpener($("settingsModal"), document.activeElement);
+    $("settingsNav").querySelector(".active")?.focus();
+  }
 }
 
 function switchSettingsPane(section) {
@@ -581,6 +588,7 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   });
   document.querySelectorAll("[data-settings-pane]").forEach((button) =>
     button.addEventListener("click", () => switchSettingsPane(button.dataset.settingsPane)));
+  initSettingsArrows($("settingsModal"));
 
   registerEscapeLayer(ESC_DEPTH.modal, () => {
     if (settingsModalBackdrop.hidden) return false;

@@ -216,6 +216,7 @@ html[data-frameless] #titlebar {
 .lp-volume .lp-mute { width: 28px; height: 28px; color: var(--label); }
 .lp-level { min-width: 4ch; color: var(--label); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; text-align: right; }
 .lp-level.muted { color: var(--hint); text-decoration: line-through; }
+#settingsModal input[data-adjusting] { box-shadow: 0 0 0 5px var(--ring); }
 .lp-volume:has([data-adjusting]) .lp-level { padding: var(--s-pair); border-radius: var(--r-compact); background: var(--accent); color: var(--on-accent); }
 .lp-slide { position: absolute; right: 100%; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 var(--s-sibling); background: var(--panel); clip-path: inset(0 0 0 100%); visibility: hidden; transition: clip-path var(--dur-overlay) var(--ease) 200ms, visibility 0s linear calc(var(--dur-overlay) + 200ms); }
 .lp-volume:is(:hover, :focus-within) .lp-slide, .lp-slide:has(input:active) { clip-path: inset(0); visibility: visible; transition: clip-path var(--dur-overlay) var(--ease), visibility 0s; }
