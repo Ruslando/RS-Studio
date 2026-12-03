@@ -125,7 +125,9 @@ function installer(args, { root = installRoot, onProgress, onLog } = {}) {
   const local = !packaged && process.env.RS_STUDIO_ALLOW_LOCAL === "1" ? ["--allow-local"] : [];
   return new Promise((resolve, reject) => {
     const child = spawn(program, [...base, "--root", root, "--config", config, ...local, ...args],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      // The installer leaves the running server's environment where it is (collect).
+      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
+        env: running ? { ...process.env, RS_STUDIO_IN_USE: running.python } : process.env });
     readline.createInterface({ input: child.stderr }).on("line", (line) => {
       process.stderr.write(line + "\n");
       onLog?.(line);
@@ -188,10 +190,11 @@ async function start() {
 // (installer offer / install), to take over on the next start (start above). "Update now"
 // in the app follows the same download and then restarts (bridge: update_now, restart).
 
-let running = null;   // the version this window shows: { version, runtime }
+let running = null;   // the version this window shows: { version, runtime, python }
 let appUpdate = { state: "idle" };   // idle | checking | downloading | ready | failed | unsupported
 const updateReceivers = new Set();
 let updateCancelFile = null;
+let updating = Promise.resolve();   // the update under way, if any
 
 function setUpdate(state) {
   appUpdate = state;
@@ -242,7 +245,68 @@ function forgetSetupProfile() {
 
 // Quitting stops a download; it resumes on the next start.
 function cancelUpdate() {
-  if (updateCancelFile) try { fs.writeFileSync(updateCancelFile, ""); } catch { /* already done */ }
+  for (const file of [updateCancelFile, cudaCancelFile]) {
+    if (file) try { fs.writeFileSync(file, ""); } catch { /* already done */ }
+  }
+}
+
+// ---- NVIDIA CUDA, added from the app (Settings > Components) -------------------------
+// The running version once more, with its CUDA runtime: an environment of its own beside
+// the one in use, which takes over on the next start.
+// ponytail: Windows only, untested elsewhere.
+
+let cuda = null;   // { state: unavailable | idle | downloading | paused | failed | installed, size, done, total, speed, message }
+let cudaCancelFile = null, cudaPausing = false;
+
+async function cudaStatus() {
+  if (cuda) return cuda;
+  if (!installRoot || !running || option("--version") || process.platform !== "win32") {
+    // Without a card, that is the reason, whatever else stands in the way (installer, cuda_check).
+    const { gpuDevice = [] } = await app.getGPUInfo("basic").catch(() => ({}));
+    const message = !gpuDevice.some((gpu) => gpu.vendorId === 0x10de) ? "No NVIDIA graphics card found."
+      : installRoot ? "CUDA cannot be added to this window." : "This copy runs from source.";
+    return { state: "unavailable", message };
+  }
+  try {
+    const found = (await installer(["offer"])).cuda;
+    cuda ??= found?.useful ? { state: "idle", size: found.download_bytes }
+      : { state: "unavailable", message: found?.reason || "This release has no CUDA runtime." };
+    return cuda;
+  } catch (error) {
+    return { state: "failed", message: error.message };   // offline: asked again next time
+  }
+}
+
+// Call after cudaStatus. The state is "downloading" as soon as this returns.
+async function installCuda() {
+  if (!["idle", "paused", "failed"].includes(cuda?.state)) return;
+  const { size } = cuda;
+  const report = (m = {}) => { cuda = { state: "downloading", size, stage: m.progress, done: m.done || 0, total: m.total || 0, speed: m.speed || 0 }; };
+  report();
+  cudaPausing = false;
+  cudaCancelFile = path.join(app.getPath("temp"), `rs-studio-cuda-${randomUUID()}`);
+  const add = (version, extra = []) => installer(["--cancel-file", cudaCancelFile, "install", version, "--runtime", "cuda", ...extra],
+    { onProgress: report });
+  try {
+    await updating;   // one installation at a time: the installer locks the folder
+    // An update already waiting takes over on the next start, so it gets CUDA too.
+    if (appUpdate.state === "ready") await add(appUpdate.version);
+    await add(running.version, ["--default"]);
+    running.runtime = "cuda";   // later updates are installed with it
+    cuda = { state: "installed", size };
+  } catch (error) {
+    cuda = { ...cuda, state: cudaPausing ? "paused" : "failed", message: error.message };
+  } finally {
+    fs.rmSync(cudaCancelFile, { force: true });
+    cudaCancelFile = null;
+  }
+}
+
+// What arrived is kept; installing again continues from there.
+function pauseCuda() {
+  if (!cudaCancelFile) return;
+  cudaPausing = true;
+  fs.writeFileSync(cudaCancelFile, "");
 }
 
 function setupPage() {
@@ -334,10 +398,10 @@ function startServer(command, { fallback = false } = {}) {
       appUrl = `http://127.0.0.1:${ready[1]}/`;
       win.loadURL(appUrl);
       if (!installRoot) return;
-      running = { version: command.version, runtime: command.runtime };
+      running = { version: command.version, runtime: command.runtime, python: command.python };
       const settled = fallback ? installer(["default", command.version, "--only"]).catch((error) => console.error(error.message))
         : Promise.resolve();
-      settled.then(updateApp);
+      settled.then(() => { updating = updateApp(); });
     }
   });
   // The server ended, or never started (spawnError). Once: after "error", "exit" may follow.
@@ -502,8 +566,16 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle("update-now", (event) => {
     if (!fromApp(event)) return null;
     updateReceivers.add(event.sender);
-    if (["idle", "failed"].includes(appUpdate.state)) updateApp();
+    if (["idle", "failed"].includes(appUpdate.state)) updating = updateApp();
     return appUpdate;
+  });
+  // The Components page's CUDA tile, which polls: what it is now, and Install or Pause.
+  ipcMain.handle("cuda", async (event, action) => {
+    if (!fromApp(event)) return null;
+    const status = await cudaStatus();
+    if (action === "install") installCuda();
+    else if (action === "pause") pauseCuda();
+    return cuda || status;
   });
   ipcMain.on("restart", (event) => {
     if (!fromApp(event)) return;

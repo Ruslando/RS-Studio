@@ -745,7 +745,7 @@ def download_models(root: Path, active: dict, model_ids: list[str], cancel: thre
     """Fetch optional models with the installed app's own downloader; returns the labels that failed.
 
     Runs after the installation is active, so a failure here never undoes it:
-    what did not arrive can be downloaded in Settings > Models.
+    what did not arrive can be downloaded in Settings > Components.
     """
     app, python = Path(active["app_dir"]), environment_python(Path(active["environment"]))
     fd, result_name = tempfile.mkstemp(suffix=".json", prefix="models-", dir=root)
@@ -976,8 +976,11 @@ def collect(root: Path) -> list[str]:
         except OSError:
             pass   # still running: it goes next time
     busy = []
+    # The window's running server: its Python. Its environment stays even when no version
+    # names it any more (CUDA added from the app), and Windows does not itself refuse.
+    running = os.environ.get("RS_STUDIO_IN_USE")
     for folder in [*(root / "versions" / "app").glob("*"), *(root / "versions" / "ffmpeg").glob("*"), *(root / "envs").glob("*")]:
-        if folder in used or not folder.is_dir():
+        if folder in used or not folder.is_dir() or (running and Path(running).is_relative_to(folder)):
             continue
         try:
             trash.mkdir(exist_ok=True)

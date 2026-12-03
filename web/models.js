@@ -1,5 +1,5 @@
-// Models pane: what each backend runs on, and fetching the weights that aren't
-// here yet. The server owns the inventory (models.py); this renders it and polls
+// Components pane: what is installed and what each backend runs on, and fetching the
+// weights that aren't here yet. The server owns the inventory (models.py); this renders it and polls
 // while a download is in flight.
 //
 // Rule 17: a window stages its values, but an action inside it fires. Download
@@ -14,10 +14,9 @@ const POLL_MS = 1000;
 let pollTimer = null;
 let inventoryState = "";
 
-// Rule 8: state is a dot, never coloured text. Ready and bundled are the same
-// answer to the only question the row asks — can I use this now.
-const DOT = { ready: "ok", bundled: "ok", missing: "warn", downloading: "warn",
-              paused: "warn", error: "error" };
+// Ready and bundled are the same answer to the only question a tile's mark and tint
+// ask: can I use this now.
+const HERE = new Set(["ready", "bundled"]);
 
 // Rule 6: a size is a value, so it is mono — and MB throughout, because a column
 // that switches units stops being comparable, which is the point of the column.
@@ -47,9 +46,8 @@ function setModelStatus(root, message, error = false) {
   el.classList.toggle("error", !!message && error);
 }
 
-// The value column is what the model weighs, and nothing else: a row that says
-// "55.0 MB" beside one that says "in app" is two different columns pretending to
-// be one. What the app has to do about the model is the button's job.
+// A tile's third line is what the model weighs, or how far its download is; one
+// that ships with the app says so.
 const percent = (model) => (model.size ? Math.floor((model.done / model.size) * 100) : 0);
 
 // How far, out of how much, and how fast. The percent is the glance and the
@@ -67,6 +65,7 @@ function modelValue(model) {
   if (model.state === "paused" || (model.state === "error" && model.done)) {
     return progress(model);
   }
+  if (model.state === "bundled") return "Included";
   return model.size ? mb(model.size) : "";
 }
 
@@ -127,57 +126,139 @@ function modelTitle(model) {
   return "";
 }
 
-function modelRow(model, root) {
+// "Demucs (6-stem model)" is the name and what it is.
+function parts(label) {
+  const [, name = label, what = ""] = /^(.*?) \((.*?)(?: model)?\)$/.exec(label) || [];
+  return [name, what && what[0].toUpperCase() + what.slice(1)];
+}
+
+const span = (className, text) => {
+  const el = document.createElement("span");
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+};
+
+// The tile both kinds of entry are: mark, then name, what it is and its value.
+function tile(name, here, value) {
   const row = document.createElement("div");
-  row.className = "list-row list-row--fields model-row";
+  row.className = "model-row";
+  row.toggleAttribute("data-here", here);
+  const mark = span("model-mark");
+  mark.innerHTML = icon(here ? "check" : "download");
+  const text = span("model-text");
+  const title = span("model-name");
+  title.append(span("model-label", name));
+  const detail = span("model-detail");
+  text.append(title, detail, span("model-size", value));
+  row.append(mark, text);
+  return { row, title, detail };
+}
 
-  const dot = document.createElement("span");
-  dot.className = `dot dot--${DOT[model.state] || "warn"}`;
-
-  // The mark rides with the name rather than in a column of its own: given a
-  // flexible name track, its own column lands wherever the slack ends, which
-  // put the triangle adrift in the middle of the row pointing at nothing.
-  const name = document.createElement("span");
-  name.className = "model-name";
-  const label = document.createElement("span");
-  label.className = "model-label";
-  label.textContent = model.label;
-  name.append(label);
-  const modes = document.createElement("span");
-  modes.className = "model-modes";
+function modelRow(model, root) {
+  const [label, what] = parts(model.label);
+  const { row, title: name, detail } = tile(label, HERE.has(model.state), modelValue(model));
+  if (what) detail.append(span("model-what", what));
+  const modes = span("model-modes");
   modes.setAttribute("aria-label", "Supported modes");
-  for (const mode of model.modes || []) {
-    const pill = document.createElement("span");
-    pill.className = "model-mode";
-    pill.textContent = mode.toUpperCase();
-    modes.append(pill);
-  }
-  name.append(modes);
+  for (const mode of model.modes || []) modes.append(span("model-mode", mode.toUpperCase()));
+  detail.append(modes);
   if (model.warning) name.append(warnMark(model.warning));
-
-  const value = document.createElement("span");
-  value.className = "model-size";
-  value.textContent = modelValue(model);
+  if (model.state === "downloading" || model.state === "paused") {
+    const bar = span("model-bar");
+    bar.style.setProperty("--done", `${percent(model)}%`);
+    row.append(bar);
+  }
 
   const action = ACTIONS[model.state] || UNKNOWN;
-  const go = document.createElement("button");
-  go.type = "button";
-  go.className = "model-get";
-  // A model with no URL can't be fetched however missing it is, so its button
-  // states what it wants instead of offering something that would fail.
-  const usable = action.act && (model.downloadable || action.act !== "download");
-  go.textContent = usable || model.state !== "missing" ? action.label : "Not installed";
-  go.disabled = !usable;
-  if (usable) go.addEventListener("click", () => (action.act === "remove" ? remove(model, root) : post(model.id, action.act, root)));
-
-  row.append(dot, name, value, go);
+  // One that ships with the app has nothing to press: its third line says so.
+  if (model.state !== "bundled") {
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = model.state === "ready" ? "model-get btn--ghost" : "model-get";
+    // A model with no URL can't be fetched however missing it is, so its button
+    // states what it wants instead of offering something that would fail.
+    const usable = action.act && (model.downloadable || action.act !== "download");
+    go.textContent = usable || model.state !== "missing" ? action.label : "Not installed";
+    go.disabled = !usable;
+    go.setAttribute("aria-label", `${go.textContent} ${model.label}`);
+    if (usable) go.addEventListener("click", () => (action.act === "remove" ? remove(model, root) : post(model.id, action.act, root)));
+    row.append(go);
+  }
 
   // What it needs to run belongs to every row, not just the warned ones: rule
   // 24's explanation-on-demand, and the answer to "installed, but will it be
-  // usable" — which is a different question from the one the dot answers.
+  // usable" — which is a different question from the one the mark answers.
   const title = [modelTitle(model), model.needs].filter(Boolean).join("\n");
   if (title) row.title = title;
   return row;
+}
+
+// The application itself and its CUDA libraries. CUDA can be added from here in the
+// desktop window (launcher/main.js, installCuda), which keeps its state; this only shows it.
+const CUDA_BUTTON = { idle: ["Install", "install"], downloading: ["Pause", "pause"], paused: ["Resume", "install"],
+                      failed: ["Retry", "install"], installed: ["Restart"], unavailable: ["Install"] };
+let cudaTimer = null;
+
+function componentTile(name, what, here, value) {
+  const made = tile(name, here, value);
+  made.row.dataset.component = name;
+  made.detail.append(span("model-what", what));
+  return made.row;
+}
+
+async function renderComponents(list, shell) {
+  const core = componentTile("Core", "Required", true, "Included");
+  if (!list.childElementCount) list.append(core);   // the version's first answer loads torch: seconds
+  const { variant, gpu } = await (await fetch("/api/version")).json();
+  const show = (cuda) => list.replaceChildren(core, cuda);
+  if (variant === "CUDA") {
+    show(componentTile("NVIDIA CUDA", gpu || "No CUDA device accessible", true, "Installed"));
+    return;
+  }
+  const draw = (status) => {
+    const { state, size, done, total, speed: rate, message } = status;
+    const part = total ? Math.floor((done / total) * 100) : 0;
+    const value = {
+      idle: size ? mb(size) : "Not installed",
+      downloading: total ? `${part}% · ${(done / 1e6).toFixed(1)} / ${mb(total)}${rate ? ` · ${(rate / 1e6).toFixed(1)} MB/s` : ""}` : status.stage || "Starting",
+      paused: total ? `${part}% · ${(done / 1e6).toFixed(1)} / ${mb(total)}` : "Paused",
+      failed: "Error", installed: "Used after a restart", unavailable: "Not installed",
+    }[state];
+    const row = componentTile("NVIDIA CUDA", "GPU acceleration", state === "installed", value);
+    if (message) row.title = message;
+    if ((state === "downloading" || state === "paused") && total) {
+      const bar = span("model-bar");
+      bar.style.setProperty("--done", `${part}%`);
+      row.append(bar);
+    }
+    const [label, action] = CUDA_BUTTON[state];
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "model-get";
+    go.textContent = label;
+    go.setAttribute("aria-label", `${label} NVIDIA CUDA`);
+    go.disabled = state === "unavailable";
+    go.addEventListener("click", async () => {
+      if (state === "installed") window.cwQuitRequested?.(() => shell.restart());   // asks about unsaved work first
+      else follow(await shell.cuda(action));
+    });
+    show(row);
+    row.append(go);
+  };
+  // Redrawn while it downloads; a closed pane stops asking and reads it again when opened.
+  const follow = (status) => {
+    clearTimeout(cudaTimer);
+    draw(status);
+    if (status.state === "downloading") {
+      cudaTimer = setTimeout(async () => { if (!list.closest("[hidden]")) follow(await shell.cuda()); }, POLL_MS);
+    }
+  };
+  if (!shell?.cuda) {
+    draw({ state: "unavailable", message: "Installed from the RS Studio window." });
+    return;
+  }
+  follow(await shell.cuda());
 }
 
 function render(list, root) {
@@ -196,10 +277,12 @@ function render(list, root) {
 
   const busy = list.some((m) => m.state === "downloading");
   clearTimeout(pollTimer);
-  pollTimer = busy ? setTimeout(() => renderModels(root), POLL_MS) : null;
+  pollTimer = busy ? setTimeout(() => renderModels(root, null), POLL_MS) : null;
 }
 
-export async function renderModels(root = $("spModels")) {
+export async function renderModels(root = $("spModels"), shell = window.desktop) {
+  const components = root.querySelector(".model-list-components");   // not in the first-run setup
+  if (components && shell !== null) renderComponents(components, shell).catch((error) => setModelStatus(root, error.message, true));
   try {
     const res = await fetch("/api/models");
     if (!res.ok) throw new Error(`Request failed (${res.status})`);

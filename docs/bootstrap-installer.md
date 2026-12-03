@@ -13,7 +13,7 @@ FFmpeg build. **The Python libraries come from their original sources**: uv
 downloads Python 3.12 (python-build-standalone), the locked libraries from PyPI
 and, for CUDA, GPU-enabled PyTorch from download.pytorch.org. Every library is
 pinned by version and SHA-256 hash (exported from uv.lock), so every user gets
-the same, tested set. Optional model weights remain managed by Settings > Models.
+the same, tested set. Optional model weights remain managed by Settings > Components.
 
 ## Setup
 
@@ -54,12 +54,19 @@ for example no NVIDIA GPU, an outdated driver, or a GPU newer than the build
 (RTX 50-series needs sm_120, which cu126 torch does not include). Setup enforces
 this as well: it installs Core when asked for CUDA without a usable GPU.
 
+**Adding CUDA later.** On Windows, Settings > Components in the app has an Install
+button for NVIDIA CUDA. The window installs the running version once more with the
+CUDA runtime, into an environment of its own (an update already waiting too), while
+RS Studio keeps running; it is used after a restart. The window names the running
+server's Python in `RS_STUDIO_IN_USE`, so the installer does not remove the
+environment in use.
+
 **Models.** A step of their own after the components, none preselected. The list (id, label,
 kind, size) is part of the signed manifest, written by tools/package-bootstrap.py
 from rs_studio/models.py. After the installation is verified, setup runs
 `standalone.py --download-models <ids>` in the new environment, so the app's own
 downloader fetches them from its pinned URLs. A model that fails does not fail
-the installation; the finish page names it, and Settings > Models can fetch it.
+the installation; the finish page names it, and Settings > Components can fetch it.
 
 ## Installing a version
 

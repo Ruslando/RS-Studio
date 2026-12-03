@@ -167,7 +167,7 @@ let data = {}, state = '', kind = '', shown = null, step = 0, phase = -1, withMo
     cudaUsable = false, details = false, logged = null, repairing = false, applying = false;
 
 // Optional, and none preselected: RS Studio works without them and every one
-// can be added or removed later in Settings > Models.
+// can be added or removed later in Settings > Components.
 function showModels(models) {
   $('models').replaceChildren(...models.map(model => {
     const row = document.createElement('label');
@@ -272,7 +272,7 @@ function showReady() {
 
   if (kind === 'occupied') status('This folder holds other files. Choose another one.', 'warn');
   else if (kind === 'update') status('Version ' + data.installed_version + ' is installed here. Your projects, models and settings stay.');
-  else status(page === 'Models' ? 'Optional. You can add them later in Settings > Models.' : '', 'hint');
+  else status(page === 'Models' ? 'Optional. You can add them later in Settings > Components.' : '', 'hint');
 
   $('choose').hidden = !data.core || !(kind === 'update' || kind === 'installed' || page === 'Components');
   $('models').hidden = page !== 'Models';
@@ -322,7 +322,7 @@ function render(next) {
     const ok = data.message === 'RS Studio is repaired.' || data.message === 'RS Studio is installed.';
     heading(repaired ? 'Repair complete' : HEADINGS.done, ok || state === 'finishing' ? DONE : '');
     const missed = (data.models_failed || []).join(', ');
-    status(ok && missed ? 'Not downloaded: ' + missed + '. Get them in Settings > Models.' : '', 'warn');
+    status(ok && missed ? 'Not downloaded: ' + missed + '. Get them in Settings > Components.' : '', 'warn');
     $('open').disabled = state === 'finishing';
     $('install').textContent = 'Finish';
     $('install').disabled = state === 'finishing';

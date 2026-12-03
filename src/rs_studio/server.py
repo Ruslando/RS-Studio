@@ -1543,8 +1543,9 @@ def api_version() -> JSONResponse:
     import torch
 
     cuda_build = torch.version.cuda is not None
+    available = torch.cuda.is_available() if cuda_build else False
     return JSONResponse({"version": __version__, "variant": "CUDA" if cuda_build else "CPU",
-                         "cuda_available": torch.cuda.is_available() if cuda_build else False})
+                         "cuda_available": available, "gpu": torch.cuda.get_device_name(0) if available else None})
 
 
 @app.get("/api/update")
@@ -1813,7 +1814,7 @@ def api_detect(payload: dict = Body(...)) -> JSONResponse:
     if not detector.get("available", True):
         raise HTTPException(
             status_code=400,
-            detail=f"{detector.get('reason', 'Missing model files')}; download it in Settings > Models",
+            detail=f"{detector.get('reason', 'Missing model files')}; download it in Settings > Components",
         )
     label = detector["label"]
 
@@ -1890,7 +1891,7 @@ def api_stem_add(payload: dict = Body(...)) -> JSONResponse:
     sep = next((item for item in pipeline.list_separators() if item["id"] == separator), None)
     if not sep or not sep.get("available"):
         reason = sep.get("reason", "Missing model files") if sep else "Unknown separation model"
-        raise HTTPException(status_code=400, detail=f"{reason}; download it in Settings > Models")
+        raise HTTPException(status_code=400, detail=f"{reason}; download it in Settings > Components")
 
     job_dir = _job_dir(job)
     source = _project_input(job_dir, m)

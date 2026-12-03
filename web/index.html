@@ -145,7 +145,7 @@ if(dirty.size)later();}catch(e){}})();</script>
   </div>
 
   <!-- One-time setup. The model rows use the same renderer and download actions
-       as Settings > Models; closing this window never cancels a download. -->
+       as Settings > Components; closing this window never cancels a download. -->
   <div id="setupBackdrop" hidden>
     <div id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
       <div class="dialog-header">
@@ -172,7 +172,7 @@ if(dirty.size)later();}catch(e){}})();</script>
         </div>
         <div id="setupStepModels" class="sp-pane" hidden>
           <h2 class="setup-heading">Choose your models</h2>
-          <p class="sp-note">Download what you need now. You can get any model later from Settings → Models.</p>
+          <p class="sp-note">Download what you need now. You can get any model later from Settings → Components.</p>
           <div id="setupModels">
             <div class="section">
               <div class="section-head"><span>Audio separation</span></div>
@@ -996,7 +996,7 @@ if(dirty.size)later();}catch(e){}})();</script>
           <span id="settingsModalTitle">Trace options</span></span>
         <button id="settingsModalClose" class="sp-x" title="Close (Esc)" aria-label="Close"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
       </div>
-<div class="settings-layout"><nav id="settingsNav" class="settings-nav" aria-label="Settings categories"><span class="nav-group">General</span><button type="button" class="navigation-item" data-settings-pane="appearance">Appearance</button><button type="button" class="navigation-item" data-settings-pane="keys">Keyboard shortcuts</button><span class="nav-group">Editor</span><button type="button" class="navigation-item" data-settings-pane="trace">Spectrogram</button><button type="button" class="navigation-item" data-settings-pane="fretboard">Fretboard</button><span class="nav-group">Library</span><button type="button" class="navigation-item" data-settings-pane="tunings">Tunings</button><button type="button" class="navigation-item" data-settings-pane="sounds">Tone presets</button><button type="button" class="navigation-item" data-settings-pane="models">Models</button><span class="nav-group">Export</span><button type="button" class="navigation-item" data-settings-pane="export">Rocksmith export</button></nav>      <div class="dialog-body">
+<div class="settings-layout"><nav id="settingsNav" class="settings-nav" aria-label="Settings categories"><span class="nav-group">General</span><button type="button" class="navigation-item" data-settings-pane="appearance">Appearance</button><button type="button" class="navigation-item" data-settings-pane="keys">Keyboard shortcuts</button><span class="nav-group">Editor</span><button type="button" class="navigation-item" data-settings-pane="trace">Spectrogram</button><button type="button" class="navigation-item" data-settings-pane="fretboard">Fretboard</button><span class="nav-group">Library</span><button type="button" class="navigation-item" data-settings-pane="models">Components</button><button type="button" class="navigation-item" data-settings-pane="tunings">Tunings</button><button type="button" class="navigation-item" data-settings-pane="sounds">Tone presets</button><span class="nav-group">Export</span><button type="button" class="navigation-item" data-settings-pane="export">Rocksmith export</button></nav>      <div class="dialog-body">
         <div class="sp-pane" id="spSounds" hidden><div class="pane-intro"><h2>Tone presets</h2></div>
           <section class="sound-section" data-section="preset">
           <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="soundSectionPreset"><span class="sound-section-title">Preset</span><span id="soundDraftStatus" class="sp-note" role="status"></span><span id="soundPresetSummary" class="sp-note sound-section-summary"></span></button>
@@ -1224,7 +1224,11 @@ if(dirty.size)later();}catch(e){}})();</script>
              form sub-list — each row carries its own controls and the group
              label above still governs it — and rule 17's "an action fires":
              Download names a job and runs, it is not a value awaiting Apply. -->
-        <div class="sp-pane" id="spModels" hidden><div class="pane-intro"><h2>Models</h2></div>
+        <div class="sp-pane" id="spModels" hidden><div class="pane-intro"><h2>Components</h2></div>
+          <div class="section">
+            <div class="section-head"><span>Components</span></div>
+            <div class="model-list model-list-components"></div>
+          </div>
           <div class="section">
             <div class="section-head"><span>Audio separation</span></div>
             <div id="modelListSeparation" class="model-list model-list-separation"></div>

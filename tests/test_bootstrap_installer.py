@@ -640,6 +640,7 @@ sys.path[:0] = [{str(Path(installer.__file__).parent)!r}, {str(Path(__file__).pa
 import installer, test_bootstrap_installer
 installer.install_environment = test_bootstrap_installer.InstallerTests.real_environment
 installer.health_check = lambda *args, **kwargs: None
+installer.cuda_check = lambda runtime, query=None: {{"useful": runtime is not None, "reason": "stand-in card"}}
 # A test names a version here whose server cannot be spawned: its folder is not there.
 unstartable = __import__("pathlib").Path({str(self.root / "unstartable")!r})
 if unstartable.is_file() and sys.argv[-2:] == ["command", unstartable.read_text()]:
@@ -708,6 +709,27 @@ sys.exit(installer.main())
         (self.root / "unstartable").write_text("1.3.0")
         started("1.1.0")
         self.assertEqual(json.loads((self.destination / "update-failed.json").read_text())["version"], "1.3.0")
+
+    @unittest.skipUnless(sys.platform == "win32" and test_electron_shell.ELECTRON.is_file(), "Windows, with Electron in launcher/")
+    def test_cuda_is_added_from_the_app_beside_the_running_environment(self):
+        config = self.stub_release("1.0.0")
+        core = installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
+                                 allow_local=True, probe=lambda *args: None, prepare=self.real_environment)
+        window = self.window_with_installer()
+        electron, _inspect, page = window("--install-root", str(self.destination), "--config", str(config))
+        cuda = lambda action=None: page.evaluate("(action) => window.desktop.cuda(action)", action)
+        self.assertEqual(cuda()["state"], "idle")
+        self.assertEqual(cuda("install")["state"], "downloading")
+        test_electron_shell._until(lambda: cuda()["state"] != "downloading", 120, "CUDA was not installed")
+        self.assertEqual(cuda()["state"], "installed", cuda().get("message"))
+        self.assertTrue(Path(core["environment"]).is_dir(), "the running environment stays")
+        self.assertEqual([row["runtime"] for row in installer.installed_versions(
+            self.destination, self.config, allow_local=True)], ["cuda"])
+
+        electron.kill()
+        electron.wait(15)
+        _electron, _inspect, page = window("--install-root", str(self.destination), "--config", str(config))
+        self.assertTrue(Path(json.loads(page.text_content("#seen"))["prefix"]).name.startswith("cuda-"))
 
     @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
     def test_setup_updates_an_installation_from_before_1_0_keeping_its_projects(self):

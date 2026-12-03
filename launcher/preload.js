@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld("desktop", {
   },
   update_now: () => ipcRenderer.invoke("update-now"),
   restart: () => ipcRenderer.send("restart"),
+  // NVIDIA CUDA for the running version (main.js, installCuda): its state; "install" or "pause" first.
+  cuda: (action) => ipcRenderer.invoke("cuda", action),
   // Setup's calls (launcher/setup.js).
   status: setup("status"), install: setup("install"), repair: setup("repair"), open: setup("open"),
   browse: setup("browse"), finish: setup("finish"),

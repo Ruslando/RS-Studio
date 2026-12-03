@@ -56,7 +56,7 @@ const menubarEl = $("menubar");
 const settingsModalBackdrop = $("settingsModalBackdrop"), settingsModalClose = $("settingsModalClose");
 
 // One modal, panes swapped by `section` ("trace" | "project" | "keys" | "appearance" | "models").
-const SP_TITLES = { trace: "Editor options", project: "Project details", keys: "Keyboard shortcuts", appearance: "Appearance", models: "Models", tunings: "Tunings" };
+const SP_TITLES = { trace: "Editor options", project: "Project details", keys: "Keyboard shortcuts", appearance: "Appearance", models: "Components", tunings: "Tunings" };
 // Rule 20: the primary names the work. A settings window applies; an editor saves.
 let spSection = "trace";
 

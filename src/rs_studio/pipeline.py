@@ -744,7 +744,7 @@ def detect_notes_piano(audio_path: Path) -> tuple[list[dict], str | None]:
     family. Built for the piano stem, but the same checkpoint is the basis for
     the guitar zero-shot experiment, so it's worth selecting on a guitar stem to
     A/B against Basic Pitch / MR-MT3. Pure PyTorch, no TensorFlow; the ~172 MB
-    checkpoint comes from Settings -> Models and never from here.
+    checkpoint comes from Settings -> Components and never from here.
     """
     # Handing PianoTranscription a path that isn't there is what makes it shell
     # out to wget, so the check has to happen before the constructor, not inside
@@ -753,7 +753,7 @@ def detect_notes_piano(audio_path: Path) -> tuple[list[dict], str | None]:
     if not ckpt.exists() or ckpt.stat().st_size < 1.6e8:
         # No arrow: this string can reach a cp1252 Windows console, which is the
         # same encode error that used to abort the MT3 download mid-flight.
-        return [], "Piano transcription weights aren't installed - get them in Settings > Models."
+        return [], "Piano transcription weights aren't installed - get them in Settings > Components."
 
     try:
         import contextlib
@@ -822,7 +822,7 @@ def list_detectors() -> list[dict]:
 
     Missing weights make a detector unavailable instead of hiding it, matching
     the separator picker. Detection never downloads weights implicitly; users
-    install them explicitly from Settings > Models.
+    install them explicitly from Settings > Components.
     """
     from .models import availability_reason
 

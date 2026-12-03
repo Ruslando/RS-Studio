@@ -106,7 +106,7 @@ How installing, updating and releasing work: [docs/bootstrap-installer.md](docs/
 
 - [Keyboard shortcuts](docs/keyboard-shortcuts.md): defaults, marker navigation,
   and actions available for custom bindings.
-- Models are optional downloads: **Settings > Models**.
+- Models are optional downloads: **Settings > Components**.
 - New notes reuse the rhythmic length of the last clicked, drawn or resized
   note in the current project. Until then they default to a quarter note.
 - The time grid adapts to horizontal zoom; its current division appears beside

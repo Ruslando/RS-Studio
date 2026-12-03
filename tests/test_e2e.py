@@ -854,6 +854,37 @@ class EndToEndTests(unittest.TestCase):
         page.wait_for_function("async () => (await import('/separators.js')).separators.find(model => model.id === 'roformer')?.available")
         page.evaluate("document.getElementById('modelTest').remove()")
 
+    def test_the_cuda_tile_installs_pauses_and_restarts_through_the_window(self):
+        page = self.page
+        page.route("**/api/version", lambda route: route.fulfill(json={"version": "1.0.0", "variant": "CPU",
+                                                                      "cuda_available": False, "gpu": None}))
+        page.reload()
+        page.evaluate("""async () => {
+            const states = { install: { state: 'downloading', done: 42e6, total: 100e6, speed: 0 }, pause: { state: 'paused', done: 42e6, total: 100e6 } };
+            let now = { state: 'idle', size: 2484.6e6 };
+            window.cudaAsked = [];
+            window.cwQuitRequested = (then) => then();
+            const shell = { cuda: async (action) => { if (action) { window.cudaAsked.push(action); now = states[action]; } return now; },
+                            restart: () => window.cudaAsked.push('restart') };
+            window.finishCuda = () => { now = { state: 'installed' }; };
+            const root = document.createElement('div');
+            root.id = 'cudaTest';
+            root.style.cssText = 'position:fixed;top:40px;left:0;right:0;z-index:99999';
+            root.innerHTML = '<div class="model-status"></div><div class="model-list model-list-components"></div>'
+                + '<div class="model-list-separation"></div><div class="model-list-detection"></div>';
+            document.body.append(root);
+            await (await import('/models.js')).renderModels(root, shell);
+        }""")
+        tile = page.locator('#cudaTest [data-component="NVIDIA CUDA"]')
+        expect(tile).to_contain_text("2484.6 MB")
+        tile.get_by_role("button", name="Install NVIDIA CUDA").click()
+        expect(tile).to_contain_text("42% · 42.0 / 100.0 MB")
+        tile.get_by_role("button", name="Pause NVIDIA CUDA").click()
+        tile.get_by_role("button", name="Resume NVIDIA CUDA").click()
+        page.evaluate("window.finishCuda()")
+        tile.get_by_role("button", name="Restart NVIDIA CUDA").click()
+        self.assertEqual(page.evaluate("window.cudaAsked"), ["install", "pause", "install", "restart"])
+
     @unittest.skipIf(ELECTRON_SHELL, "a browser tab has no title bar; the window has one")
     def test_a_browser_tab_has_no_title_bar(self):
         expect(self.page.locator('#titlebar')).to_be_hidden()

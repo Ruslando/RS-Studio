@@ -167,7 +167,7 @@ def separate(
     if not available():
         return {}, (
             f"RoFormer model not found in {MODELS_DIR} "
-            f"({CONFIG_NAME} + {CHECKPOINT_NAME}). Download it in Settings > Models."
+            f"({CONFIG_NAME} + {CHECKPOINT_NAME}). Download it in Settings > Components."
         )
     try:
         import librosa
