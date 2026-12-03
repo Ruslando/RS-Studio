@@ -86,7 +86,7 @@ select {
   select:not([size], [multiple]) option::checkmark { display: none; }
   select:not([size], [multiple]) option:hover:not(:disabled) { background: var(--control-hover); color: var(--text); }
   select:not([size], [multiple]) option:checked { background: var(--selection); color: var(--text); }
-  select:not([size], [multiple]) option:disabled { color: var(--hint); }
+  select:not([size], [multiple]) option:disabled { color: var(--hint); opacity: .45; cursor: not-allowed; }
 }
 /* Slider E: the field is the slider. A bordered field with a plum fill up to the value and a
    2px plum edge; slider-fill.js keeps --fill. The thumb is only that edge. */

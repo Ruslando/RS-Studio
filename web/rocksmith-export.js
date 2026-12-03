@@ -12,7 +12,7 @@ import { editLanes } from "./lanes.js";
 import { RS_KIND_OPTIONS, defaultRsKind, isTablatureLane, laneScrollSpeed, rsKindFits } from "./layer-role.js";
 import { nameExportChords } from "./chord-names.js";
 import { applyCoverChange, clearProjectCover, coverStatus, exportSongName, latinFields, metadataFromState, metadataPayload, normalizeMetadata, uploadDroppedProjectCover, uploadProjectCover } from "./metadata.js";
-import { formatTenths, parseTenths } from "./timeline-time.js";
+import { timeField } from "./time-field.js";
 import { icon } from "./icons.js";
 import { chooseExportFile, toast } from "./notify.js";
 import { jobRequest } from "./operation-progress.js";
@@ -73,6 +73,7 @@ function renderRsCover(meta) {
 // aria-hidden svg would leave the mark with no accessible name either.
 const OFF_REASON = "Tablature is off for this note layer. Check it to export anyway.";
 const WARN_ICON = icon("warning", 14);
+const CHECK_ICON = icon("check", 13);
 
 // Lanes shown in the currently-open export dialog, indexed by rs-arr-row
 // dataset.track. Includes layers with tablature off (shown but unchecked) so
@@ -116,7 +117,7 @@ function renderRsArrangements(lanes) {
         </select>
       </div>
       <div class="rs-arr-issues" hidden>
-        <div class="rs-issues-head"><span>Issues</span><label class="chk" title="Ignores each kind of error and warning listed here, in this layer" hidden><input type="checkbox" class="rs-issue-all"> Ignore all</label></div>
+        <div class="rs-issues-head"><span>Issues</span><label class="chk" title="Ignores each kind of issue listed here, in this layer" hidden><input type="checkbox" class="rs-issue-all"> Ignore all</label></div>
         <div class="rs-issue-list rs-issue-grid"></div>
       </div>
     `;
@@ -157,7 +158,7 @@ function setClip(start, length = clip.length, live = false, remember = true) {
   length = Math.min(PREVIEW_MAX, Math.max(PREVIEW_MIN, Math.round(length * 10) / 10));
   start = Math.max(0, Math.min(Math.max(0, songLength - length), start));
   clip = { start: Math.round(start * 10) / 10, length };
-  $("rsPreviewStart").value = formatTenths(clip.start);
+  $("rsPreviewStart").value = String(clip.start);
   $("rsPreviewLength").value = String(clip.length);
   if (remember) rememberClip();
   if (live) setPlayhead(clip.start);
@@ -309,7 +310,9 @@ function initPreviewClip() {
   // The dialog is hidden until opened, so the canvases are sized once it shows.
   new ResizeObserver(() => { previewOverview.fit(PREVIEW_MAP_H); previewOverview.draw(); }).observe($("rsPreviewOverview"));
   window.addEventListener("cw-intensity-status", () => previewOverview.draw());
-  $("rsPreviewStart").addEventListener("change", () => setClip(parseTenths($("rsPreviewStart").value) ?? clip.start));
+  timeField($("rsPreviewStart"), { decimals: 1, playhead: () => playT });
+  $("rsPreviewStart").addEventListener("input", () => setClip(Number($("rsPreviewStart").value) || 0, clip.length, true));
+  $("rsPreviewStart").addEventListener("change", () => setClip(Number($("rsPreviewStart").value) || 0));
   $("rsPreviewLength").addEventListener("change", () => setClip(clip.start, Number($("rsPreviewLength").value) || PREVIEW_DEFAULT));
   // The editor's buttons give the focus up after a jump, so Space plays rather
   // than jumping again; here it goes back to the window, whose Space plays.
@@ -330,7 +333,7 @@ function initPreviewClip() {
       jumpPreview(e.key === "ArrowLeft" ? -1 : 1);
       return;
     }
-    if (!matchKey(e, "playPause") || e.target.closest("button, select, textarea, input[type=text]:not(#rsPreviewStart), input:not([type])")) return;
+    if (!matchKey(e, "playPause") || e.target.closest("button, select, textarea, input[type=text]:not(.rs-preview-fields .timefield input), input:not([type])")) return;
     e.preventDefault();
     if ($("rsPreviewOverview").closest(".section").hidden) return;
     playPreview();
@@ -487,7 +490,35 @@ function rsIssueRow(lane, key, { title, help, count, tone }, ignored) {
   return row;
 }
 
-function renderRsIssues() {
+function syncRsArrangementKinds(changedRow = null) {
+  const rows = [...$("rsArrangements").querySelectorAll(".rs-arr-row")];
+  const taken = new Map();
+  const ordered = changedRow ? [...rows.filter((r) => r !== changedRow), changedRow] : rows;
+  for (const row of ordered) {
+    const box = row.querySelector(".rs-arr-on"), sel = row.querySelector(".rs-arr-kind");
+    if (!box.checked) continue;
+    if (taken.has(sel.value)) {
+      const free = [...sel.options].find((o) => !taken.has(o.value));
+      if (free) sel.value = free.value;
+      else box.checked = false;
+    }
+    if (box.checked) taken.set(sel.value, row);
+  }
+  for (const row of rows) {
+    const box = row.querySelector(".rs-arr-on"), sel = row.querySelector(".rs-arr-kind");
+    for (const opt of sel.options) opt.disabled = taken.has(opt.value) && taken.get(opt.value) !== row;
+    if (!box.checked && sel.selectedOptions[0]?.disabled) {
+      const free = [...sel.options].find((o) => !o.disabled);
+      if (free) sel.value = free.value;
+    }
+    const anyFree = [...sel.options].some((o) => !o.disabled);
+    box.disabled = !box.checked && !anyFree;
+    box.title = box.disabled ? "All arrangements for this instrument are already in use." : "";
+  }
+}
+
+function renderRsIssues(changedRow = null) {
+  syncRsArrangementKinds(changedRow);
   for (const card of $("rsArrangements").querySelectorAll(".rs-arr-row")) {
     const lane = rsModalLanes[parseInt(card.dataset.track, 10)];
     const on = card.querySelector(".rs-arr-on").checked;
@@ -497,17 +528,24 @@ function renderRsIssues() {
     const body = card.querySelector(".rs-arr-issues"), tallyEl = card.querySelector(".rs-arr-tally");
     body.hidden = !kinds.length;
     tallyEl.hidden = !on;
-    // Kinds with an occurrence still open; the mark takes the worst of them.
+    // Kinds with an occurrence still open; only open issues count toward the chips and card outline.
     const openKinds = on && lane ? rocksmithIssueKinds([lane]) : new Map();
     const open = kinds.filter(([key]) => openKinds.has(key));
     const tally = { error: 0, warning: 0, note: 0 };
-    for (const [, kind] of kinds) tally[issueTone(kind)]++;
-    // A triangle (or info mark) in the worst open tone, like the rows; a dot when all is clear.
-    const tone = open.length ? issueTone(open[0][1]) : "ok";
-    tallyEl.dataset.tone = tone;
-    // One chip per kind: the icon and the count, tinted by the tone, never a bare sentence.
+    for (const [, kind] of open) tally[issueTone(kind)]++;
+    const severity = tally.error ? "error" : tally.warning ? "warning" : "ok";
+    if (on) card.dataset.tone = severity;
+    else delete card.dataset.tone;
+    tallyEl.dataset.tone = severity;
+    // One chip per open kind, and a Ready chip once no blocking error or warning remains.
     tallyEl.replaceChildren();
-    if (!kinds.length) tallyEl.append("No issues");
+    if (severity === "ok") {
+      const okChip = document.createElement("span");
+      okChip.className = "rs-chip"; okChip.dataset.tone = "ok";
+      okChip.innerHTML = CHECK_ICON;
+      okChip.append("Ready");
+      tallyEl.append(okChip);
+    }
     for (const t of ["error", "warning", "note"].filter((t) => tally[t])) {
       const chip = document.createElement("span");
       chip.className = "rs-chip"; chip.dataset.tone = t;
@@ -518,14 +556,13 @@ function renderRsIssues() {
     card.querySelector(".rs-issue-all").closest("label").hidden = true;
     if (!kinds.length) continue;
     body.querySelector(".rs-issue-list").replaceChildren(...kinds.map(([key, kind]) => rsIssueRow(lane, key, { ...kind, tone: issueTone(kind) }, !openKinds.has(key))));
-    // Notes never block the export, so Ignore all covers errors and warnings.
-    const blocking = kinds.filter(([, kind]) => issueTone(kind) !== "note").map(([key]) => key);
-    const all = card.querySelector(".rs-issue-all"), ignored = blocking.filter((key) => !openKinds.has(key)).length;
-    all.closest("label").hidden = blocking.length < 2;   // one kind has its own Ignore
-    all.checked = !!blocking.length && ignored === blocking.length;
-    all.indeterminate = ignored > 0 && ignored < blocking.length;
+    const allKeys = kinds.map(([key]) => key);
+    const all = card.querySelector(".rs-issue-all"), ignored = allKeys.filter((key) => !openKinds.has(key)).length;
+    all.closest("label").hidden = allKeys.length < 2;   // one kind has its own Ignore
+    all.checked = !!allKeys.length && ignored === allKeys.length;
+    all.indeterminate = ignored > 0 && ignored < allKeys.length;
     all.onchange = () => {
-      setLaneKindsIgnored(lane, blocking, all.checked, editLanes());
+      setLaneKindsIgnored(lane, allKeys, all.checked, editLanes());
       renderRsIssues();
     };
   }
@@ -680,7 +717,7 @@ export function init_rocksmith_export() {
   initRocksmithSettings();
   $("rocksmithExportForm").addEventListener("submit", (e) => { e.preventDefault(); submitRocksmithExport(); });
   $("rsExportClose").addEventListener("click", closeRocksmithExportModal);
-  $("rsArrangements").addEventListener("change", renderRsIssues);
+  $("rsArrangements").addEventListener("change", (e) => renderRsIssues(e.target.closest(".rs-arr-row")));
   $("rsJapanese").addEventListener("change", syncRsJapanese);
   for (const event of ["cw-rocksmith-checked", "cw-issue-ignore-changed"])
     window.addEventListener(event, () => { if (!$("rocksmithExportBackdrop").hidden) renderRsIssues(); });

@@ -1620,20 +1620,22 @@ if(dirty.size)later();}catch(e){}})();</script>
             <canvas id="rsPreviewMap" class="overview-map" title="Drag the clip to move it; click elsewhere to move the playhead"></canvas>
           </div>
           <div class="rs-preview-fields">
-            <div class="field-group block is-narrow">
-              <label class="label" for="rsPreviewStart">Start</label>
-              <span class="pop-field"><input type="text" id="rsPreviewStart" class="num-4" inputmode="decimal" spellcheck="false" autocomplete="off" title="m:ss.s or seconds, to a tenth" /></span>
-            </div>
-            <div class="field-group block is-narrow" title="5 to 30 seconds; DLC Builder uses 28">
-              <label class="label" for="rsPreviewLength">Length</label>
-              <span class="stepper"><span class="pop-field"><input type="number" id="rsPreviewLength" class="num-4" min="5" max="30" step="1" value="28" data-stepper /><span class="pop-unit">s</span></span></span>
-            </div>
             <div class="rs-preview-transport">
               <button type="button" id="rsPreviewPrev" class="icon-btn" aria-label="Start at previous marker" title="Start at the previous section, phrase, tone or tempo marker"><span data-ui-icon="previousMarker" data-icon-size="16" aria-hidden="true"></span></button>
               <button type="button" id="rsPreviewPlay" class="icon-btn" aria-label="Play preview clip" title="Play the preview clip with its fades">
                 <span data-ui-icon="play" aria-hidden="true"></span>
               </button>
               <button type="button" id="rsPreviewNext" class="icon-btn" aria-label="Start at next marker" title="Start at the next section, phrase, tone or tempo marker"><span data-ui-icon="nextMarker" data-icon-size="16" aria-hidden="true"></span></button>
+            </div>
+            <div class="rs-preview-inputs">
+              <div class="field-group block is-narrow">
+                <span class="label">Start</span>
+                <input type="number" id="rsPreviewStart" min="0" step="0.1" />
+              </div>
+              <div class="field-group block is-narrow" title="5 to 30 seconds; DLC Builder uses 28">
+                <label class="label" for="rsPreviewLength">Length</label>
+                <span class="stepper"><span class="pop-field"><input type="number" id="rsPreviewLength" class="num-4" min="5" max="30" step="1" value="28" data-stepper /><span class="pop-unit">s</span></span></span>
+              </div>
             </div>
           </div>
           </div>

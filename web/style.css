@@ -193,8 +193,8 @@ html[data-frameless] #titlebar {
 #welcomeDetailBody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-row); overflow: hidden; margin-inline: -6px; padding-inline: 6px; }
 #welcomeDetailBody > * { flex: none; }
 #welcomeDetailBody > :is(.lp-grow, .recent-empty) { flex: 1; min-height: 0; }
-#welcomeDetailBody .lp-tags { max-height: 52px; overflow-y: auto; align-content: flex-start; }
-#welcomeDetailBody :is(.lp-tags, .lp-layers) > .lp-none { line-height: 16px; }   /* a fraction of a pixel would bring up a scrollbar */
+#welcomeDetailBody .lp-tags { max-height: 62px; overflow-y: auto; padding-right: var(--s-pair); }
+#welcomeDetailBody :is(.lp-sec, .lp-layers) > .lp-none { line-height: 16px; }   /* a fraction of a pixel would bring up a scrollbar */
 #welcomeDetailBody .lp-layers { flex: 1; min-height: 0; overflow-y: auto; padding-right: var(--s-pair); }
 #welcomeDetailBody .lp-cover { width: 56px; height: 56px; }
 #welcomeDetailBody .lp-spec { height: 72px; }
@@ -749,7 +749,7 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 #rocksmithExportModal { width: 960px; }
 /* Sections that belong together share a row: Song beside Package, Preview clip
    beside Pitch; the arrangement cards, the Wwise notice and the status take both. */
-.rs-export-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); align-items: start; gap: var(--s-section); }
+.rs-export-body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(310px, 1fr); align-items: start; gap: var(--s-section); }
 .rs-export-body > .rs-wide { grid-column: 1 / -1; }
 /* Without audio there is no preview clip: Pitch takes the row alone. */
 .rs-export-body > .section[hidden] + #rsPitchHost { grid-column: 1 / -1; }
@@ -1167,7 +1167,8 @@ body.tour-active .ctxmenu-item:disabled:hover { background: transparent; }
 /* Preview clip: the editor's overview, framed like a field. */
 .rs-preview-overview { flex: none; border-radius: var(--r-control); }
 .rs-preview-fields { display: flex; align-items: flex-end; gap: var(--s-row); margin-top: var(--s-sibling); flex-wrap: wrap; }
-.rs-preview-transport { display: flex; gap: var(--s-row); margin-left: auto; }
+.rs-preview-transport { display: flex; align-items: center; gap: var(--s-row); height: 38px; }
+.rs-preview-inputs { display: flex; align-items: flex-end; gap: var(--s-row); margin-left: auto; flex-wrap: wrap; }
 
 /* A card per layer: a head with the one choice made here, and
    the layer's issues as a wrapping grid, so a wide window holds two columns. */
@@ -1892,9 +1893,10 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
   background-color: transparent; border: 1px solid var(--line-mark); border-radius: 6px; font: 400 14px/1.4 var(--font-ui);
 }
 .dialog-body :is(input[type="text"], input[type="number"], input[type="search"], select) { height: 38px; box-sizing: border-box; }
-.dialog-body input[type="number"] { text-align: left; font: 400 14px/1.4 var(--font-ui); font-variant-numeric: tabular-nums; }
+.dialog-body :is(input[type="number"], input.num-4) { text-align: left; font: 400 14px/1.4 var(--font-ui); font-variant-numeric: tabular-nums; }
 .dialog-body :is(input, select, textarea):focus { border-color: var(--accent); }
 .dialog-body .pop-field { background: transparent; border: 1px solid var(--line-mark); border-radius: 6px; height: 38px; }
+.dialog-body .pop-field > input { border: 0; border-radius: 0; box-shadow: none; }
 
 /* Popovers: filled compact fields (P2) */
 .live-editor { border-color: var(--line-mark); box-shadow: var(--e-float); }
@@ -1990,6 +1992,13 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .gridseg-row { display: flex; align-items: center; justify-content: space-between; width: 100%; font-size: 13px; }
 .link.is-on { text-decoration: underline; }
 .timefield { width: 100%; }
+.dialog-body .timefield { width: auto; }
+.dialog-body .tf-box { height: 38px; background: transparent; border: 1px solid var(--line-mark); border-radius: 6px; }
+.dialog-body .tf-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ring); }
+.dialog-body .tf-box input { font-size: 14px; }
+.dialog-body .tf-min { width: 68px; }
+.dialog-body .tf-sec { flex: none; width: 78px; }
+.dialog-body .tf-playhead { width: 38px; height: 38px; border-radius: 6px; }
 
 /* Feedback family: toasts, processing toasts, tooltips share one card. The kind is a tinted
    outline and an outlined glyph, never a dot. Tones: success, warning, error. */
@@ -2073,8 +2082,11 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 /* What a library project holds (web/library-preview.js) */
 .lp-layers { display: flex; flex-direction: column; gap: 8px; }
 .lp-layers > * { flex: none; }
-.lp-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.lp-head b { font: 600 14px/1.3 var(--font-ui); } .lp-head span { color: var(--label); font: 400 12px/1.3 var(--font-ui); }
+.lp-head { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lp-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lp-head b { font: 600 14px/1.3 var(--font-ui); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-head > span { color: var(--label); font: 400 12px/1.3 var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-ver { flex: none; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--label); font: 500 11px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .lp-spec { position: relative; height: 96px; border-radius: 4px; overflow: hidden; background: #000; }
 .lp-spec canvas { width: 100%; height: 100%; display: block; }
 .lp-flags { position: absolute; inset: 0; }
@@ -2082,16 +2094,14 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .lp-flags i::before { content: ""; position: absolute; top: 0; left: 0; width: 5px; height: 5px; background: color-mix(in srgb, var(--accent) 80%, white); }
 .lp-sec { display: flex; flex-direction: column; gap: 6px; }
 .lp-h { font: 600 12px/1 var(--font-ui); color: var(--hint); }
-.lp-tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.lp-tag { padding: 3px 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 8%, transparent); font: 400 12px/1.2 var(--font-ui); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-tags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.lp-tag { display: block; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: color-mix(in srgb, var(--text) 6%, transparent); font: 400 12px/24px var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-none { color: var(--hint); font: 400 12px/1.2 var(--font-ui); }
 .lp-layer { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 2px; align-items: center; font: 400 13px/1.3 var(--font-ui); }
 .lp-dot { grid-column: 1; grid-row: 1; width: 8px; height: 8px; border-radius: 999px; }
 .lp-name { grid-column: 2; grid-row: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp-n { grid-column: 3; grid-row: 1; text-align: right; color: var(--hint); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lp-sub { grid-column: 2 / 4; grid-row: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--label); font-size: 12px; line-height: 1.3; }
-.lp-foot { display: flex; gap: var(--s-section); color: var(--label); font: 400 13px/1.2 var(--font-ui); font-variant-numeric: tabular-nums; }
-.lp-foot i { font-style: normal; color: var(--hint); }
 
 /* Import Guitar Pro: what the file is, then its tracks as outlined rows, text only */
 #gpImportModal { width: 640px; }
@@ -2181,7 +2191,6 @@ select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 40%, 
 .lp-top { display: flex; align-items: center; gap: var(--s-row); min-width: 0; }
 .lp-cover { width: 64px; height: 64px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-container); background: var(--control); color: var(--hint); }
 .lp-cover img { width: 100%; height: 100%; display: block; object-fit: cover; }
-.op-preview .lp-foot { margin-top: auto; }
 .op-footer { justify-content: space-between; }
 .op-pager { display: flex; align-items: center; gap: var(--s-sibling); color: var(--label); font: 400 12px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
 .op-pager .icon-btn { width: 30px; height: 30px; }
@@ -2208,20 +2217,29 @@ select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 40%, 
 :is(.rail-zone, .rail-center) .repeat-nav-group > button { min-width: 28px; }
 :is(.rail-zone, .rail-center) .repeat-nav-group > button + select, :is(.rail-zone, .rail-center) .repeat-nav-group > select + button { border-left: 1px solid var(--line); }
 
-/* Rocksmith export: status as chips, the issue panel with its own header */
+/* Rocksmith export: status as chips, card outline in worst open severity, the issue panel with its own header */
+.rs-arr-row { transition: border-color var(--dur-state) var(--ease); }
+.rs-arr-row[data-tone="error"] { border-color: color-mix(in srgb, var(--error) 55%, transparent); }
+.rs-arr-row[data-tone="warning"] { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.rs-arr-row[data-tone="ok"] { border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
 .rs-arr-tally { gap: var(--s-pair); }
 .rs-arr-tally::before { content: none !important; }
 .rs-chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 4px; font: 500 12px/1 var(--font-ui); color: var(--chip-tone); background: color-mix(in srgb, var(--chip-tone) 12%, transparent); border: 1px solid color-mix(in srgb, var(--chip-tone) 40%, transparent); }
-.rs-chip[data-tone="error"] { --chip-tone: var(--error); } .rs-chip[data-tone="warning"] { --chip-tone: var(--warn); } .rs-chip[data-tone="note"] { --chip-tone: var(--label); }
+.rs-chip[data-tone="error"] { --chip-tone: var(--error); } .rs-chip[data-tone="warning"] { --chip-tone: var(--warn); } .rs-chip[data-tone="note"] { --chip-tone: var(--label); } .rs-chip[data-tone="ok"] { --chip-tone: var(--ok); }
 .rs-chip > svg { flex: none; }
 .rs-arr-tally[data-tone="ok"] { color: var(--ok); }
 .rs-issues-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 2px var(--s-sibling); font: 600 13px/1 var(--font-ui); color: var(--label); }
 .rs-issues-head .chk { color: var(--text); font: 400 12px/1 var(--font-ui); }
-.pitch-switch .pill > * { min-width: 0; padding-inline: 12px; }
+.pitch-switch { flex-wrap: wrap; }
+.pitch-switch .pill { max-width: 100%; height: auto; min-height: 28px; flex-wrap: wrap; }
+.pitch-switch .pill > * { min-width: 0; padding-inline: 10px; }
+#rsPitchHost .pitch-switch { flex-direction: column; align-items: stretch; gap: var(--s-sibling); }
+#rsPitchHost .pitch-switch .pill { display: flex; width: 100%; }
+#rsPitchHost .pitch-switch .pill > * { flex: 1 1 auto; text-align: center; }
 
 /* Steppers: the arrows live inside the field's box; a joined one for values you nudge */
 .stepper { position: relative; }
-.stepper > input { padding-right: 30px; }
+.stepper > :is(input, .pop-field) { padding-right: 30px; }
 .stepper > .stepper-nudge { position: absolute; top: 1px; bottom: 1px; right: 1px; width: 24px; height: auto; }
 .stepper .stepper-btn { border: 0; background: transparent; color: var(--label); border-radius: 0; }
 .stepper .stepper-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }

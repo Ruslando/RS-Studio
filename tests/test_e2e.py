@@ -6814,7 +6814,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#rsVolume")).to_have_count(0)       # volume is leveled, not asked
         expect(page.locator("#rsPreviewLength")).to_have_value("28")
         playhead = lambda: float(page.locator("#rsPreviewRuler").get_attribute("aria-valuenow"))
-        start = lambda: (lambda m, s: int(m) * 60 + float(s))(*page.locator("#rsPreviewStart").input_value().split(":"))
+        start = lambda: float(page.locator("#rsPreviewStart").input_value())
         # The playhead waits at the clip's start, and Space plays at once: the
         # window has the focus, not the title field.
         self.assertAlmostEqual(playhead(), start(), delta=0.05)
@@ -6836,14 +6836,15 @@ class EndToEndTests(unittest.TestCase):
         # A short clip, so it can sit anywhere in this short song; the first chorus starts it.
         page.fill("#rsPreviewLength", "5")
         page.locator("#rsPreviewLength").dispatch_event("change")
-        page.fill("#rsPreviewStart", "6")
-        page.locator("#rsPreviewStart").dispatch_event("change")
+        minutes, secs = self.time_boxes("rsPreviewStart")
+        self.set_time("rsPreviewStart", 6)
         page.click("#rsPreviewPrev")
-        expect(page.locator("#rsPreviewStart")).to_have_value("0:02.0")
+        expect(minutes).to_have_value("0")
+        expect(secs).to_have_value("02.0")
         page.click("#rsPreviewNext")
-        expect(page.locator("#rsPreviewStart")).to_have_value("0:06.1")
+        expect(secs).to_have_value("06.1")
         page.click("#rsPreviewPrev")
-        expect(page.locator("#rsPreviewStart")).to_have_value("0:02.0")
+        expect(secs).to_have_value("02.0")
         # Lengths are clamped to 5..30 s and the clip stays inside the song.
         page.fill("#rsPreviewLength", "60")
         page.locator("#rsPreviewLength").dispatch_event("change")
@@ -6854,9 +6855,8 @@ class EndToEndTests(unittest.TestCase):
         strip = strip.bounding_box()
         # Changing the clip puts the playhead back at its start.
         page.mouse.click(strip["x"] + strip["width"] * 0.9, strip["y"] + 4)
-        page.fill("#rsPreviewStart", "0:01,3")   # m:ss with a comma, to a tenth
-        page.locator("#rsPreviewStart").dispatch_event("change")
-        expect(page.locator("#rsPreviewStart")).to_have_value("0:01.3")
+        self.set_time("rsPreviewStart", 1.3)
+        expect(secs).to_have_value("01.3")
         self.assertAlmostEqual(playhead(), 1.3, delta=0.05)
         # Chosen is saved: the project on disk has it without an export.
         page.wait_for_function("""async () => {
@@ -6865,7 +6865,7 @@ class EndToEndTests(unittest.TestCase):
             return m.metadata?.rocksmith?.previewStart === 1.3;
         }""")
         # Space is this window's: it plays the clip, and the editor stays stopped.
-        page.focus("#rsPreviewStart")
+        secs.focus()
         page.keyboard.press("Space")
         expect(page.locator("#rsPreviewPlay")).to_have_attribute("aria-pressed", "true")
         self.assertFalse(page.evaluate("async () => (await import('/playback.js')).transportPlaying()"))

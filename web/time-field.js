@@ -14,10 +14,11 @@ Object.defineProperty(HTMLInputElement.prototype, "value", {
   set(v) { prev.set.call(this, v); fields.get(this)?.(); },
 });
 
-const two = n => String(Math.min(59.99, Math.max(0, n)).toFixed(2)).padStart(5, "0");
-
-export function timeField(input, { playhead = true } = {}) {
+export function timeField(input, { playhead = true, decimals = 2 } = {}) {
   if (fields.has(input)) return;
+  const maxSec = +(60 - 10 ** -decimals).toFixed(decimals);
+  const fmtSec = (n) => String(Math.min(maxSec, Math.max(0, n)).toFixed(decimals)).padStart(decimals ? 3 + decimals : 2, "0");
+  const getPlayhead = typeof playhead === "function" ? playhead : playbackTime;
   const host = input.closest(".pop-field") || input;
   const wrap = document.createElement("span");
   wrap.className = "timefield";
@@ -46,15 +47,15 @@ export function timeField(input, { playhead = true } = {}) {
     const t = Math.max(0, parseFloat(input.value) || 0);
     const m = Math.floor(t / 60);
     if (document.activeElement !== min) min.value = String(m);
-    if (document.activeElement !== sec) sec.value = two(t - m * 60);
+    if (document.activeElement !== sec) sec.value = fmtSec(t - m * 60);
     wrap.toggleAttribute("data-disabled", input.disabled);
     min.disabled = sec.disabled = input.disabled;
     if (button) button.disabled = input.disabled;
   };
   fields.set(input, refresh);
   const write = (type) => {
-    const total = Math.max(0, (parseInt(min.value, 10) || 0) * 60 + Math.min(59.99, parseFloat(sec.value) || 0));
-    prev.set.call(input, String(+total.toFixed(3)));
+    const total = Math.max(0, (parseInt(min.value, 10) || 0) * 60 + Math.min(maxSec, parseFloat(sec.value) || 0));
+    prev.set.call(input, String(+total.toFixed(Math.max(decimals, 3))));
     input.dispatchEvent(new Event(type, { bubbles: true }));
   };
   for (const box of [min, sec]) {
@@ -96,7 +97,7 @@ export function timeField(input, { playhead = true } = {}) {
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   });
   button?.addEventListener("click", () => {
-    prev.set.call(input, String(+Math.max(0, playbackTime()).toFixed(3))); refresh();
+    prev.set.call(input, String(+Math.max(0, getPlayhead()).toFixed(decimals === 1 ? 1 : 3))); refresh();
     input.dispatchEvent(new Event("input", { bubbles: true })); input.dispatchEvent(new Event("change", { bubbles: true }));
   });
   // `disabled` is a property the features toggle; follow it.

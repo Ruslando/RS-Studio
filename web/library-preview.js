@@ -21,9 +21,10 @@ async function load(job, saved = "") {
   return cache.get(key);
 }
 
-function head(info) {
+function head(info, version = 1, length = "") {
   const cover = info.coverUrl ? `<img src="${esc(info.coverUrl)}" alt="">` : icon("waveform", 22);
-  return `<div class="lp-top"><span class="lp-cover">${cover}</span><div class="lp-head"><b>${esc(info.title)}</b><span>${esc(info.context)}</span></div></div>`;
+  const sub = [info.context, length].filter(Boolean).join(" · ");
+  return `<div class="lp-top"><span class="lp-cover">${cover}</span><div class="lp-head"><div class="lp-title-row"><b>${esc(info.title)}</b><span class="lp-ver" title="Version ${version}">v${version}</span></div>${sub ? `<span>${esc(sub)}</span>` : ""}</div></div>`;
 }
 
 function html(p, info, player) {
@@ -32,7 +33,10 @@ function html(p, info, player) {
   const art = p.image && p.frames ? "<canvas></canvas>" : "";
   // A song to play has its strip even without a picture: the playhead needs somewhere to run.
   const strip = art || player ? `<div class="lp-spec">${art}<div class="lp-flags">${flags}</div></div>` : "";
-  const audio = (p.stems || []).map(s => `<span class="lp-tag">${esc(s.name)}</span>`).join("") || `<span class="lp-none">${p.stem ? "Full song only" : "No audio"}</span>`;
+  const stems = p.stems || [];
+  const audio = stems.length
+    ? `<div class="lp-tags">${stems.map(s => `<span class="lp-tag" title="${esc(s.name)}">${esc(s.name)}</span>`).join("")}</div>`
+    : `<span class="lp-none">${p.stem ? "Full song only" : "No audio"}</span>`;
   const resolved = (p.layers || []).map(l => ({
     ...l,
     tuning: resolveTuning(l),
@@ -48,11 +52,11 @@ function html(p, info, player) {
     const notes = l.notes ?? 0;
     return `<div class="lp-layer"><span class="lp-dot" style="background:${esc(l.color || "#999")}"></span><span class="lp-name">${esc(l.name)}</span><span class="lp-n">${notes.toLocaleString("en-US")} ${notes === 1 ? "note" : "notes"}</span><span class="lp-sub" title="${esc(sub)}">${esc(sub)}</span></div>`;
   }).join("") || `<span class="lp-none">No note layers</span>`;
-  return `${head(info)}
+  const length = !player && p.duration ? mmss(p.duration) : "";
+  return `${head(info, p.export_version || 1, length)}
     ${player ? `<div class="lp-song"><div class="lp-strip">${strip}<i class="lp-playhead"></i></div>${songControls()}</div>` : strip}
-    <div class="lp-sec"><span class="lp-h">Audio</span><div class="lp-tags">${audio}</div></div>
-    <div class="lp-sec lp-grow"><span class="lp-h">Layers</span><div class="lp-layers">${layers}</div></div>
-    <div class="lp-foot"><span><i>Length</i> ${mmss(p.duration)}</span><span><i>Version</i> ${p.export_version || 1}</span></div>`;
+    <div class="lp-sec"><span class="lp-h">Audio</span>${audio}</div>
+    <div class="lp-sec lp-grow"><span class="lp-h">Layers</span><div class="lp-layers">${layers}</div></div>`;
 }
 
 // The spectrogram as the editor shows this project (its view and brightness range). It is far
@@ -92,7 +96,7 @@ export async function fillPreview(el, project, { player = false } = {}) {
   el.classList.toggle("empty", !project);
   if (!project) { el.replaceChildren(); return; }
   const info = projectCardInfo(project);
-  if (other) el.innerHTML = head(info);
+  if (other) el.innerHTML = head(info, project.export_version || 1);
   const p = await load(job, project.saved_at || "");
   if (el.dataset.shown !== wanted || !p) return;   // another project has been asked for meanwhile
   const song = player && !!p.stem;   // a score-only project has no audio
