@@ -2,7 +2,8 @@
 // which note layers it has, how long it is, and its version. Fills the home screen's pane and the
 // Open project window's. Fetched when needed and kept. In a fixed-height pane the audio and the
 // layers each scroll on their own.
-import { resolveTuning, tuningLabel } from "./lane-tuning.js";
+import { laneTuning, resolveTuning, tuningLabel } from "./lane-tuning.js";
+import { RS_KIND_OPTIONS, assignRsKinds, inferTablatureEnabled, isTablatureLane } from "./layer-role.js";
 import { savedView } from "./project-view.js";
 import { colorIntensity, normalizeIntensityRange } from "./spectrogram-intensity.js";
 import { projectCardInfo } from "./project-card.js";
@@ -32,9 +33,20 @@ function html(p, info, player) {
   // A song to play has its strip even without a picture: the playhead needs somewhere to run.
   const strip = art || player ? `<div class="lp-spec">${art}<div class="lp-flags">${flags}</div></div>` : "";
   const audio = (p.stems || []).map(s => `<span class="lp-tag">${esc(s.name)}</span>`).join("") || `<span class="lp-none">${p.stem ? "Full song only" : "No audio"}</span>`;
-  const layers = (p.layers || []).map(l => {
-    const tuning = tuningLabel({ ...l, tuning: resolveTuning(l) });   // as the editor's layer row says it
-    return `<div class="lp-layer"><span class="lp-dot" style="background:${esc(l.color || "#999")}"></span><span class="lp-name">${esc(l.name)}</span><span class="lp-sub">${esc(tuning)}${l.capo ? ` · capo ${l.capo}` : ""}</span><span class="lp-n">${l.notes.toLocaleString("en-US")} ${l.notes === 1 ? "note" : "notes"}</span></div>`;
+  const resolved = (p.layers || []).map(l => ({
+    ...l,
+    tuning: resolveTuning(l),
+    tablatureEnabled: inferTablatureEnabled(l),
+    ...(l.gpPart != null ? { gpSource: { part: l.gpPart } } : {}),
+  }));
+  assignRsKinds(resolved, laneTuning);
+  const layers = resolved.map(l => {
+    const arrangement = isTablatureLane(l)
+      ? RS_KIND_OPTIONS.find(([k]) => k === l.rocksmithArrangement)?.[1] || "No export"
+      : "No export";
+    const sub = [arrangement, tuningLabel(l), ...(l.capo ? [`Capo ${l.capo}`] : [])].join(" · ");
+    const notes = l.notes ?? 0;
+    return `<div class="lp-layer"><span class="lp-dot" style="background:${esc(l.color || "#999")}"></span><span class="lp-name">${esc(l.name)}</span><span class="lp-n">${notes.toLocaleString("en-US")} ${notes === 1 ? "note" : "notes"}</span><span class="lp-sub" title="${esc(sub)}">${esc(sub)}</span></div>`;
   }).join("") || `<span class="lp-none">No note layers</span>`;
   return `${head(info)}
     ${player ? `<div class="lp-song"><div class="lp-strip">${strip}<i class="lp-playhead"></i></div>${songControls()}</div>` : strip}

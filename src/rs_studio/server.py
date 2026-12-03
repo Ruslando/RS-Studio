@@ -1641,9 +1641,19 @@ def api_project_preview(job: str) -> JSONResponse:
         "stem": mix.get("id"),
         "stems": [{"id": st.get("id"), "name": st.get("name")} for st in m.get("stems", []) if st.get("id") != "mix"],
         "sections": [{"t": sec.get("t"), "text": sec.get("text")} for sec in m.get("sectionMarkers") or []],
-        "layers": [{"name": l.get("name"), "color": l.get("color"), "instrument": l.get("instrument"), "tuning": l.get("tuning"),
-                    "customTuning": l.get("customTuning"),
-                    "capo": l.get("capo") or 0, "notes": len(l.get("notes", []))} for l in m.get("editLanes", [])],
+        "layers": [{
+            "name": l.get("name"),
+            "color": l.get("color"),
+            "instrument": l.get("instrument"),
+            "tuning": l.get("tuning"),
+            "customTuning": l.get("customTuning"),
+            "capo": l.get("capo") or 0,
+            "rocksmithArrangement": l.get("rocksmithArrangement"),
+            "tablatureEnabled": l.get("tablatureEnabled"),
+            "visible": l.get("visible", True),
+            "gpPart": l["gpSource"].get("part") if isinstance(l.get("gpSource"), dict) and isinstance(l["gpSource"].get("data"), str) else None,
+            "notes": len(l.get("notes", [])),
+        } for l in m.get("editLanes", [])],
         "export_version": _export_version(m),
     })
 

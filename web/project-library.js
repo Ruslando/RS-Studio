@@ -219,12 +219,9 @@ function focusHome() {
 }
 
 // Arrows move the way the home screen looks: up and down inside a column, left and right
-// along a line and then into the next column, up from the top into Settings and Updates.
-const TOOLS = ".welcome-tools";
+// along a line and then into the next column.
 const COLUMNS = [".welcome-start", ".welcome-recent", "#welcomeDetail"];
-const AREAS = [TOOLS, ...COLUMNS];
-const lastIn = new Map();   // area → where the focus last was
-let cameFrom = COLUMNS[1];
+const lastIn = new Map();   // column → where the focus last was
 
 const areaLines = (area) => linesOf(welcome.querySelector(area).querySelectorAll("button, input, select, .lib-row"));
 
@@ -248,7 +245,7 @@ function onHomeArrow(e) {
   if (el !== document.body && !welcome.contains(el)) return;
   const [dx, dy] = step;
   e.preventDefault();
-  const area = AREAS.find((a) => el.closest(a));
+  const area = COLUMNS.find((a) => el.closest(a));
   const lines = area ? areaLines(area) : [];
   const y = lines.findIndex((line) => line.includes(el));
   if (y < 0) { focusHome(); return; }
@@ -257,10 +254,8 @@ function onHomeArrow(e) {
     // Always the first control of the line, so up and down never land on Delete.
     const line = lines[y + dy];
     if (line) goTo(line[0]);
-    else if (area === TOOLS && dy > 0) enter(cameFrom);
-    else if (area !== TOOLS && dy < 0) { cameFrom = area; enter(TOOLS); }
   } else if (lines[y][x + dx]) goTo(lines[y][x + dx]);
-  else if (area !== TOOLS) {
+  else {
     const next = COLUMNS[COLUMNS.indexOf(area) + dx];
     if (next) enter(next);
   }
@@ -520,7 +515,7 @@ export function initProjectLibrary({ onNew, onOpenFile, onPick }) {
   recentListEl?.addEventListener("keydown", onLibraryKey);
   document.addEventListener("keydown", onHomeArrow);
   welcome.addEventListener("focusin", (e) => {
-    const area = AREAS.find((a) => e.target.closest(a));
+    const area = COLUMNS.find((a) => e.target.closest(a));
     if (area) lastIn.set(area, e.target);
   });
   welcome.addEventListener("click", onLibraryDoubleClick, true);
@@ -533,7 +528,7 @@ export function initProjectLibrary({ onNew, onOpenFile, onPick }) {
     return true;
   });
   $("libOpen").addEventListener("click", () => { if (recentPick) openFromLibrary(recentPick); });
-  welcome.querySelector(".welcome-start").addEventListener("click", stopSong);
+  welcome.querySelector(".welcome-actions").addEventListener("click", stopSong);
   $("libDelete").addEventListener("click", deletePicked);
 
   openProjMenuBtn.addEventListener("click", openProjectPicker);

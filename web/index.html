@@ -60,13 +60,6 @@ if(dirty.size)later();}catch(e){}})();</script>
   <!-- Welcome / launcher: shown whenever no project is open -->
   <div id="welcome">
     <div class="welcome-card">
-      <div class="welcome-head">
-        <h1>RS Studio</h1>
-        <div class="welcome-tools">
-          <button type="button" id="welcomeSettingsBtn" class="icon-btn welcome-tool" aria-haspopup="dialog" title="Settings" aria-label="Settings"><span data-ui-icon="settings" data-icon-size="18" aria-hidden="true"></span></button>
-          <button type="button" id="welcomeUpdateBtn" class="icon-btn welcome-tool" title="Check for updates" aria-label="Check for updates"><span data-ui-icon="update" data-icon-size="18" aria-hidden="true"></span></button>
-        </div>
-      </div>
       <div id="welcomeRocksmithWarning" class="welcome-readiness" role="status" hidden>
         <span class="dot dot--warn" aria-hidden="true"></span>
         <span id="welcomeRocksmithWarningText"></span>
@@ -110,6 +103,10 @@ if(dirty.size)later();}catch(e){}})();</script>
                 <span class="wo-desc">Unavailable</span>
               </span>
             </button>
+          </div>
+          <div class="welcome-tools">
+            <button type="button" id="welcomeSettingsBtn" class="welcome-tool" aria-haspopup="dialog" title="Settings" aria-label="Settings"><span data-ui-icon="settings" data-icon-size="14" aria-hidden="true"></span><span>Settings</span></button>
+            <button type="button" id="welcomeUpdateBtn" class="welcome-tool" title="Check for updates" aria-label="Check for updates"><span data-ui-icon="update" data-icon-size="14" aria-hidden="true"></span><span>Updates</span></button>
           </div>
         </section>
         <section class="welcome-recent" id="welcomeRecent" aria-label="Project library">
