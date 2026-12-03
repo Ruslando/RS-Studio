@@ -38,11 +38,20 @@ class Setup {
     this.installed = null;   // the default version here, as `installer installed` lists it
     this.models = [];
     this.cancelFile = null;
+    this.log = [];           // the installation's details, for the page
+    this.logged = 0;         // how many lines ever, so the page sees a change once the log is full
     this.set("checking", "Checking your installation…");
   }
 
   // What the page polls.
-  status() { return this.state; }
+  status() { return { ...this.state, log: this.log, logged: this.logged }; }
+
+  // A line of the details; what belongs under a heading is indented.
+  note(line) {
+    this.log.push(line);
+    if (this.log.length > 500) this.log.shift();
+    this.logged += 1;
+  }
 
   set(state, message, details = {}) { this.state = { state, message, done: 0, total: 0, ...details }; }
 
@@ -71,7 +80,9 @@ class Setup {
       if (this.offer) Object.assign(details, { version: this.offer.version, core: this.offer.core, cuda: this.offer.cuda, models: this.offer.models });
       if (root === this.root) this.set("ready", "", details);
     } catch (error) {
-      if (root === this.root) this.set("error", error.message, { folder: root });
+      if (root !== this.root) return;
+      this.note(`error: ${error.message}`);
+      this.set("error", error.message, { folder: root });
     }
   }
 
@@ -90,6 +101,7 @@ class Setup {
     const kept = this.installed && (repair || !this.offer?.newer) ? this.installed : null;
     if (!this.offer && !kept) { this.inspect(); return; }   // e.g. Retry after the release could not be reached
     this.busy = true;
+    this.log = [];
     this.perform(!!cuda, kept ? this.installed.version : null).finally(() => {
       this.busy = false;
       if (this.closing) this.close();
@@ -100,21 +112,29 @@ class Setup {
     const root = this.root;
     this.cancelFile = path.join(os.tmpdir(), `rs-studio-cancel-${randomUUID()}`);
     const cancel = ["--cancel-file", this.cancelFile];
-    const onProgress = (m) => this.set("installing", m.progress, {
-      done: m.done, total: m.total, file: m.file, speed: m.speed, eta: m.speed && m.total ? (m.total - m.done) / m.speed : null });
+    let stage = null, file = null;
+    const onProgress = (m) => {
+      if (m.progress !== stage) { this.note(m.progress); stage = m.progress; file = null; }
+      if (m.file && m.file !== file) { this.note(`  ${m.file}`); file = m.file; }
+      this.set("installing", m.progress, {
+        done: m.done, total: m.total, file: m.file, speed: m.speed, eta: m.speed && m.total ? (m.total - m.done) / m.speed : null });
+    };
+    const onLog = (line) => { if (line.trim()) this.note(`  ${line}`); };
     try {
       // The page greys CUDA out without a usable GPU; this is what enforces it.
       const runtime = cuda && (this.offer ? this.offer.cuda?.useful : this.installed.runtime === "cuda") ? "cuda" : "core";
       const version = repairing || this.offer.version;
+      this.note(`RS Studio ${version} (${runtime}) in ${root}`);
       this.set("installing", "Downloading");
       await this.installer([...cancel, "install", version, "--runtime", runtime, "--default",
-        ...(repairing ? ["--repair"] : ["--from", this.offer.manifest_url])], { root, onProgress });
+        ...(repairing ? ["--repair"] : ["--from", this.offer.manifest_url])], { root, onProgress, onLog });
       this.installed = { version, runtime, ready: true, default: true };
       // The installation is complete here; models are extra and may fail on their own.
       const failed = this.models.length && !repairing
-        ? (await this.installer([...cancel, "models", version, ...this.models], { root, onProgress })).failed : [];
+        ? (await this.installer([...cancel, "models", version, ...this.models], { root, onProgress, onLog })).failed : [];
       this.set("done", repairing ? "RS Studio is repaired." : "RS Studio is installed.", { folder: root, models_failed: failed });
     } catch (error) {
+      this.note(`error: ${error.message}`);
       this.set("error", error.message, { folder: root });
     } finally {
       fs.rmSync(this.cancelFile, { force: true });

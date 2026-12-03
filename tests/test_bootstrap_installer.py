@@ -728,17 +728,43 @@ sys.exit(installer.main())
     @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
     def test_setup_in_the_window_installs_the_newest_version_and_opens_it(self):
         page = self.setup_window(self.stub_release(installer.FIRST_VERSION))
-        self.assertEqual((page.text_content("#heading"), page.text_content("#version")), ("Install RS Studio", "v" + installer.FIRST_VERSION))
+        self.assertEqual((page.text_content("#heading"), page.text_content("#version")), ("Install RS Studio", installer.FIRST_VERSION))
         self.assertEqual(page.text_content("#folder"), str(self.destination))
         self.assertEqual(page.evaluate("() => document.querySelector('header').offsetHeight"), 32, "the header is the window's title bar")
+        page.click("#install")   # Folder -> Components
+        self.assertEqual(page.text_content("#heading"), "Components")
+        self.assertTrue(page.is_visible("#choose") and not page.is_visible("#where"))
+        page.click("#back")
+        self.assertTrue(page.is_visible("#where"))
         page.click("#install")
+        page.click("#install")   # no models in this release: Install
         page.wait_for_selector("#install:has-text('Finish'):not([disabled])", timeout=120000)
+        page.click("#details")
+        self.assertIn("Checking installation", page.inner_text("#lines"))
         page.click("#install")   # Open RS Studio now
         page.wait_for_url("http://127.0.0.1:*/", timeout=60000)
         seen = json.loads(page.text_content("#seen"))
         active = installer.installed_release(self.destination, self.config, allow_local=True)
         self.assertEqual(active["version"], installer.FIRST_VERSION)
         self.assertEqual(Path(seen["prefix"]).resolve(), Path(active["environment"]).resolve())
+
+    @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
+    def test_setup_applies_other_components_and_retry_repeats_it(self):
+        # The page of an installation, which setup reaches only through Browse's dialog: shown
+        # by the preview (tools/setup-preview.js), its calls recorded.
+        _electron, _inspect, page = self.electron_window()("--setup-preview", wait_for_app=False)
+        page.wait_for_selector("#scenario")
+        page.evaluate("""() => { window.calls = [];
+            for (const name of ["open", "repair", "install"])
+                window.setupFake[name] = async (cuda) => { window.calls.push([name, cuda]); }; }""")
+        page.select_option("#scenario", "Already installed")
+        page.wait_for_selector("#install:has-text('Open')")
+        page.uncheck("#cuda")
+        page.wait_for_selector("#install:has-text('Apply')")
+        page.click("#install")
+        page.select_option("#scenario", "Setup stopped")
+        page.click("#install:has-text('Retry')")
+        self.assertEqual(page.evaluate("() => window.calls"), [["repair", False], ["repair", False]])
 
     def test_concurrent_installation_is_rejected(self):
         with installer.installation_lock(self.destination):

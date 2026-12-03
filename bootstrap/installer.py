@@ -635,6 +635,7 @@ def run_uv(arguments: list, root: Path, cancel: threading.Event, on_line=None) -
     with process.stdout:
         for line in process.stdout:
             lines.append(line.rstrip())
+            print(line.rstrip(), file=sys.stderr, flush=True)  # setup's details
             if on_line:
                 on_line(line.strip())
     process.wait()
@@ -1038,6 +1039,9 @@ def main(argv: list[str] | None = None) -> int:
 
     def emit(**message):
         print(json.dumps(message), flush=True)
+
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")  # the window reads it as UTF-8
 
     cancel = threading.Event()
     if args.cancel_file:

@@ -21,6 +21,8 @@ const bundled = (...parts) => path.join(process.resourcesPath, ...parts);
 const python = process.env.RS_STUDIO_PYTHON
   || path.join(repo, ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
 const option = (name) => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : undefined; };
+// Development only: setup's window on made-up states (tools/setup-preview.js), installing nothing.
+const preview = !packaged && process.argv.includes("--setup-preview");
 
 // Where setup installed RS Studio, for the next start.
 const installationFile = path.join(app.getPath("appData"), "RS Studio", "installation.json");
@@ -35,7 +37,8 @@ const installRoot = option("--install-root") ? path.resolve(option("--install-ro
 // Chromium's profile (cache, localStorage) lives with the app's data, like the
 // server's (paths.data_root(): the checkout for a source run), not in %APPDATA%.
 const dataRoot = installRoot ? path.join(installRoot, "data") : path.resolve(process.env.RS_STUDIO_DATA_ROOT || repo);
-app.setPath("userData", path.join(dataRoot, ".electron"));
+// The preview has a profile of its own, so it opens beside a running RS Studio.
+app.setPath("userData", preview ? path.join(app.getPath("temp"), "rs-studio-setup-preview") : path.join(dataRoot, ".electron"));
 app.setAppUserModelId("com.rsstudio.app");
 // No browser menu: its shortcuts (Ctrl+R reload, Ctrl+W close, Ctrl+plus zoom,
 // devtools, Alt for a menu bar) would act on the app behind its back.
@@ -70,7 +73,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 // opens in those colours, and its start page wears them, instead of dark until the app has
 // loaded and said what it is.
 const lookFile = path.join(app.getPath("userData"), "look.json");
-const look = { color: "#101722", symbolColor: "#c0c4cc", ground: "#0c121b", text: "#e6e9ee" };   // the dark theme
+const look = { color: "#191a1e", symbolColor: "#bec1c8", ground: "#101113", text: "#f1f2f4" };   // the dark theme
 try {
   for (const [key, value] of Object.entries(JSON.parse(fs.readFileSync(lookFile, "utf8")))) {
     if (key in look && HEX.test(value)) look[key] = value;
@@ -110,8 +113,8 @@ function showPage(title, text) {
 }
 
 // One action of the installer (bootstrap/installer.py) on an installation; resolves to its
-// result. onProgress gets its progress lines.
-function installer(args, { root = installRoot, onProgress } = {}) {
+// result. onProgress gets its progress lines, onLog what it and its tools write to stderr.
+function installer(args, { root = installRoot, onProgress, onLog } = {}) {
   // The trust key comes with the launcher. A development run without --config trusts the
   // installation's copy, which setup wrote there.
   const config = option("--config") || (packaged ? bundled("bootstrap-release.json") : path.join(root, "bootstrap-release.json"));
@@ -122,7 +125,11 @@ function installer(args, { root = installRoot, onProgress } = {}) {
   const local = !packaged && process.env.RS_STUDIO_ALLOW_LOCAL === "1" ? ["--allow-local"] : [];
   return new Promise((resolve, reject) => {
     const child = spawn(program, [...base, "--root", root, "--config", config, ...local, ...args],
-      { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    readline.createInterface({ input: child.stderr }).on("line", (line) => {
+      process.stderr.write(line + "\n");
+      onLog?.(line);
+    });
     let last = null;
     readline.createInterface({ input: child.stdout }).on("line", (line) => {
       let message;
@@ -147,6 +154,7 @@ function failedVersion() {
 // The first page: the app when a version is ready, else setup. A version asked for by
 // name (--version) that is not there is only reported.
 async function start() {
+  if (preview) return showSetup();
   if (!installRoot) {
     startServer({ python, args: [path.join(repo, "standalone.py"), "--serve"], cwd: repo, env: {}, unset: [] });
     return;
@@ -238,7 +246,11 @@ function cancelUpdate() {
 }
 
 function setupPage() {
-  const html = fs.readFileSync(packaged ? bundled("installer.html") : path.join(repo, "bootstrap", "installer.html"), "utf8");
+  let html = fs.readFileSync(packaged ? bundled("installer.html") : path.join(repo, "bootstrap", "installer.html"), "utf8");
+  if (preview) {
+    const fake = fs.readFileSync(path.join(repo, "tools", "setup-preview.js"), "utf8");
+    html = html.replace("<script>", () => `<script>${fake}</script>\n<script>`);
+  }
   // The app's UI fonts, inlined: the page may not fetch anything (its Content-Security-Policy).
   const fonts = packaged ? bundled("fonts") : path.join(repo, "web", "fonts");
   const faces = [["Atkinson Hyperlegible Next", "400 700", "atkinson-hyperlegible-next-400-700-latin.woff2"],
@@ -266,7 +278,7 @@ function showSetup() {
   win.setSize(Math.round(setupHeight * width / height), setupHeight);
   win.center();
   win.loadURL(setupPage());
-  setup.inspect();
+  if (!preview) setup.inspect();
 }
 
 // The app's window size: most of the screen, up to 1500×950.

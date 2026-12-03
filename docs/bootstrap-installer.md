@@ -18,7 +18,11 @@ the same, tested set. Optional model weights remain managed by Settings > Models
 ## Setup
 
 On its first start the window shows setup (bootstrap/installer.html, driven by
-launcher/setup.js): the folder, Core or CUDA, and optional models. The folder
+launcher/setup.js), one step at a time: the folder (it decides what comes
+next), Core or CUDA, and optional models. While installing, "Show details" lists
+what is being done, with uv's output (the installer's stderr); it opens by
+itself when setup stops. To see every state without installing anything, run
+`npm start -- --setup-preview` in launcher/ (tools/setup-preview.js). The folder
 is remembered in `%APPDATA%\RS Studio\installation.json`; later starts open RS
 Studio straight away, offline. `.chart` files open with RS Studio.
 
@@ -28,7 +32,8 @@ gets an "RS Studio" subfolder, and a folder with foreign files is never filled.
 Setup recognises what the folder holds:
 
 - an installation: **Open**, or **Repair** (re-checks every library and
-  downloads only missing or changed ones);
+  downloads only missing or changed ones). It also shows Core and CUDA: after a
+  change, Open becomes **Apply**;
 - an installation from before 1.0 (made by the old pywebview setup): **Update**.
   Releases from 1.0 on are manifest schema 3, which the old setup refuses, so
   an old installation never updates itself into one it could not open.
@@ -49,7 +54,7 @@ for example no NVIDIA GPU, an outdated driver, or a GPU newer than the build
 (RTX 50-series needs sm_120, which cu126 torch does not include). Setup enforces
 this as well: it installs Core when asked for CUDA without a usable GPU.
 
-**Models.** Listed below the components, none preselected. The list (id, label,
+**Models.** A step of their own after the components, none preselected. The list (id, label,
 kind, size) is part of the signed manifest, written by tools/package-bootstrap.py
 from rs_studio/models.py. After the installation is verified, setup runs
 `standalone.py --download-models <ids>` in the new environment, so the app's own

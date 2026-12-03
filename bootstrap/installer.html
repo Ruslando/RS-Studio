@@ -7,16 +7,16 @@
 <title>RS Studio Setup</title>
 <style>
 /*fonts*/
-/* Values from web/tokens.css so setup looks like the app. */
+/* Values from web/tokens.css (dark) so setup looks like the app. */
 :root {
-  --page: #101722; --panel: #171f2b; --control: #202c3b; --control-hover: #2a394b;
-  --button: #243449; --button-hover: #30435a; --inset: #131b27;
-  --text: #f2f3f5; --label: #c0c4cc; --hint: #a5abb7;
-  --accent: #355f8d; --accent-hover: #2b5079; --bar: #74a9ff;
+  --page: #141518; --panel: #1d1e22; --rail: #191a1e; --control: #272a2e; --inset: #101113;
+  --text: #f1f2f4; --label: #bec1c8; --hint: #9fa2aa;
+  --accent: #8b5d86; --accent-hover: #7a4f75;
   --ok: #63c398; --warn: #dda65c; --error: #ef95a6;
-  --line: rgba(255,255,255,.09); --ring: color-mix(in srgb, #74a9ff 45%, transparent);
+  --line: rgba(255,255,255,.09); --line-mark: rgba(255,255,255,.24);
   --font-ui: "Atkinson Hyperlegible Next", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -25,141 +25,132 @@ body { margin: 0; background: var(--panel); color: var(--text); font: 400 14px/1
 
 /* Where the window has no frame, the header is its title bar, as tall as the app's (32px) so the window's own
    buttons fit it: dragged to move the window, with room at the right for them. */
-header { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + 28px) 0 28px; border-bottom: 1px solid var(--line); background: var(--page); -webkit-app-region: drag; }
-header .name { font: 600 14px/1 var(--font-ui); letter-spacing: -.01em; }
-header .sub { color: var(--hint); font-size: 13px; line-height: 1; }
-header .version { margin-left: auto; color: var(--hint); font: 400 11px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+header { flex: none; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 calc(100vw - env(titlebar-area-width, 100vw) + 16px) 0 16px; background: var(--rail); font-size: 13px; line-height: 1; -webkit-app-region: drag; }
+header .name { font-weight: 600; }
+header .sub { color: var(--hint); }
 
-main { flex: 1; min-height: 0; overflow: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
-.intro h1 { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 18px/1.25 var(--font-ui); letter-spacing: -.01em; }
-.intro h1 svg { color: var(--ok); }
-.intro p { margin: 6px 0 0; color: var(--label); font-size: 13px; overflow-wrap: anywhere; min-height: 20px; }
-.intro p.error { color: var(--error); }
-.intro p.warn { color: var(--warn); }
-.section { margin: 0 0 8px; color: var(--hint); font: 600 11px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; }
+.body { flex: 1; min-height: 0; display: flex; }
+nav { flex: none; width: 240px; padding: 32px 24px; background: var(--rail); }
+.page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 24px; padding: 32px 40px 24px; }
+h1 { margin: 0; display: flex; align-items: center; gap: 10px; font: 600 22px/1.25 var(--font-ui); }
+h1 svg { flex: none; color: var(--ok); }
+main { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+main > * { flex: none; }
 
-/* Bordered lists; every row uses the same padding so checkboxes and text line up. */
-.list { border: 1px solid var(--line); border-radius: 8px; background: var(--inset); overflow: hidden; }
-.row { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 14px; align-items: start; padding: 14px 16px; }
-.row + .row { border-top: 1px solid var(--line); }
-.row:has(input:not(:disabled)) { cursor: pointer; }
-.row:has(input:not(:disabled)):hover { background: var(--control); }
-.row input { margin: 1px 0 0; width: 18px; height: 18px; accent-color: var(--accent); cursor: inherit; }
-.row.off .title, .row.off .desc, .row.off .size { color: var(--hint); }
-.row.simple { align-items: center; font-size: 14px; }
-.row.simple input { margin: 0; }
-.title { display: flex; align-items: center; gap: 8px; font: 600 14px/20px var(--font-ui); }
-.desc { display: block; color: var(--label); font-size: 13px; line-height: 1.45; margin-top: 2px; }
-.size { display: block; color: var(--hint); font: 400 11px/1.6 var(--font-mono); font-variant-numeric: tabular-nums; margin-top: 4px; }
-.tag { padding: 0 8px; border-radius: 999px; background: var(--control); color: var(--label); font: 500 11px/20px var(--font-ui); }
-.tag.ok { color: var(--ok); }
-.notice { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--ok); }
-.notice.warn { color: var(--warn); }
-.notice svg { flex: none; }
+#status { margin: 0; color: var(--label); font-size: 13px; overflow-wrap: anywhere; }
+#status:empty { display: none; }
+#status.hint { color: var(--hint); }
+#status.warn { color: var(--warn); }
+#status.error { color: var(--error); }
 
-.location { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; }
-.location .path { flex: 1; min-width: 0; color: var(--text); font: 400 12px/1.5 var(--font-mono); overflow-wrap: anywhere; }
-.location button { flex: none; min-width: 0; }
-.hint { margin: 8px 0 0; color: var(--hint); font-size: 12px; line-height: 1.4; }
-
-.progress { border: 1px solid var(--line); border-radius: 8px; background: var(--inset); overflow: hidden; }
-.steps { list-style: none; margin: 0; padding: 6px 0; }
-.steps li { display: flex; align-items: center; gap: 12px; padding: 6px 16px; color: var(--hint); font-size: 13px; }
-.steps li .mark { flex: none; width: 18px; height: 18px; display: grid; place-items: center; }
-.steps li .mark::before { content: ""; width: 10px; height: 10px; border-radius: 999px; border: 1.5px solid var(--hint); opacity: .6; }
-.steps li.active { color: var(--text); font-weight: 600; }
-.steps li.active .mark::before { width: 12px; height: 12px; border: 2px solid var(--control-hover); border-top-color: var(--bar); opacity: 1; animation: spin .8s linear infinite; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.steps li { display: flex; align-items: center; gap: 12px; min-height: 32px; color: var(--hint); font-size: 13px; }
+.steps li i { flex: none; width: 18px; height: 18px; display: grid; place-items: center; border: 1px solid var(--line-mark); border-radius: 999px; }
 .steps li.done { color: var(--label); }
-.steps li.done .mark::before { content: none; }
-.steps li.done .mark { color: var(--ok); }
-@keyframes spin { to { transform: rotate(360deg); } }
-.current { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-top: 1px solid var(--line); }
-.current .file { color: var(--label); font: 400 12px/1.4 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 17px; }
-.bar { height: 6px; border-radius: 999px; background: var(--control); overflow: hidden; }
-.bar > span { display: block; height: 100%; width: 0; background: var(--bar); border-radius: inherit; transition: width .2s linear; }
-.bar.busy > span { width: 30%; animation: busy 1.2s ease-in-out infinite; }
-@keyframes busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-.numbers { display: flex; justify-content: space-between; gap: 12px; color: var(--hint); font: 400 11px/1.4 var(--font-mono); font-variant-numeric: tabular-nums; min-height: 15px; }
+.steps li.done i { border-color: transparent; color: var(--ok); }
+.steps li.active { color: var(--text); font-weight: 600; }
+.steps li.active i { border: 2px solid var(--accent); }
+.facts { display: flex; flex-direction: column; gap: 16px; }
+.facts div { display: flex; flex-direction: column; }
+.facts span { color: var(--hint); font-size: 13px; }
+.facts b { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
 
-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 28px; border-top: 1px solid var(--line); background: var(--page); }
-footer .spacer { flex: 1; }
-button { min-width: 96px; height: 34px; padding: 0 18px; border: 1px solid transparent; border-radius: 6px; background: var(--button); color: var(--text); font: 500 13px/1 var(--font-ui); cursor: default; }
-button:hover:not(:disabled) { background: var(--button-hover); }
-button.primary { background: var(--accent); color: #fff; font-weight: 600; }
+.opt { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; }
+.opt + .opt { border-top: 1px solid var(--line); }
+.opt .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.opt b { font-size: 13px; font-weight: 500; }
+.opt .desc { color: var(--hint); font-size: 13px; }
+.opt .size { color: var(--hint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+input[type="checkbox"] { appearance: none; flex: none; display: grid; place-content: center; width: 18px; height: 18px; margin: 0; border: 1px solid var(--line-mark); border-radius: 4px; background: transparent; }
+input[type="checkbox"]:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 40%, transparent); }
+input[type="checkbox"]:checked { border-color: var(--accent); }
+input[type="checkbox"]:checked::after { content: ""; width: 10px; height: 5px; border: solid var(--accent); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+input[type="checkbox"]:disabled { opacity: .45; }
+
+.location { display: flex; align-items: center; gap: 8px; }
+#folder { flex: 1; min-width: 0; min-height: 38px; padding: 8px 12px; border: 1px solid var(--line-mark); border-radius: 6px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; user-select: text; }
+
+#progress { display: flex; flex-direction: column; gap: 8px; }
+/* Without the details under it, the progress stands apart from the heading. */
+#progress.alone { margin-top: 72px; }
+#file { color: var(--label); font: 400 12px/1.4 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 17px; }
+.bar { height: 8px; border-radius: 999px; background: var(--control); }
+#fill { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #5a3a56, var(--accent) 70%, #c795c1); box-shadow: 0 0 10px rgba(139,93,134,.7); transition: width .2s linear; }
+.bar.busy { overflow: hidden; }
+.bar.busy #fill { width: 30%; animation: busy 1.2s ease-in-out infinite; }
+@keyframes busy { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.numbers { display: flex; justify-content: space-between; gap: 12px; color: var(--hint); font-size: 12px; font-variant-numeric: tabular-nums; min-height: 18px; }
+
+#log { flex: 1 0 180px; min-height: 0; display: flex; flex-direction: column; background: var(--inset); border: 1px solid var(--line); border-radius: 6px; }
+#log .head { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--line); color: var(--hint); font-size: 12px; }
+#log pre { flex: 1; height: 0; margin: 0; padding: 8px 12px; overflow: auto; color: var(--label); font: 400 12px/1.7 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+#log pre .h { color: var(--text); }
+#log pre .e { color: var(--error); }
+
+.acts { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.acts .left { margin-right: auto; }
+#total { color: var(--hint); font-size: 12px; font-variant-numeric: tabular-nums; }
+button { height: 30px; padding: 0 16px; border: 1px solid var(--line-mark); border-radius: 4px; background: transparent; color: var(--text); font: 500 13px/1 var(--font-ui); cursor: default; }
+button:hover:not(:disabled) { background: rgba(255,255,255,.06); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-button:disabled, button.primary:disabled { background: var(--control); border-color: var(--line); color: var(--hint); }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+button.ghost { border-color: transparent; color: var(--label); padding: 0 8px; }
+button.small { height: 24px; padding: 0 8px; }
+button:disabled { opacity: .45; }
+button:focus-visible, input:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; }
+
+/* As in the app (web/components.css): no track, no arrow buttons. */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: #6c6c75; background-clip: padding-box; border: 3px solid transparent; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background-color: #94949d; }
+
+@media (max-width: 760px) {
+  nav { width: 180px; padding: 24px 16px; }
+  .page { padding: 24px; }
+}
 </style>
 </head>
 <body>
-<header><span class="name">RS Studio</span><span class="sub">Setup</span><span class="version" id="version"></span></header>
-<main>
-  <div class="intro">
-    <h1 id="heading">Preparing setup</h1>
+<header><span class="name">RS Studio</span><span class="sub">Setup <span id="version"></span></span></header>
+<div class="body">
+<nav><ol class="steps" id="steps"></ol><div class="facts" id="facts"></div></nav>
+<div class="page">
+  <h1 id="heading">Preparing setup</h1>
+  <main>
     <p id="status" role="status" aria-live="polite">Checking your installation…</p>
-  </div>
-  <div id="choose" hidden>
-    <p class="section">Components</p>
-    <div class="list">
-      <label class="row">
-        <input type="checkbox" checked disabled>
-        <span><span class="title">Core <span class="tag">Required</span></span>
-          <span class="desc">Required core application data.</span>
-          <span class="size" id="core-size"></span></span>
-      </label>
-      <label class="row" id="cuda-item">
-        <input type="checkbox" id="cuda">
-        <span><span class="title">NVIDIA CUDA <span class="tag" id="cuda-tag">Optional</span></span>
-          <span class="desc">Optional CUDA acceleration modules.</span>
-          <span class="size" id="cuda-size"></span>
-          <span class="notice" id="cuda-notice"></span></span>
-      </label>
+    <div id="choose" hidden>
+      <label class="opt"><input type="checkbox" checked disabled><span class="t"><b>Core</b><span class="desc">Required</span></span><span class="size" id="core-size"></span></label>
+      <label class="opt" id="cuda-item"><input type="checkbox" id="cuda"><span class="t"><b>NVIDIA CUDA</b><span class="desc" id="cuda-notice"></span></span><span class="size" id="cuda-size"></span></label>
     </div>
-  </div>
-  <div id="models" hidden>
-    <p class="section">Models</p>
-    <div class="list" id="model-list"></div>
-  </div>
-  <div id="where" hidden>
-    <p class="section">Installation folder</p>
-    <div class="list"><div class="location"><span class="path" id="folder"></span><button id="browse">Browse…</button></div></div>
-  </div>
-  <div class="progress" id="progress" hidden>
-    <ol class="steps" id="steps">
-      <li><span class="mark"></span>Download files</li>
-      <li><span class="mark"></span>Unpack application</li>
-      <li><span class="mark"></span>Set up Python</li>
-      <li><span class="mark"></span>Install libraries</li>
-      <li><span class="mark"></span>Verify installation</li>
-      <li id="models-step" hidden><span class="mark"></span>Download models</li>
-    </ol>
-    <div class="current">
-      <div class="file" id="file"></div>
+    <div id="models" hidden></div>
+    <div class="location" id="where" hidden><span id="folder"></span><button id="browse">Browse…</button></div>
+    <div id="progress" hidden>
+      <div id="file"></div>
       <div class="bar" id="bar"><span id="fill"></span></div>
       <div class="numbers"><span id="amount"></span><span id="rate"></span></div>
     </div>
+    <div id="log" hidden><div class="head"><span>Details</span><button class="ghost small" id="copy">Copy</button></div><pre id="lines"></pre></div>
+    <label class="opt" id="finish" hidden><input type="checkbox" id="open" checked><span>Open RS Studio now</span></label>
+  </main>
+  <div class="acts">
+    <button class="ghost left" id="details" hidden>Show details</button>
+    <span class="left" id="total"></span>
+    <button id="close" hidden>Close</button>
+    <button id="repair" hidden>Repair</button>
+    <button id="back" hidden>Back</button>
+    <button class="primary" id="install" disabled>Install</button>
   </div>
-  <div class="list" id="finish" hidden>
-    <label class="row simple"><input type="checkbox" id="open" checked><span>Open RS Studio now</span></label>
-  </div>
-</main>
-<footer><button id="close">Close</button><span class="spacer"></span><button id="repair" hidden>Repair</button><button class="primary" id="install" disabled>Install</button></footer>
+</div>
+</div>
 <script>
 const $ = id => document.getElementById(id);
-const WARN = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 15.2 14H.8L8 1.5Zm-.75 4.75v4h1.5v-4h-1.5Zm0 5.25v1.5h1.5v-1.5h-1.5Z"/></svg>';
-const CHECK = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.3 11.6 2.7 8l1.1-1.1 2.5 2.5 5.9-5.9 1.1 1.1-7 7Z"/></svg>';
-const DONE = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" d="m8.6 13.4-3.3-3.3 1.1-1.1 2.2 2.2 4.9-4.9 1.1 1.1-6 6Z"/></svg>';
-// Heading, text and main button for each situation the chosen folder can be in.
-const VIEWS = {
-  install:   ['Install RS Studio', '', 'Install'],
-  continue:  ['Continue installation', '', 'Continue'],
-  installed: ['RS Studio is installed', '', 'Open'],
-  update:    ['Update RS Studio', '', 'Update'],
-  occupied:  ['Folder is not empty', '', 'Install'],
-};
+const CHECK = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="m3 8.5 3.5 3.5L13 4.5"/></svg>';
+const DONE = '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="m6 10.3 2.7 2.7L14 7.5"/></svg>';
 const HEADINGS = { checking: 'Preparing setup', installing: 'Installing', error: 'Setup stopped', stopping: 'Stopping',
                    launching: 'Opening RS Studio', done: 'Installation complete', finishing: 'Finishing' };
+// What the installer calls what it is doing, in the order of PHASES.
 const STAGES = ['Downloading', 'Unpacking', 'Preparing Python', 'Installing libraries', 'Checking installation', 'Downloading models'];
+const PHASES = ['Download files', 'Unpack application', 'Set up Python', 'Install libraries', 'Verify installation', 'Download models'];
 const STEP_OF = { 'Checking downloaded files': 0 };
 function size(bytes) { return bytes >= 1073741824 ? (bytes / 1073741824).toFixed(2) + ' GB' : (bytes / 1048576).toFixed(0) + ' MB'; }
 function duration(seconds) {
@@ -169,28 +160,31 @@ function duration(seconds) {
 }
 function heading(text, icon) { $('heading').innerHTML = (icon || '') + '<span></span>'; $('heading').lastChild.textContent = text; }
 function status(text, tone) { $('status').className = tone || ''; $('status').textContent = text; }
-let state = '', kind = '', shown = null, hasComponents = false, cudaUsable = false;
+
+// state and kind: what setup says. step: the page of a new installation's steps. phase: how far an
+// installation got. logged: how many log lines are drawn.
+let data = {}, state = '', kind = '', shown = null, step = 0, phase = -1, withModels = false,
+    cudaUsable = false, details = false, logged = null, repairing = false, applying = false;
 
 // Optional, and none preselected: RS Studio works without them and every one
 // can be added or removed later in Settings > Models.
 function showModels(models) {
-  $('model-list').replaceChildren(...models.map(model => {
+  $('models').replaceChildren(...models.map(model => {
     const row = document.createElement('label');
-    row.className = 'row';
-    row.innerHTML = '<input type="checkbox"><span><span class="title"></span><span class="size"></span></span>';
+    row.className = 'opt';
+    row.innerHTML = '<input type="checkbox"><span class="t"><b></b><span class="desc"></span></span><span class="size"></span>';
     row.querySelector('input').value = model.id;
-    row.querySelector('.title').textContent = model.label;
-    row.querySelector('.size').textContent = model.kind + ' · ' + size(model.size);
+    row.querySelector('b').textContent = model.label;
+    row.querySelector('.desc').textContent = model.kind;
+    row.querySelector('.size').textContent = size(model.size);
     return row;
   }));
 }
-function chosenModels() { return [...document.querySelectorAll('#model-list input:checked')].map(box => box.value); }
+function chosenModels() { return [...document.querySelectorAll('#models input:checked')].map(box => box.value); }
 
-function showComponents(data) {
-  hasComponents = !!data.core;
+function showComponents() {
   showModels(data.models || []);
   if (!data.core) return;
-  $('version').textContent = data.version ? 'v' + data.version : '';
   $('core-size').textContent = size(data.core.download_bytes);
   $('cuda-item').hidden = !data.cuda;
   if (!data.cuda) return;
@@ -198,76 +192,159 @@ function showComponents(data) {
   // out, with the reason. Otherwise preselect what is installed, else CUDA.
   cudaUsable = data.cuda.useful;
   $('cuda').checked = cudaUsable && (data.installed_runtime ? data.installed_runtime === 'cuda' : true);
-  $('cuda-item').classList.toggle('off', !cudaUsable);
-  $('cuda-tag').textContent = cudaUsable ? 'Recommended' : 'Unavailable';
-  $('cuda-tag').classList.toggle('ok', data.cuda.useful);
+  $('cuda').disabled = !cudaUsable;
   $('cuda-size').textContent = '+' + size(data.cuda.download_bytes - data.core.download_bytes);
-  $('cuda-notice').className = 'notice' + (data.cuda.useful ? '' : ' warn');
-  $('cuda-notice').innerHTML = (data.cuda.useful ? CHECK : WARN) + '<span></span>';
-  $('cuda-notice').lastChild.textContent = data.cuda.reason;
+  $('cuda-notice').textContent = data.cuda.reason + (cudaUsable ? ' · recommended' : '');
 }
 
-function render(data) {
+// An installation whose components were changed on its page: applying them is a repair with that choice.
+function changed() { return kind === 'installed' && cudaUsable && $('cuda').checked !== (data.installed_runtime === 'cuda'); }
+
+// The steps of a new installation (the last one is the installation itself).
+function pages() { return ['Folder', 'Components', ...($('models').children.length ? ['Models'] : []), 'Install']; }
+function showTotal() {
+  const runtime = data.cuda && $('cuda').checked ? data.cuda : data.core;
+  const models = (data.models || []).filter(model => chosenModels().includes(model.id));
+  $('total').textContent = state === 'ready' && kind === 'install' && runtime
+    ? size(models.reduce((sum, model) => sum + model.size, runtime.download_bytes)) + ' to download' : '';
+}
+
+function rail(names, current) {
+  $('steps').replaceChildren(...names.map((name, index) => {
+    const item = document.createElement('li');
+    item.className = index < current ? 'done' : index === current ? 'active' : '';
+    item.innerHTML = '<i>' + (index < current ? CHECK : '') + '</i><span></span>';
+    item.lastChild.textContent = name;
+    return item;
+  }));
+  $('facts').replaceChildren();
+}
+function facts(pairs) {
+  $('steps').replaceChildren();
+  $('facts').replaceChildren(...pairs.map(([label, value]) => {
+    const row = document.createElement('div');
+    row.append(document.createElement('span'), document.createElement('b'));
+    row.firstChild.textContent = label;
+    row.lastChild.textContent = value;
+    return row;
+  }));
+}
+
+function showLog() {
+  if (data.logged === logged) return;
+  logged = data.logged;
+  const box = $('lines'), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+  box.replaceChildren(...(data.log || []).map(line => {
+    const row = document.createElement('div');
+    row.className = /^\s*(error|caused by)/i.test(line) ? 'e' : line.startsWith(' ') ? '' : 'h';
+    row.textContent = line;
+    return row;
+  }));
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+function openDetails(open) {
+  details = open;
+  $('details').textContent = open ? 'Hide details' : 'Show details';
+  $('details').setAttribute('aria-expanded', open);
+  $('log').hidden = !open;
+  $('progress').classList.toggle('alone', !open);
+  if (open) $('lines').scrollTop = $('lines').scrollHeight;
+}
+
+function showReady() {
+  kind = data.kind;
+  if (shown !== data.folder + kind) {
+    shown = data.folder + kind;
+    step = 0;
+    showComponents();
+  }
+  const wizard = ['install', 'continue', 'occupied'].includes(kind);
+  const names = pages();
+  const page = wizard ? names[step] : null;
+  if (wizard) rail(names, step);
+  else if (kind === 'update') facts([['Installed', data.installed_version], ['New', data.version || '']]);
+  else facts([['Version', data.installed_version]]);
+
+  if (kind === 'installed') heading('RS Studio is installed', DONE);
+  else if (kind === 'update') heading('Update RS Studio');
+  else if (page === 'Folder') heading(kind === 'continue' ? 'Continue installation' : 'Install RS Studio');
+  else heading(page);
+
+  if (kind === 'occupied') status('This folder holds other files. Choose another one.', 'warn');
+  else if (kind === 'update') status('Version ' + data.installed_version + ' is installed here. Your projects, models and settings stay.');
+  else status(page === 'Models' ? 'Optional. You can add them later in Settings > Models.' : '', 'hint');
+
+  $('choose').hidden = !data.core || !(kind === 'update' || kind === 'installed' || page === 'Components');
+  $('models').hidden = page !== 'Models';
+  $('where').hidden = !data.folder || !(!wizard || page === 'Folder');
+  $('progress').hidden = $('finish').hidden = $('details').hidden = true;
+  openDetails(false);
+  $('close').hidden = true;
+  $('repair').hidden = !(kind === 'installed' && data.core);
+  $('back').hidden = !(wizard && step > 0);
+  const last = wizard && step === names.length - 2;
+  $('install').textContent = kind === 'installed' ? (changed() ? 'Apply' : 'Open') : kind === 'update' ? 'Update' : last || kind === 'occupied' ? 'Install' : 'Continue';
+  $('install').disabled = kind === 'occupied' || (kind !== 'installed' && !data.core);
+  showTotal();
+}
+
+function render(next) {
+  data = next;
+  const was = state;
   state = data.state;
-  const finished = state === 'done' || state === 'finishing';
-  const working = ['installing', 'stopping', 'launching'].includes(state);
-  const choosing = state === 'ready';
-  $('choose').hidden = !(choosing && kind !== 'occupied' && hasComponents);
-  if (!choosing) $('models').hidden = true;
-  $('where').hidden = !(choosing || state === 'error') || !data.folder;
-  $('progress').hidden = !(state === 'installing' || state === 'stopping');
-  $('finish').hidden = !finished;
+  $('version').textContent = data.version ? data.version : $('version').textContent;
   if (data.folder) $('folder').textContent = data.folder;
   $('browse').hidden = !!data.fixed;
-  $('browse').disabled = !(choosing || state === 'error');
+  $('browse').disabled = !['ready', 'error'].includes(state);
+  showLog();
+  if (state === 'checking') { shown = null; step = 0; phase = -1; }
+  if (state === 'ready') { phase = -1; showReady(); return; }
 
-  if (choosing) {
-    kind = data.kind;
-    if (shown !== data.folder + kind) { shown = data.folder + kind; showComponents(data); }
-    $('choose').hidden = kind === 'occupied' || !hasComponents;
-    // A new installation only; an existing one manages its models in the app.
-    $('models').hidden = !(kind === 'install' || kind === 'continue') || !hasComponents || !$('model-list').children.length;
-    $('repair').hidden = !(kind === 'installed' && hasComponents);
-    const [title, text, action] = VIEWS[kind];
-    heading(title, kind === 'installed' ? DONE : '');
-    status(kind === 'installed' ? 'Version ' + data.installed_version + (data.installed_runtime === 'cuda' ? ' · CUDA' : '')
-           : kind === 'update' ? 'Version ' + data.installed_version + ' is installed here. Your projects, models and settings stay.' : text);
-    $('install').textContent = action;
-    $('install').disabled = kind === 'occupied' || (kind !== 'installed' && !hasComponents);
-    $('cuda').disabled = !cudaUsable;
-    $('close').textContent = 'Close';
-    $('close').disabled = false;
-    return;
+  const finished = state === 'done' || state === 'finishing';
+  if (state === 'installing') {
+    const current = data.message in STEP_OF ? STEP_OF[data.message] : STAGES.indexOf(data.message);
+    if (current >= 0) phase = current;
   }
-  $('repair').hidden = true;
+  const names = PHASES.slice(0, withModels ? 6 : 5);
+  if (phase < 0) rail([], 0);
+  else rail(names, finished ? names.length : phase);
+
+  $('choose').hidden = $('models').hidden = $('repair').hidden = $('back').hidden = true;
+  $('total').textContent = '';
+  $('where').hidden = !(state === 'error' && data.folder);
+  $('progress').hidden = !(state === 'installing' || state === 'stopping');
+  $('finish').hidden = !finished;
+  $('details').hidden = state === 'checking' || !data.log?.length;
+
   if (finished) {
-    const repaired = data.message === 'RS Studio is repaired.';
-    const ok = repaired || data.message === 'RS Studio is installed.';
-    heading(repaired ? 'Repair complete' : HEADINGS.done, ok ? DONE : '');
+    // Applying other components is a repair to setup, not to the person who asked.
+    const repaired = data.message === 'RS Studio is repaired.' && !applying;
+    const ok = data.message === 'RS Studio is repaired.' || data.message === 'RS Studio is installed.';
+    heading(repaired ? 'Repair complete' : HEADINGS.done, ok || state === 'finishing' ? DONE : '');
     const missed = (data.models_failed || []).join(', ');
-    status(!ok ? data.message : missed ? 'Not downloaded: ' + missed + '. Get them in Settings > Models.' : '', ok ? '' : 'error');
-    for (const box of document.querySelectorAll('#finish input')) box.disabled = state === 'finishing';
+    status(ok && missed ? 'Not downloaded: ' + missed + '. Get them in Settings > Models.' : '', 'warn');
+    $('open').disabled = state === 'finishing';
     $('install').textContent = 'Finish';
     $('install').disabled = state === 'finishing';
-    $('close').disabled = state === 'finishing';
-    $('close').textContent = 'Close';
+    $('close').hidden = true;
     return;
   }
   heading(HEADINGS[state] || 'Setup');
   status(state === 'installing' ? '' : data.message, state === 'error' ? 'error' : '');
-  if (state === 'error') $('install').textContent = 'Retry';
+  $('install').textContent = 'Retry';
+  $('install').hidden = state !== 'error';
   $('install').disabled = state !== 'error';
-  $('cuda').disabled = true;
+  $('close').hidden = state === 'launching';
   $('close').disabled = state === 'stopping';
-  $('close').textContent = state === 'installing' ? 'Cancel' : 'Close';
-  if (!working || state === 'launching') return;
-  const current = data.message in STEP_OF ? STEP_OF[data.message] : STAGES.indexOf(data.message);
-  [...$('steps').children].forEach((item, index) => {
-    item.className = current < 0 ? '' : index < current ? 'done' : index === current ? 'active' : '';
-    item.querySelector('.mark').innerHTML = index < current ? CHECK : '';
-  });
+  $('close').textContent = state === 'installing' || state === 'stopping' ? 'Cancel' : 'Close';
+  // Opened by itself when it stopped: what went wrong is what gets passed on. Last, so that
+  // it scrolls to the end of the log at the size it keeps.
+  if (state === 'error' && was !== 'error') openDetails(true);
+  else if (state === 'checking') openDetails(false);
+  if (state !== 'installing') return;
+
   const measured = data.total > 0;
-  const bytes = current === 0 || data.message === 'Unpacking' || data.message === 'Downloading models';
+  const bytes = phase === 0 || data.message === 'Unpacking' || data.message === 'Downloading models';
   $('bar').classList.toggle('busy', !measured);
   $('fill').style.width = measured ? Math.min(100, data.done / data.total * 100) + '%' : '';
   $('file').textContent = data.file || data.message;
@@ -276,31 +353,59 @@ function render(data) {
                           : Math.floor(data.done / data.total * 100) + ' %';
   $('rate').textContent = data.speed > 0 ? (data.speed / 1048576).toFixed(1) + ' MB/s' + (data.eta != null ? ' · ' + duration(data.eta) : '') : '';
 }
+// The window's bridge (launcher/preload.js) is there before this page's script runs.
+// setupFake: the preview of this page's states (tools/setup-preview.js).
+const api = window.setupFake || window.desktop;
 async function poll() {
-  try { render(await window.desktop.status()); }
-  catch (error) { status('Could not communicate with setup. Close this window and start it again.', 'error'); }
+  try {
+    const next = await api.status();
+    $('install').hidden = false;
+    render(next);
+  } catch (error) { status('Could not communicate with setup. Close this window and start it again.', 'error'); }
   setTimeout(poll, 250);
 }
-// The window's bridge (launcher/preload.js) is there before this page's script runs.
 {
-  const api = window.desktop;
   // The header's own colours, for the window's buttons over it (as 'rgb(r, g, b)', made #rrggbb).
   const hexOf = color => '#' + color.match(/\d+/g).slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('');
   api.set_titlebar({ color: hexOf(getComputedStyle(document.querySelector('header')).backgroundColor),
                      symbolColor: hexOf(getComputedStyle(document.querySelector('header .sub')).color) });
   $('install').addEventListener('click', async () => {
+    if (state === 'ready' && ['install', 'continue'].includes(kind) && step < pages().length - 2) {
+      step += 1;
+      showReady();
+      return;
+    }
     $('install').disabled = true;
     if (state === 'done') await api.finish($('open').checked);
-    else if (state === 'ready' && kind === 'installed') await api.open();
+    else if (state === 'ready' && kind === 'installed') {
+      if (!changed()) await api.open();
+      else {
+        applying = repairing = true;
+        withModels = false;
+        await api.repair($('cuda').checked);
+      }
+    } else if (state === 'error' && repairing) await api.repair($('cuda').checked);   // Retry repeats what stopped
     else {
+      applying = repairing = false;
       const models = kind === 'install' || kind === 'continue' ? chosenModels() : [];
-      $('models-step').hidden = !models.length;
+      withModels = !!models.length;
       await api.install($('cuda').checked, models);
     }
   });
-  $('repair').addEventListener('click', () => api.repair($('cuda').checked));
+  $('back').addEventListener('click', () => { step -= 1; showReady(); });
+  $('repair').addEventListener('click', () => { applying = withModels = false; repairing = true; api.repair($('cuda').checked); });
   $('browse').addEventListener('click', () => api.browse());
   $('close').addEventListener('click', () => api.quit());
+  $('details').addEventListener('click', () => openDetails(!details));
+  $('choose').addEventListener('change', showReady);
+  $('models').addEventListener('change', showTotal);
+  // A data: page has no navigator.clipboard.
+  $('copy').addEventListener('click', () => {
+    const selection = getSelection();
+    selection.selectAllChildren($('lines'));
+    document.execCommand('copy');
+    selection.removeAllRanges();
+  });
   poll();
 }
 </script>
