@@ -2156,11 +2156,20 @@ _PREFS_MAX = 4 * 1024 * 1024
 
 @app.get("/api/prefs")
 def api_prefs() -> dict:
+    """The saved preferences; none before the first save. A file that cannot be read now
+    (locked) is an error, so that nothing is saved over it: the page sends its changes again."""
     try:
-        data = json.loads(_PREFS.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        content = _PREFS.read_bytes()
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    try:
+        data = json.loads(content)
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        return data
+    os.replace(_PREFS, _PREFS.with_name(_PREFS.name + ".bad"))   # damaged: set aside, or nothing could be saved again
+    return {}
 
 
 _prefs_lock = Lock()
