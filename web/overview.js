@@ -4,7 +4,7 @@
 // its window and a drag in its body mean.
 //
 // Ruler and headroom (the strip above the spectrogram) scrub the playhead, the
-// arrow keys on the ruler nudge it, and the time label takes a typed time.
+// arrow keys on the ruler nudge it where `keys` is set, and the time label takes a typed time.
 import { MM_HEAD, stageMono } from "./constants.js";
 import { laneShown } from "./lane-state.js";
 import { drawMinimapMarkers } from "./markers.js";
@@ -27,7 +27,7 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
  */
 export function createOverview({ ruler, map, time, getTime, seek, getImage = () => S.spectImg,
   getDuration = () => S.state?.duration || 0, getLead = () => 0, frame = () => null, bodyDown = null,
-  bodyCursor = () => "pointer", onDrag = () => {} }) {
+  bodyCursor = () => "pointer", onDrag = () => {}, keys = false }) {
   const rulerCtx = ruler.getContext("2d"), ctx = map.getContext("2d");
   // Downscaling the full spectrogram is the expensive part, so it is cached and
   // rebuilt only when its inputs change; a frame blits it and draws the rest.
@@ -149,7 +149,7 @@ export function createOverview({ ruler, map, time, getTime, seek, getImage = () 
     e.preventDefault(); ruler.focus();
     scrub(e);
   });
-  ruler.addEventListener("keydown", (e) => {
+  if (keys) ruler.addEventListener("keydown", (e) => {
     if (!S.state || e.ctrlKey || e.metaKey || e.altKey) return;
     const delta = e.shiftKey ? 1 : .1, now = getTime(), end = getDuration(), start = -getLead();
     const target = e.key === "ArrowLeft" ? now - delta : e.key === "ArrowRight" ? now + delta

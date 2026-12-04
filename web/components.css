@@ -176,7 +176,7 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
 }
 .chip-dot { width: 8px; height: 8px; border-radius: 999px; flex: none; background: var(--chip-dot); }
 
-.key, .keymap-key {
+.key {
   height: var(--h-compact); min-width: var(--h-compact); padding: 0 var(--s-sibling);
   border-radius: var(--r-compact); background: var(--control); border: 1px solid var(--line);
   display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
@@ -382,14 +382,14 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
 
 .dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }
 /* A dot and its sentence: a problem or a state, said where it is. */
-.status-line, .warn, .sp-note.error, .keymap-clash, .sc-error, .gp-import-status.error {
+.status-line, .warn, .sp-note.error, .sc-error, .gp-import-status.error {
   display: grid; grid-template-columns: 8px 1fr; gap: var(--s-sibling); align-items: start;
   color: var(--text); font: 400 var(--text-body)/1.5 var(--font-ui);
 }
-:is(.status-line, .warn, .sp-note.error, .keymap-clash, .sc-error, .gp-import-status.error)::before {
+:is(.status-line, .warn, .sp-note.error, .sc-error, .gp-import-status.error)::before {
   content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--error); align-self: center;
 }
-:is(.status-line--warn, .warn, .keymap-clash)::before { background: var(--warn); }
+:is(.status-line--warn, .warn)::before { background: var(--warn); }
 .dot--ok { background: var(--ok); } .dot--warn { background: var(--warn); } .dot--error { background: var(--error); }
 
 .key[data-rebinding="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ring); }
@@ -557,10 +557,6 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
 .stem-pending:hover { background: transparent; }
 .stem-pending .stem-name { cursor: default; }
 
-/* A key you can rebind is the key cap as a button; a fixed one is the cap, quieter. */
-button.keymap-key:hover:not(:disabled) { background: var(--control-hover); }
-.keymap-key.capturing { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ring); }
-.keymap-fixed-key { color: var(--hint); }
 /* Sub-tabs are the same component as the view switch: one pill size covers both. */
 
 /* All modal backdrops share geometry/material; screen CSS only sets stacking. */

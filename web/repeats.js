@@ -1,5 +1,6 @@
 // Persistent, named repeat groups for the current layer. Scanning only annotates;
 // applying positions is a separate, explicit edit.
+import { matchKey } from './keymap.js';
 import { DEFAULT_REPEAT_MODE, compareCopy, copyOrigin, groupsFromRepeats, moveInstance, normalizeRepeatMode, resolveRepeatGroups, unmatchedPassages } from './repeats-core.js';
 import { commit, commitStructure, snapshotEdit } from "./edit-history.js";
 import { scroll, sctx } from './dom.js';
@@ -514,18 +515,18 @@ function focusRepeatMarker(state, marker) {
   draw();
 }
 export function handleRepeatNavigationKey(event) {
-  if (!review || worker || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || S.drag
-    || !['ArrowLeft', 'ArrowRight'].includes(event.key) || !current()
+  const group = matchKey(event, 'compareGroupPrev') ? -1 : matchKey(event, 'compareGroupNext') ? 1 : 0;
+  const copy = matchKey(event, 'compareCopyPrev') ? -1 : matchKey(event, 'compareCopyNext') ? 1 : 0;
+  if (!review || worker || event.defaultPrevented || event.isComposing || S.drag
+    || !(group || copy) || !current()
     || $('repeatNavigator').hidden || $('repeatNavigator').closest?.('[hidden], [inert]')
     || modalOpen('[aria-modal="true"]:not([data-editor-keys])')) return false;
   const target = event.target;
   if (target === $('repeatDrag')) return false;
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(target?.tagName) || target?.isContentEditable
     || target?.closest?.('[contenteditable="true"], [role="listbox"], [role="menu"]')) return false;
-  const delta = event.key === 'ArrowRight' ? 1 : -1;
-  if (event.shiftKey) stepGroup(delta);
-  else if (event.altKey) stepCopy(delta);
-  else return false; // Plain arrows retain the editor's individual-note navigation.
+  if (group) stepGroup(group);
+  else stepCopy(copy);   // other keys keep the editor's individual-note navigation
   event.preventDefault(); event.stopImmediatePropagation();
   return true;
 }

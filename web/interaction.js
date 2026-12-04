@@ -40,6 +40,7 @@ import { handsFollowNotes, noteHands } from "./reference-hands.js";
 // Each note's hand before a drag, so the drag can keep it (reference-hands.js).
 const laneHands = (lane) => lane.handAnchorVersion === HAND_ANCHOR_VERSION && lane.handHolds?.length ? noteHands(lane) : null;
 import { S, setSelection } from "./store.js";
+import { heldKeys, matchKey, mouseHeld } from "./keymap.js";
 import { addTracePoint, clearMatches, matchAt, notesFromTrace } from "./tracing.js";
 import { clamp } from "./util.js";
 import { coastViewport, manualViewportNavigation } from "./viewport-motion.js";
@@ -386,7 +387,7 @@ function stopAutoScroll() {
 
 export function init_interaction() {
   const traceModifier = event => {
-    S.traceHeld = !!(event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
+    S.traceHeld = mouseHeld(event, "mouse.add") &&
       !/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName) && !event.target?.isContentEditable;
     if (!S.drag) stage.style.cursor = S.traceHeld || sliceHeld ? 'crosshair' : 'grab';
     draw();
@@ -394,9 +395,10 @@ export function init_interaction() {
   window.addEventListener('keydown', traceModifier);
   window.addEventListener('keyup', traceModifier);
   const resizeModifier = event => {
-    if (event.key !== 'Alt' || S.drag?.mode !== 'resize') return;
+    const free = mouseHeld(event, 'mouse.freeResize');
+    if (S.drag?.mode !== 'resize' || free === !!S.drag.freeResize) return;
     event.preventDefault();
-    S.drag.freeResize = event.type === 'keydown';
+    S.drag.freeResize = free;
     const [x, y] = clientToCanvas(S.lastPointerX, S.lastPointerY);
     updateDrag(x, y);
     draw();
@@ -406,15 +408,16 @@ export function init_interaction() {
   window.addEventListener('blur', () => { S.traceHeld = false; });
   // Like FL Studio's temporary tools, Slice exists only while its key is held.
   // It deliberately does not alter the active persistent Select/Trace/etc. mode.
+  let sliceCode;   // the physical key held: its modifiers may be up before it is
   window.addEventListener("keydown", (e) => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.key.toLowerCase() !== "s" ||
-        /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
+    if (e.repeat || !matchKey(e, "slice") || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
+    sliceCode = e.code;
     sliceHeld = true;
     S.sliceHeld = true;
     if (!S.drag) stage.style.cursor = "crosshair";
   });
   window.addEventListener("keyup", (e) => {
-    if (e.key.toLowerCase() !== "s") return;
+    if (!sliceHeld || e.code !== sliceCode) return;
     sliceHeld = false;
     S.sliceHeld = false;
     if (!S.drag) stage.style.cursor = "default";
@@ -424,13 +427,13 @@ export function init_interaction() {
     const handle = bendHandleAt(x, y, edgeHit?.note);
     if (handle) {
       if (!S.selection.has(handle.note)) setSelection(new Set([handle.note]));
-      S.drag = { mode: "bendPoint", note: handle.note, i: handle.i, kind: handle.kind, free: e.altKey,
+      S.drag = { mode: "bendPoint", note: handle.note, i: handle.i, kind: handle.kind, free: mouseHeld(e, "mouse.freeResize"),
         resizeEdge: edgeHit?.edge || edgeOf(handle.note, x), prev: snapshotEdit(), x0: x, y0: y };
       return true;
     }
     const start = !edgeHit && effectStartAt(x, y);
     if (start) {
-      S.drag = { mode: "effectStart", note: start.note, kind: start.kind, free: e.altKey, prev: snapshotEdit() };
+      S.drag = { mode: "effectStart", note: start.note, kind: start.kind, free: mouseHeld(e, "mouse.freeResize"), prev: snapshotEdit() };
       return true;
     }
     // The far end of a slide into or out of a note: up and down sets how many
@@ -442,7 +445,7 @@ export function init_interaction() {
       const knee = n.start + dur * (into ? slideEndOf(n, dur, 30 / (gridAt(n.start)?.bpm || 120)) : slideStartOf(n));
       S.drag = {
         mode: "resize", edge: into ? "l" : "r", note: n, notes: [n], prev: snapshotEdit(),
-        startX: x, resizeGrab: 0, freeResize: !!e.altKey, lane, resizeLaneNotes: [...lane.notes],
+        startX: x, resizeGrab: 0, freeResize: mouseHeld(e, "mouse.freeResize"), lane, resizeLaneNotes: [...lane.notes],
         orig: new Map(lane.notes.map((m) => [m, { start: m.start, end: m.end, preciseLength: m.preciseLength }])),
         slide: { knee: n.start < knee - 1e-6 ? knee : null },
       };
@@ -515,7 +518,7 @@ export function init_interaction() {
       if (boxOfNote(hit.note)?.group.locked) { draw(); return; }
       const edge = hit.grace ? null : hit.edge || edgeOf(hit.note, x);
       if (edge) {
-        S.drag = resizeDrag(hit.note, hit.lane, edge, x, t, e.altKey, snapshotEdit());
+        S.drag = resizeDrag(hit.note, hit.lane, edge, x, t, mouseHeld(e, "mouse.freeResize"), snapshotEdit());
         S.lastPointerX = e.clientX; S.lastPointerY = e.clientY;
       } else {
         S.drag = {
@@ -541,7 +544,7 @@ export function init_interaction() {
     if (!S.state || e.button !== 0) return; // right-click handled by contextmenu
     if (markerSelectClick(e, ...localXY(e))) return;
     clearMarkerSelection();   // any other click ends a flag selection
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+    if (mouseHeld(e, "mouse.add") && !(mouseHeld(e, "mouse.freeResize") && pickNoteEdge(...localXY(e)))) {
       const [x, y] = localXY(e);
       // Rails float over the note grid. Only an actual visible marker blocks
       // selection; empty rail space (or a hidden rail) still belongs to notes.
@@ -565,19 +568,19 @@ export function init_interaction() {
     const tool = noMod ? S.toolMode : null;
     const defaultTrace = noMod && S.toolMode === "trace";
     const wantTrace = tool === "trace";
-    const wantMarquee = e.shiftKey || tool === "marquee";
-    const edgeHit = !e.ctrlKey && !e.metaKey && !e.shiftKey &&
-      (e.altKey || ['pan', 'select', 'trace'].includes(S.toolMode)) ? pickNoteEdge(x, y) : null;
-    const altHit = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey ? edgeHit || pickNote(t, pitch, pitchAtExact(y)) : null;
+    const range = mouseHeld(e, "mouse.range"), loop = mouseHeld(e, "mouse.loop"), free = mouseHeld(e, "mouse.freeResize");
+    const wantMarquee = range || tool === "marquee";
+    const edgeHit = free || (noMod && ['pan', 'select', 'trace'].includes(S.toolMode)) ? pickNoteEdge(x, y) : null;
+    const altHit = free ? edgeHit || pickNote(t, pitch, pitchAtExact(y)) : null;
     const altResize = altHit && !altHit.grace && edgeOf(altHit.note, x)
       && canEditLane(altHit.lane) && !boxOfNote(altHit.note)?.group.locked;
-    const wantFrame = (e.altKey && !altResize) || tool === "frame";
+    const wantFrame = (loop && !altResize) || tool === "frame";
     const wantSlice = sliceHeld && noMod;
     const plainSelect = altResize || (noMod && (["select", "pan"].includes(S.toolMode) || defaultTrace));
     const noteHit = plainSelect ? edgeHit || pickNote(t, pitch, pitchAtExact(y)) : null;
 
     // Range edges stay grabbable in every tool, except on an actual note edge.
-    if (!e.altKey && !e.shiftKey && !wantSlice && !edgeHit) {
+    if (!loop && !range && !wantSlice && !edgeHit) {
       const edge = regionEdgeAt(x);
       if (edge) {
         e.preventDefault();
@@ -620,8 +623,8 @@ export function init_interaction() {
     // clears the frame.
     if (wantFrame) {
       // A click with no drag on empty space spans playhead → click instead.
-      S.drag = { mode: "region", x0: x, clearOnClick: e.altKey && !!S.detectRegion,
-        from: e.altKey && !pickNote(t, pitch, pitchAtExact(y)) ? playbackTime() : null };
+      S.drag = { mode: "region", x0: x, clearOnClick: loop && !!S.detectRegion,
+        from: loop && !pickNote(t, pitch, pitchAtExact(y)) ? playbackTime() : null };
       const time = clamp(timeAt(x), 0, S.state.duration);
       S.detectRegion = { t0: time, t1: time };
       draw();
@@ -646,7 +649,7 @@ export function init_interaction() {
   
     // Marquee (Shift-drag) = box selection.
     if (wantMarquee) {
-      S.drag = { mode: "marquee", x0: x, y0: y, from: e.shiftKey && !pickNote(t, pitch, pitchAtExact(y)) ? playbackTime() : null };
+      S.drag = { mode: "marquee", x0: x, y0: y, from: range && !pickNote(t, pitch, pitchAtExact(y)) ? playbackTime() : null };
       S.marquee = { x0: x, y0: y, x1: x, y1: y };
       return;
     }
@@ -658,7 +661,7 @@ export function init_interaction() {
   // A double-click on empty space adds one grid cell; double-clicking a bend
   // curve still adds a bend point.
   stage.addEventListener("dblclick", (e) => {
-    if (!S.state || e.ctrlKey || e.metaKey) return;
+    if (!S.state || e.ctrlKey || e.metaKey || mouseHeld(e, "mouse.add")) return;
     const [x, y] = localXY(e);
     // Only actual flags consume this area; empty rail space is note-editing space.
     if (markerCursorAt(x, y) || commentAt(x, y) || markerRails().some(rail => rail.cursorAt?.(x, y))) return;
@@ -691,7 +694,7 @@ export function init_interaction() {
     // Double-click a curve: a point there, on the grid.
     if (hit) {
       e.preventDefault();
-      const n = hit.note, at = (time) => (time - n.start) / Math.max(1e-6, n.end - n.start), snapped = at(pointTime(x, e.altKey));
+      const n = hit.note, at = (time) => (time - n.start) / Math.max(1e-6, n.end - n.start), snapped = at(pointTime(x, mouseHeld(e, "mouse.freeResize")));
       // A grid line on or past the note's edge would stack the point on an end one: then where clicked.
       addBendPoint(n, snapped > 0.01 && snapped < 0.99 ? snapped : hit.t, hit.kind);
     }
@@ -774,7 +777,7 @@ export function init_interaction() {
   window.addEventListener("mousemove", (e) => {
     if (!S.drag || !S.state) return;
     S.lastPointerX = e.clientX; S.lastPointerY = e.clientY;
-    if (S.drag.mode === 'resize') S.drag.freeResize = !!e.altKey;
+    if (S.drag.mode === 'resize') S.drag.freeResize = mouseHeld(e, 'mouse.freeResize');
     const [x, y] = localXY(e);
     updateDrag(x, y);
   });
@@ -783,7 +786,7 @@ export function init_interaction() {
     const [x, y] = localXY(e);
     const markerCursor = markerCursorAt(x, y) || commentCursorAt(x, y) || markerRails().map(rail => rail.cursorAt?.(x, y)).find(Boolean);
     if (markerCursor) { stage.style.cursor = markerCursor; return; }
-    const edgeHit = !e.ctrlKey && !e.metaKey && !e.shiftKey && pickNoteEdge(x, y);
+    const edgeHit = (!heldKeys(e) || mouseHeld(e, 'mouse.freeResize')) && pickNoteEdge(x, y);
     if (edgeHit) {
       stage.style.cursor = edgeHit.lane === activeLane() ? 'ew-resize' : 'pointer'; return;
     }
@@ -795,7 +798,7 @@ export function init_interaction() {
     if (!e.ctrlKey && !e.metaKey && !e.shiftKey && effectStartAt(x, y)) { stage.style.cursor = "ew-resize"; return; }
     if (!e.ctrlKey && !e.metaKey && !e.shiftKey && slideFretsAt(x, y)) { stage.style.cursor = "move"; return; }
     const hit = pickNote(timeAt(x), pitchAt(y), pitchAtExact(y));
-    stage.style.cursor = e.ctrlKey || e.metaKey ? 'crosshair' : hit
+    stage.style.cursor = mouseHeld(e, 'mouse.add') ? 'crosshair' : hit
       ? (!hit.grace && edgeOf(hit.note, x) ? "ew-resize" : "move")
       : (S.toolMode === "trace" ? "crosshair" : "grab");
   });
@@ -806,30 +809,30 @@ export function init_interaction() {
     updateAutoScroll(e.clientX);
   });
   scroll.addEventListener("mouseleave", () => { if (!S.drag) stopAutoScroll(); });
-  // Wheel over the spectrogram. Holding Ctrl/⌘ zooms (+Shift = pitch axis; trackpad
-  // pinch also arrives as a ctrlKey wheel). Otherwise: a plain wheel pans the
-  // timeline; Shift routes wheel motion to pitch scrolling when pitch-zoomed.
-  // When NOT pitch-zoomed there's nothing to scroll vertically, so Shift has no
+  // Wheel over the spectrogram. The zoom keys zoom (trackpad pinch arrives as a
+  // ctrlKey wheel). Otherwise: a plain wheel pans the timeline; the pitch-scroll key
+  // routes wheel motion to pitch scrolling when pitch-zoomed.
+  // When NOT pitch-zoomed there's nothing to scroll vertically, so it has no
   // vertical effect and a plain vertical wheel still pans time.
   scroll.addEventListener("wheel", (e) => {
     if (!S.state) return;
-    if (e.ctrlKey || e.metaKey) {
+    const pitchOnly = mouseHeld(e, "mouse.pitchZoom");
+    if (pitchOnly || mouseHeld(e, "mouse.zoom")) {
       e.preventDefault();
       const d = e.deltaY || e.deltaX;
       if (!d) return;
       const factor = d < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
-      // Ctrl/⌘ + scroll (and trackpad pinch) = unified zoom both axes; add Shift to
-      // zoom the pitch axis alone.
-      if (e.shiftKey) zoomAtClientY(e.clientY, factor);
+      if (pitchOnly) zoomAtClientY(e.clientY, factor);
       else zoomBothTo(S.zoomX * factor, e.clientX, e.clientY);
       return;
     }
+    if (e.ctrlKey || e.metaKey) e.preventDefault();   // never the browser's page zoom
     let dx = e.deltaX, dy = e.deltaY;
     if (e.deltaMode === 1) { dx *= 16; dy *= 16; }                 // lines -> px
     else if (e.deltaMode === 2) { dx *= scroll.clientWidth; dy *= scroll.clientWidth; } // pages -> px
     const canScrollY = scroll.scrollHeight - scroll.clientHeight > 1;
     const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-    if (e.shiftKey) {
+    if (mouseHeld(e, "mouse.pitchScroll")) {
       if (canScrollY && delta) { scroll.scrollTop += delta; e.preventDefault(); }
       return;
     }

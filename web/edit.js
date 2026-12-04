@@ -33,9 +33,8 @@ import { FX_KEYS, FX_LABELS, copyEffects, fxOn, fxValue } from "./note-effects.j
 import { ensureTone, isMasterStem, playbackTime, previewNotes, togglePlay } from "./playback.js";
 import { toast } from "./notify.js";
 import { confirmChoice } from "./dialog.js";
-import { openNewProject } from "./new-project.js";
 import { confirmStemRemoval } from "./stem-settings.js";
-import { openProject, saveProject, selectStem, toggleStemMute } from "./project.js";
+import { saveProject, selectStem, toggleStemMute } from "./project.js";
 import { refreshSaveState } from "./save-state.js";
 import { songEnd } from "./project-position-core.js";
 import { overlapsRefBox, spanAt, boxOfNote, lockedReferenceSnapshot, lockedReferenceFault, toggleRefEditLock, deleteRefGroup, deleteRefOccurrence, detachRefGroup, detachSelection, nextRef, noteBounds, occurrenceNotes, reconcileReferences, dropFingering, refMenuEntry, refName, setBeatShape, setRefPitchLock, wholeBoxOf } from "./references.js";
@@ -57,7 +56,7 @@ import { refreshTabIfOpen, setView, tabViewOn } from "./tablature.js";
 import { hammerPositionGroup, hammerPositionPlan } from './hammer-positions.js';
 import { pasteHandAnchors } from './clipboard-fingering.js';
 import { HAND_ANCHOR_VERSION, changedHandAnchor, movedHandAnchor, normalizeHandAnchors } from './hand-anchor-state.js';
-import { acceptAllMatches, acceptMatch, clearMatches, focusAdjacentMatch, previewFocusedMatch, runFindSimilar } from "./tracing.js";
+import { clearMatches, focusAdjacentMatch, previewFocusedMatch, runFindSimilar } from "./tracing.js";
 import { ESC_DEPTH, closeTopmost, registerEscapeLayer } from "./escape-stack.js";
 import { modalOpen } from "./modal-focus.js";
 import { matchKey } from "./keymap.js";
@@ -1631,68 +1630,58 @@ function flattenActions(entries, crumb = "", crumbKw = "", crumbNote = undefined
 
 // Keyboard routing keeps project commands, focus rules and note navigation
 // in their existing priority order. Each handler owns one set of actions.
-function handleProjectShortcut(e, mod) {
-  if (mod && (e.key === "s" || e.key === "S")) {
-    e.preventDefault();
-    if (S.state) saveProject({ saveAs: e.shiftKey });
-    return true;
-  }
-  if (mod && (e.key === "n" || e.key === "N")) { e.preventDefault(); openNewProject(); return true; }
-  if (mod && (e.key === "o" || e.key === "O")) { e.preventDefault(); openProject(); return true; }
-  return false;
+function handleProjectShortcut(e) {
+  const saveAs = matchKey(e, "exportChart");
+  if (!saveAs && !matchKey(e, "save")) return false;
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && isTextField(e.target)) return false;   // typing
+  e.preventDefault();
+  if (S.state) saveProject({ saveAs });
+  return true;
 }
 
-function handleNavigationShortcut(e, mod, runEditorShortcut) {
+function handleNavigationShortcut(e, runEditorShortcut) {
   if (!/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && !e.target.isContentEditable && !modalOpen()) {
-    if (mod && !e.altKey && !e.shiftKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
-      e.preventDefault(); navigateMarker(e.key === 'ArrowLeft' ? -1 : 1); return true;
-    }
-    if (mod && !e.altKey && !e.shiftKey && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
-      e.preventDefault(); shiftSelectionOctave(e.key === 'ArrowUp' ? 12 : -12); return true;
-    }
+    const marker = matchKey(e, 'previousMarker') ? -1 : matchKey(e, 'nextMarker') ? 1 : 0;
+    if (marker) { e.preventDefault(); navigateMarker(marker); return true; }
+    const octave = matchKey(e, 'octaveUp') ? 12 : matchKey(e, 'octaveDown') ? -12 : 0;
+    if (octave) { e.preventDefault(); shiftSelectionOctave(octave); return true; }
     if (runEditorShortcut(e)) { e.preventDefault(); return true; }
   }
   return false;
 }
 
-function handleNoteNavigation(e, mod) {
+function handleNoteNavigation(e) {
   if (e.key === "Escape" && S.matches.length) { e.preventDefault(); clearMatches(); draw(); return true; }
-  if (!mod && S.matches.length && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-    e.preventDefault(); focusAdjacentMatch(e.key === "ArrowRight" ? 1 : -1, { preview: true }); return true;
-  }
   // ← → walk the song a chord at a time, from the playhead, and ↑ ↓ pick between
   // the columns sounding at once where a held note and a moving line are not one
   // chord. Both used to belong to the tab preview, which made reading a piece a
   // property of a window being open — they are the app's, and the fretboard and
-  // the spectrogram follow the selection they move. After the match arrows, which
-  // are a mode with its own reading of the same keys.
-  if (!mod && !e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-    e.preventDefault(); stepColumnFocus(e.key === "ArrowRight" ? 1 : -1); return true;
-  }
-  if (!mod && !e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-    e.preventDefault(); stepVoiceFocus(e.key === "ArrowUp" ? 1 : -1); return true;
-  }
-  if (!mod && !e.altKey && S.matches.length && (e.key === "p" || e.key === "P")) { e.preventDefault(); previewFocusedMatch(); return true; }
-  if (!mod && S.matches.length && e.key === "Enter") {
+  // the spectrogram follow the selection they move. While find-similar shows its
+  // matches, ← → walk those instead.
+  const column = matchKey(e, "previousChord") ? -1 : matchKey(e, "nextChord") ? 1 : 0;
+  if (column) {
     e.preventDefault();
-    acceptMatch(S.matchFocus >= 0 ? S.matchFocus : 0, e.shiftKey ? "reference" : "copy");
+    if (S.matches.length) focusAdjacentMatch(column, { preview: true });
+    else stepColumnFocus(column);
     return true;
   }
-  if (!mod && !e.altKey && (e.key === "a" || e.key === "A") && S.matches.length) { e.preventDefault(); acceptAllMatches(e.shiftKey ? "reference" : "copy"); return true; }
+  const voice = matchKey(e, "higherVoice") ? 1 : matchKey(e, "lowerVoice") ? -1 : 0;
+  if (voice) { e.preventDefault(); stepVoiceFocus(voice); return true; }
   return false;
 }
 
-function handleEditShortcut(e, mod) {
-  if (mod && (e.key === "z" || e.key === "Z")) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-  else if (mod && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); }
-  else if (mod && !e.altKey && !e.shiftKey && (e.key === "a" || e.key === "A")) {
+function handleEditShortcut(e) {
+  if (matchKey(e, "undo")) { e.preventDefault(); undo(); }
+  else if (matchKey(e, "redo")) { e.preventDefault(); redo(); }
+  else if (matchKey(e, "selectAll")) {
     e.preventDefault();
     const lane = activeLane();
     if (lane && canEditLane(lane)) { setSelection(new Set(lane.notes)); draw(); }
   }
-  else if (mod && (e.key === "c" || e.key === "C")) { e.preventDefault(); doCopy(); }
-  else if (mod && (e.key === "x" || e.key === "X")) { e.preventDefault(); doCut(); }
-  else if (mod && (e.key === "v" || e.key === "V")) { e.preventDefault(); doPaste({ mode: e.shiftKey ? "reference" : undefined }); }
+  else if (matchKey(e, "copy")) { e.preventDefault(); doCopy(); }
+  else if (matchKey(e, "cut")) { e.preventDefault(); doCut(); }
+  else if (matchKey(e, "paste")) { e.preventDefault(); doPaste({ mode: undefined }); }
+  else if (matchKey(e, "pasteReference")) { e.preventDefault(); doPaste({ mode: "reference" }); }
   else if (matchKey(e, "delete")) {
     e.preventDefault();
     // Over a layer row it deletes that layer, through the same confirmation as its button.
@@ -1743,7 +1732,7 @@ export function init_edit({ openSettingsModal }) {
     // marked data-editor-keys (the tablature) keeps playback and navigation.
     if (modalOpen('[aria-modal="true"]:not([data-editor-keys])')) {
       if (e.key === "Escape" && closeTopmost()) e.preventDefault();
-      else if (mod && ["s", "n", "o"].includes(e.key.toLowerCase())) e.preventDefault();
+      else if (mod && e.key.toLowerCase() === "s") e.preventDefault();
       return;
     }
     // The home screen runs on focus, as a dialog does: Tab walks it, Space presses.
@@ -1759,25 +1748,25 @@ export function init_edit({ openSettingsModal }) {
     // No Tab walk through the editor's controls; Tab alone still opens the note menu below.
     // Popovers (role=dialog) keep Tab, so a typed value is applied when leaving its field.
     if (e.key === "Tab" && !modalOpen() && !e.target.closest?.('[role="dialog"]')) e.preventDefault();
-    if (handleProjectShortcut(e, mod)) return;
+    if (handleProjectShortcut(e)) return;
     // Overlays register themselves; see escape-stack.js for the depth order.
     if (e.key === "Escape" && closeTopmost()) { e.preventDefault(); return; }
-    if (handleNavigationShortcut(e, mod, runEditorShortcut)) return;
+    if (handleNavigationShortcut(e, runEditorShortcut)) return;
     // A button has no undo of its own, and one keeps the focus after every menu
     // command — so undo/redo reach the editor from there; text fields keep theirs.
-    if (mod && !e.altKey && e.target.tagName === "BUTTON" && ["z", "y"].includes(e.key.toLowerCase())) {
+    if (e.target.tagName === "BUTTON" && (matchKey(e, "undo") || matchKey(e, "redo"))) {
       e.preventDefault();
-      if (e.key.toLowerCase() === "y" || e.shiftKey) redo(); else undo();
+      if (matchKey(e, "redo")) redo(); else undo();
       return;
     }
     if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.target.tagName)) return;
-    if (!mod && !e.altKey && e.key === "Tab" && openSelectedNoteMenu()) {
+    if (matchKey(e, "effectsMenu") && openSelectedNoteMenu()) {
       e.preventDefault();
       return;
     }
     if (matchKey(e, "resetZoom")) { e.preventDefault(); resetZoom(); return; }
     // Similar-passage search: F finds; arrows jump+preview; Enter places focus.
-    if (handleNoteNavigation(e, mod)) return;
-    handleEditShortcut(e, mod);
+    if (handleNoteNavigation(e)) return;
+    handleEditShortcut(e);
   });
 }

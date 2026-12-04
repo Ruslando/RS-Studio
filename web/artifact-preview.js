@@ -162,16 +162,7 @@ export function referencePreview(lane, ref, moveTo, motif = false) {
   move.textContent = 'Move to'; move.title = `Move to displayed instance of ${artifactName(preview)}`; move.setAttribute('aria-label', move.title);
   move.addEventListener('click', () => moveTo(preview.box.index));
   root.tabIndex = 0;
-  root.title = 'Space plays the preview; right-click for actions';
-  root.addEventListener('keydown', event => {
-    if (event.target !== root) return;
-    if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); playPreview(preview); }
-    else if (event.key === 'Escape') stopArtifactPreviewFor(root);
-    else if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-      event.preventDefault(); const rect = root.getBoundingClientRect();
-      root.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: rect.left + 16, clientY: rect.top + 16}));
-    }
-  });
+  root.title = 'Right-click for actions';
   const footer = document.createElement('div'); footer.className = 'artifact-preview-footer'; footer.append(play, label, move);
   stage.append(canvas, previous, next); root.append(stage, footer);
   previews.set(canvas, preview); updateOccurrence(preview);

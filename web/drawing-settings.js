@@ -2,11 +2,11 @@
 // authoritative inputs persisted by Editor settings (settings.js).
 import { $ } from './dom.js';
 import { S } from './store.js';
-import { keyOf, shortcutTitle } from './keymap.js';
+import { keyName, shownKey, shortcutTitle } from './keymap.js';
 import { toggleStageTab } from './spectrogram-dock.js';
 
 function sync() {
-  $('quickTraceSnapKey').textContent = keyOf('drawingSnap') || '';
+  $('quickTraceSnapKey').textContent = keyName(shownKey('drawingSnap')) || '';
   $('quickTraceSnap').title = shortcutTitle('Snap to pitch', 'drawingSnap');
   $('stageTabDraw').title = shortcutTitle('Drawing settings', 'drawingSettings');
 }

@@ -152,14 +152,6 @@ export function removeEffect(gear, slot) {
   const prefix = slotPrefix(slot), bank = effectBank(gear, prefix);
   bank.splice(Number(slot.at(-1)) - 1, 1); setBank(gear, prefix, bank); return true;
 }
-export function moveEffect(gear, slot, direction) {
-  if (![-1, 1].includes(direction) || !/^(PrePedal|PostPedal|Rack)[1-4]$/.test(slot)) return slot;
-  const prefix = slotPrefix(slot), bank = effectBank(gear, prefix), index = Number(slot.at(-1)) - 1;
-  const target = index + direction;
-  if (!bank[index] || target < 0 || target >= bank.length) return slot;
-  [bank[index], bank[target]] = [bank[target], bank[index]]; setBank(gear, prefix, bank);
-  return `${prefix}${target + 1}`;
-}
 export function relocateEffect(gear, slot, prefix) {
   if (!gear[slot] || !/^(PrePedal|PostPedal|Rack)[1-4]$/.test(slot) || !["PrePedal", "PostPedal", "Rack"].includes(prefix)) return slot;
   if (slotPrefix(slot) === prefix || (prefix === "Rack") !== (slotPrefix(slot) === "Rack")) return slot;

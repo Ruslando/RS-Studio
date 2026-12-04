@@ -663,19 +663,6 @@ export function acceptMatch(i, mode = "copy") {
   else { updateMatchNavigator(); draw(); }
 }
 
-export function acceptAllMatches(mode = "copy") {
-  if (!S.matches.length || S.matches[0].pull || (mode === "reference" && !referenceValid(S.matches[0]))) return;
-  cancelHoverPreview();
-  cancelPassagePreview({ pauseAudio: true });
-  clearPreview();
-  const res = placeGhosts(S.matches.slice(), mode);
-  if (!res) return;
-  clearMatches();
-  setSelection(new Set(res.added));
-  renderLanes(); refreshCounts();
-  draw();
-}
-
 export function matchAt(x, y) {
   // Pull matches all share the range's box; only the focused one is on show.
   const pull = S.matches[0]?.pull;

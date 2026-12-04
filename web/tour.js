@@ -33,6 +33,7 @@ import { closeMenus } from "./menus.js";
 import { xOf, yOf } from "./geometry.js";
 import { pauseTransport, playbackTime, seekPlayback, transportPlaying } from "./playback.js";
 import { S, setSelection } from "./store.js";
+import { matchKey, mouseHeld } from "./keymap.js";
 import { clearMatches, runFindSimilar } from "./tracing.js";
 import { normalizePhraseBoundaries, normalizeSectionMarkers } from "./section-marker-core.js";
 import { normalizeToneMarkers } from "./tone-marker-core.js";
@@ -969,7 +970,7 @@ function guard(e) {
     if (e.type === "keyup" || e.type === "mouseup") return;
     return blockTourEvent(e);
   }
-  if (e.type === "keyup" && (e.key === "s" || e.key === "S") && S.sliceHeld) return;
+  if (e.type === "keyup" && S.sliceHeld) return;
   const step = steps[at];
   if (step?.until === UNTIL.frame && e.type === "mouseup" && S.drag?.mode === "region") return;
   if (step?.lockApp) {
@@ -989,7 +990,8 @@ function scopedTourEventAllowed(step, e) {
   const scoped = step.allow || step.allowSpot || step.allowMenu || step.allowKeys;
   if (!scoped) return true; // older chapters retain their existing open interaction
   if (step.allow && e.target.closest?.(step.allow)) return true;
-  if (step.allowKeys?.includes(e.key)) return true;
+  if (step.allowKeys?.includes(e.key) || (step.requireModifier === "S" && matchKey(e, "slice"))
+      || (step.requireModifier && /^(Control|Shift|Alt)$/.test(e.key))) return true;
   if (step.allowMenu && menuItemLeadsTo(e.target.closest?.(".ctxmenu-item"), step.allowMenu)) return true;
   return tourSpotEventAllowed(step, e);
 }
@@ -1001,8 +1003,8 @@ function tourSpotEventAllowed(step, e) {
   if (!step.allowSpot || e.target !== stage || e.clientX === undefined || !buttonMatches) return false;
   // The modifier is for the left button; a right-click on the same card opens the menu.
   const modifier = e.button === 2 ? null : step.requireModifier;
-  if (modifier === "Shift" && !e.shiftKey) return false;
-  if (modifier === "Alt" && !e.altKey) return false;
+  if (modifier === "Shift" && !mouseHeld(e, "mouse.range")) return false;
+  if (modifier === "Alt" && !mouseHeld(e, "mouse.loop")) return false;
   if (modifier === "S" && !S.sliceHeld) return false;
   const r = SPOTS[step.allowSpot]?.();
   return !!r && e.clientX >= r.left && e.clientX <= r.left + r.width &&

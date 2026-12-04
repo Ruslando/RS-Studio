@@ -1,8 +1,17 @@
 # Keyboard shortcuts
 
-Open Settings > Keyboard shortcuts. Click a binding to replace it; the adjacent
-cross removes it. Apply keeps changes; closing without Apply restores the previous
-bindings. Reset to defaults is staged in the same way. New defaults yield to
+Open Settings > Keyboard shortcuts. Actions are listed in groups that fold, each
+with a primary and a secondary key; either one runs the action. Click a key, then
+press the new one, alone or with Ctrl, Alt or Shift (Escape stops waiting). Shift
+also reaches an action bound without it, unless something is bound to the key with
+Shift. The cross removes it, and the arrow beside a changed primary key brings back its
+default. A key another action uses is not taken silently: choose "Move it here"
+or "Keep as it is". Fixed shortcuts cannot be taken.
+
+Search by action name or by key, or show only Assigned or Unassigned actions.
+Escape empties the search or dismisses the question before it closes Settings.
+Apply keeps changes; closing without Apply restores the previous bindings. Reset
+to defaults, beside the title, is staged in the same way. New defaults yield to
 existing custom bindings using the same key.
 
 ## Editor defaults
@@ -20,11 +29,37 @@ existing custom bindings using the same key.
 | 0 | Reset zoom |
 | T | Toggle drawing snap to pitch |
 | H | Open / close drawing quick settings |
+| S (held) | Drag a line to slice notes |
 | Left / Right | Previous / next note onset or chord; navigate matches during Find similar |
 | Up / Down | Choose between simultaneously sounding note groups |
 | Ctrl+Left / Ctrl+Right | Previous / next marker |
-| Ctrl/Cmd+left drag | Draw notes along the spectrogram |
-| Left drag in empty space | Pan the spectrogram in time and pitch |
+| Ctrl+Up / Ctrl+Down | Move selected notes an octave up / down |
+| Tab | Note effects menu |
+
+| Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y | Undo / redo |
+| Ctrl+A | Select all notes of the active layer |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+Shift+V | Paste as reference |
+| Ctrl+S / Ctrl+Shift+S | Save project / export .chart |
+| 0 to 4 | Finger for the note under the pointer on the fretboard |
+| Shift+Left / Shift+Right | Compare view: previous / next group |
+| Alt+Left / Alt+Right | Compare view: previous / next instance |
+
+All of these can be changed. Only Escape is fixed. The fretboard's finger keys and
+the compare view's keys work only there, so they may repeat an editor key.
+
+The Mouse tab sets the key held for each gesture; none held turns it off.
+Gestures that happen in the same place cannot share a key.
+
+| Held by default | Gesture |
+| --- | --- |
+| Ctrl | Drag to draw notes along the spectrogram; click to add to the selection |
+| Shift | Drag a rectangle to select; click to select up to there |
+| Alt | Drag a loop / detection range; click to loop up to there |
+| Alt | Drag a note edge to resize without snapping |
+| Shift | Wheel scrolls the pitch |
+| Ctrl | Wheel zooms both axes |
+| Ctrl+Shift | Wheel zooms the pitch |
 
 Legato slide starts and landings are separate navigation stops and are selected
 individually. Notes starting together still form one chord.
@@ -53,10 +88,6 @@ through them, so Space and the arrows always reach the editor after a click.
 Text fields, open menus, the note menu, marker popovers and dialogs keep focus
 for their own keys.
 
-The Fixed tab also documents the existing file/clipboard shortcuts and local
-keyboard or mouse controls for the overview, project start, fretboard, note menu,
-Tone Designer, Artifacts previews, selection, scrolling and zooming.
-
 ## Drawing quick settings
 
 The overview playhead always shows its position as `mm:ss.sss`, adding hours as
@@ -83,13 +114,14 @@ current bindings.
 
 ## Actions available without a default key
 
-These 51 actions appear as **Unassigned** until a key is chosen. Each is connected
-to its existing editor action; it applies to the current project and selection.
+These actions show a dash until one is chosen (the Unassigned filter lists
+them). Each is connected to its existing editor action; it applies to the current
+project and selection.
 
 | Area | Unassigned actions |
 | --- | --- |
 | Playback | Slower; faster; normal speed; toggle metronome |
-| Navigation and range | Song start; song end; range start; clear loop/detection range |
+| Range | Range start; clear loop/detection range |
 | Markers | Add tempo/meter marker; section marker; phrase boundary; tone switch at playhead |
 | Detection and search | Open note detection; find similar passage |
 | References and motifs | Group selection into reference; detach selected reference occurrences while keeping notes; mark selection as motif; select entire motif; unmark selected motifs while keeping notes |

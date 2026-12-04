@@ -1,6 +1,6 @@
-// User-remappable single-key hotkeys. Ctrl/Cmd combos (save, undo, copy, paste…)
-// stay fixed — they're OS conventions, not worth rebinding. Overrides persist in
-// localStorage. Pure module (no DOM) so it's unit-testable: see keymap.test.mjs.
+// Every shortcut can be rebound: keys, two per action, and the key held for a mouse
+// gesture. Only Escape stays fixed. Overrides persist in localStorage. Pure module
+// (no DOM) so it's unit-testable: see helpers.test.mjs.
 
 export const KEY_COMMANDS = [
   { id: "playPause",   label: "Play / pause",            def: "Space" },
@@ -21,11 +21,35 @@ export const KEY_COMMANDS = [
   { id: "resetZoom",   label: "Reset zoom",              def: "0" },
   { id: "drawingSnap", label: "Drawing: toggle snap to pitch", def: "T" },
   { id: "drawingSettings", label: "Drawing settings", def: "H" },
+  { id: "slice",       label: "Slice notes (hold and drag a line)", def: "S" },
+  { id: "previousChord", label: "Previous chord (or similar passage)", def: "ArrowLeft" },
+  { id: "nextChord",   label: "Next chord (or similar passage)", def: "ArrowRight" },
+  { id: "higherVoice", label: "Higher note sounding here", def: "ArrowUp" },
+  { id: "lowerVoice",  label: "Lower note sounding here", def: "ArrowDown" },
+  { id: "previousMarker", label: "Previous marker", def: "Ctrl+ArrowLeft" },
+  { id: "nextMarker",  label: "Next marker", def: "Ctrl+ArrowRight" },
+  { id: "octaveUp",    label: "Move selected notes an octave up", def: "Ctrl+ArrowUp" },
+  { id: "octaveDown",  label: "Move selected notes an octave down", def: "Ctrl+ArrowDown" },
+  { id: "effectsMenu", label: "Note effects menu", def: "Tab" },
+  { id: "undo",        label: "Undo",                    def: "Ctrl+Z" },
+  { id: "redo",        label: "Redo",                    def: "Ctrl+Shift+Z", def2: "Ctrl+Y" },
+  { id: "selectAll",   label: "Select all notes of the active layer", def: "Ctrl+A" },
+  { id: "copy",        label: "Copy",                    def: "Ctrl+C" },
+  { id: "cut",         label: "Cut",                     def: "Ctrl+X" },
+  { id: "paste",       label: "Paste",                   def: "Ctrl+V" },
+  { id: "pasteReference", label: "Paste as reference",   def: "Ctrl+Shift+V" },
+  { id: "save",        label: "Save project",            def: "Ctrl+S" },
+  { id: "exportChart", label: "Export .chart",           def: "Ctrl+Shift+S" },
+  // A scope is a place with keys of its own: its actions share keys with the editor's.
+  ...[0, 1, 2, 3, 4].map((n) => ({ id: `finger${n}`, label: `Finger ${n} for the note under the pointer`, def: `${n}`, scope: "fretboard" })),
+  { id: "compareGroupPrev", label: "Compare view: previous group", def: "Shift+ArrowLeft", scope: "compare" },
+  { id: "compareGroupNext", label: "Compare view: next group", def: "Shift+ArrowRight", scope: "compare" },
+  { id: "compareCopyPrev", label: "Compare view: previous instance", def: "Alt+ArrowLeft", scope: "compare" },
+  { id: "compareCopyNext", label: "Compare view: next instance", def: "Alt+ArrowRight", scope: "compare" },
   // Existing actions offered for binding, without choosing defaults for the user.
   ...[
     ["slower", "Playback: slower"], ["faster", "Playback: faster"],
     ["normalSpeed", "Playback: normal speed"], ["metronome", "Metronome"],
-    ["songStart", "Go to song start"], ["songEnd", "Go to song end"],
     ["rangeStart", "Go to range start"], ["clearRange", "Clear loop / detection range"],
     ["detectNotes", "Open note detection"], ["findSimilar", "Find similar passage"],
     ["groupReference", "Group selection into reference"],
@@ -64,74 +88,77 @@ const STORE = "cw.keymap";
 const load = () => { try { return JSON.parse(LS && LS.getItem(STORE)) || {}; } catch { return {}; } };
 let overrides = load();
 
-// Display-only reference for shortcuts that aren't remappable: OS-convention
-// Ctrl/Cmd combos and mode-specific keys. `key` (when present) is the normalized
-// single key it occupies, so the editor won't let a rebind shadow it.
-export const FIXED_SHORTCUTS = [
-  { keys: "Left click", label: "Move playhead in empty space" },
-  { keys: "Ctrl+Z", label: "Undo" },
-  { keys: "Ctrl+Shift+Z · Ctrl+Y", label: "Redo" },
-  { keys: "Ctrl+A", label: "Select all notes of the active layer" },
-  { keys: "Ctrl+C", label: "Copy" },
-  { keys: "Ctrl+X", label: "Cut" },
-  { keys: "Ctrl+V", label: "Paste" },
-  { keys: "Ctrl+Shift+V", label: "Paste as reference" },
-  { keys: "Ctrl+S", label: "Save project" },
-  { keys: "Ctrl+Shift+S", label: "Export .chart…" },
-  { keys: "Ctrl+N", label: "New project" },
-  { keys: "Ctrl+O", label: "Import .chart…" },
-  { keys: "Esc", key: "Escape", label: "Cancel · close · clear selection" },
-  { keys: "Tab", key: "Tab", label: "Open selected-note effects menu" },
-  { keys: "Hold S + drag", key: "S", label: "Slice notes along a line" },
-  { keys: "← / →", reserved: ['ArrowLeft', 'ArrowRight'], label: "Previous / next chord — or match, while find-similar is live" },
-  { keys: "Ctrl+← / Ctrl+→", label: "Previous / next marker of the active layer" },
-  { keys: "Ctrl+↑ / Ctrl+↓", label: "Move selected notes an octave up / down" },
-  { keys: "↑ / ↓", reserved: ['ArrowUp', 'ArrowDown'], label: "Between simultaneous notes" },
-  { keys: "P", key: "P", label: "Preview focused match (find similar)" },
-  { keys: "A / Shift+A", key: "A", label: "Accept all matches as copies / references (find similar)" },
-  { keys: "Enter / Shift+Enter", key: "Enter", label: "Accept focused match as copy / reference (find similar)" },
-  { keys: "Ctrl+click", label: "Add / remove note from selection" },
-  { keys: "Ctrl+click on a marker", label: "Add / remove marker from selection (then copy, cut, paste, delete)" },
-  { keys: "Shift+click on a marker", label: "Select markers on that rail from the last one clicked" },
-  { keys: "Ctrl+left drag", label: "Draw notes along the spectrogram" },
-  { keys: "Left drag in empty space", label: "Pan the spectrogram" },
-  { keys: "Shift+drag", label: "Select notes in a rectangle" },
-  { keys: "Shift+click in empty space", label: "Select notes from playhead to click" },
-  { keys: "Alt+drag", label: "Set loop / detection range" },
-  { keys: "Alt+click in empty space", label: "Set loop from playhead to click" },
-  { keys: "Wheel · Shift+wheel", label: "Scroll time · scroll pitch" },
-  { keys: "Ctrl+wheel · Ctrl+Shift+wheel", label: "Zoom both axes · zoom pitch" },
-  { keys: "← / → · Shift+← / →", label: "Focused overview: seek 0.1 s · 1 s" },
-  { keys: "Home / End", label: "Focused overview: song start / end" },
-  { keys: "← / → · Shift+← / →", label: "Focused project start: move 0.01 s · 0.1 s" },
-  { keys: "← / →", label: "Fretboard editing: previous / next alternative or grip note" },
-  { keys: "↑ / ↓", label: "Focused capo / hand field: decrease / increase fret" },
-  { keys: "Alt+← / → · Delete", label: "Tone designer effect: reorder · remove" },
-  { keys: "Space / Enter · Esc", label: "Focused artifact preview: play · stop" },
-  { keys: "Shift+F10 · Menu key", label: "Focused artifact preview: open actions" },
-  { keys: "Arrow keys", label: "Focused volume control: adjust volume" },
-  { keys: "↑ / ↓ · Enter", label: "Note effects search: choose result · apply" },
+// Mouse gestures: the movement is the gesture, the held key is the binding. Gestures
+// of one `area` cannot hold the same key.
+export const MOUSE_GESTURES = [
+  { id: "mouse.add", label: "Draw notes (drag) · add to the selection (click)", move: "drag", def: "Ctrl", area: "space" },
+  { id: "mouse.range", label: "Select a rectangle (drag) · select up to here (click)", move: "drag", def: "Shift", area: "space" },
+  { id: "mouse.loop", label: "Set a loop range (drag) · loop up to here (click)", move: "drag", def: "Alt", area: "space" },
+  { id: "mouse.freeResize", label: "Resize a note without snapping (drag its edge)", move: "drag", def: "Alt", area: "edge" },
+  { id: "mouse.pitchScroll", label: "Scroll the pitch", move: "wheel", def: "Shift", area: "wheel" },
+  { id: "mouse.zoom", label: "Zoom both axes", move: "wheel", def: "Ctrl", area: "wheel" },
+  { id: "mouse.pitchZoom", label: "Zoom the pitch only", move: "wheel", def: "Ctrl+Shift", area: "wheel" },
+];
+// The modifiers an event holds, as a binding names them. Cmd counts as Ctrl.
+export const heldKeys = (e) => [(e.ctrlKey || e.metaKey) && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift"].filter(Boolean).join("+");
+export const mouseHeld = (e, id) => keyOf(id) === heldKeys(e);
+export const mouseConflict = (id, held) => {
+  const area = MOUSE_GESTURES.find((gesture) => gesture.id === id).area;
+  return held && MOUSE_GESTURES.find((gesture) => gesture.id !== id && gesture.area === area && keyOf(gesture.id) === held) || null;
+};
+
+// The editor's list, in the order it shows.
+export const KEY_GROUPS = [
+  ["Playback", ["playPause", "slower", "faster", "normalSpeed", "metronome", "rangeStart", "clearRange"]],
+  ["Navigation", ["previousChord", "nextChord", "higherVoice", "lowerVoice", "previousMarker", "nextMarker"]],
+  ["View", ["fretboard", "markerLanes", "sidebar", "artifacts", "zoomIn", "zoomOut", "resetZoom", "splitView", "tablature"]],
+  ["Editing", ["undo", "redo", "selectAll", "copy", "cut", "paste", "pasteReference", "delete"]],
+  ["Selection and drawing", ["slice", "octaveUp", "octaveDown", "drawingSnap", "drawingSettings", "detectNotes", "findSimilar", "groupReference",
+    "detachReference", "markMotif", "selectMotif", "unmarkMotif", "markArpeggio", "markHandshape", "unmarkShape"]],
+  ["Note techniques", ["effectsMenu", "palmMute", "hammer", "vibrato", "dead", "accent", "letRing", "linkNext"]],
+  ["Fretboard", ["fretboardShape", "applyFretboardShape", "autoFretboard", "finger0", "finger1", "finger2", "finger3", "finger4"]],
+  ["Compare view", ["compareGroupPrev", "compareGroupNext", "compareCopyPrev", "compareCopyNext"]],
+  ["Note layers", ["muteLayer", "previousLayer", "nextLayer", "addLayer", "layerSettings", "layerVisible", "layerLock"]],
+  ["Spectrogram", ["channelStereo", "channelLeft", "channelRight", "channelSide", "viewCqt", "viewHps", "viewWhitening", "reassignment"]],
+  ["Windows", ["editorSettings", "projectDetails", "tunings", "toneDesigner", "keyboardSettings"]],
+  ["Project and files", ["save", "exportChart", "projectLibrary", "closeProject", "importGuitarPro", "attachAudio", "exportGuitarPro",
+    "exportLegacyGuitarPro", "exportRocksmith"]],
 ];
 
-export function keyOf(id) {
-  if (Object.hasOwn(overrides, id)) return overrides[id];
-  const key = KEY_COMMANDS.find(command => command.id === id)?.def ?? null;
+// A binding's slot: the command's id for its primary key, id + SECOND for its secondary.
+export const SECOND = "#2";
+export const actionOf = (slot) => slot.split("#")[0];
+export const KEY_SLOTS = KEY_COMMANDS.flatMap((command) => [command.id, command.id + SECOND]);
+const commandOf = (slot) => KEY_COMMANDS.find((command) => command.id === actionOf(slot));
+const scopeOf = (slot) => slot && commandOf(slot)?.scope;
+export const defaultOf = (slot) => (slot.startsWith("mouse.") ? MOUSE_GESTURES.find((gesture) => gesture.id === slot)?.def
+  : slot.endsWith(SECOND) ? commandOf(slot)?.def2 : commandOf(slot)?.def) ?? null;
+
+export function keyOf(slot) {
+  if (Object.hasOwn(overrides, slot)) return overrides[slot];
+  const key = defaultOf(slot);
   // A newly introduced default must never take a user's existing custom key.
-  return key && Object.entries(overrides).some(([other, value]) => other !== id && value === key &&
-    KEY_COMMANDS.some(command => command.id === other)) ? null : key;
+  return key && Object.entries(overrides).some(([other, value]) => other !== slot && value === key &&
+    KEY_SLOTS.includes(other) && scopeOf(other) === scopeOf(slot)) ? null : key;
+}
+// The key to name beside an action: its primary, else its secondary.
+export const shownKey = (id) => keyOf(id) ?? keyOf(id + SECOND);
+// A binding as text shows it: arrows as arrows.
+const ARROWS = { Left: "←", Right: "→", Up: "↑", Down: "↓" };
+export const keyName = (key) => key && key.replace(/Arrow(Left|Right|Up|Down)/, (_, way) => ARROWS[way]);
+
+// The slot that already has `key` where `exceptSlot` works (with its command), or null.
+export function conflictOf(key, exceptSlot) {
+  if (!key) return null;
+  const scope = scopeOf(exceptSlot);
+  const slot = KEY_SLOTS.find((other) => other !== exceptSlot && scopeOf(other) === scope && keyOf(other) === key);
+  return slot ? { ...commandOf(slot), slot } : null;
 }
 
-// Command already bound to `key` (excluding `exceptId`), or null. Covers both the
-// editable hotkeys and the reserved fixed single-keys, so the editor's "already
-// used by …" guard stops a rebind from shadowing either.
-export const conflictOf = (key, exceptId) =>
-  key && (KEY_COMMANDS.find((c) => c.id !== exceptId && keyOf(c.id) === key)
-  || FIXED_SHORTCUTS.find((f) => f.key === key || f.reserved?.includes(key)))
-  || null;
-
 const changed = () => { if (typeof window !== 'undefined') window.dispatchEvent(new Event('cw-keymap-changed')); };
-export function shortcutTitle(label, id) { const key = keyOf(id); return key ? `${label} (${key})` : label; }
-export function setKey(id, key) { overrides[id] = key; if (LS) LS.setItem(STORE, JSON.stringify(overrides)); changed(); }
+export function shortcutTitle(label, id) { const key = keyName(shownKey(id)); return key ? `${label} (${key})` : label; }
+// A slot back on its default is no longer an override.
+export function setKey(slot, key) { if (key === defaultOf(slot)) delete overrides[slot]; else overrides[slot] = key; if (LS) LS.setItem(STORE, JSON.stringify(overrides)); changed(); }
 export function resetKeys() { overrides = {}; if (LS) LS.removeItem(STORE); changed(); }
 
 // The shortcuts editor is a scrimmed modal, so it is staged (rule 17): it takes
@@ -145,17 +172,21 @@ export function restoreKeys(snap) {
   changed();
 }
 
-// Normalize a keydown event to a binding string: "Space", "Delete", "F", "[", "0".
-// Backspace folds into Delete so the default delete binding covers both keys.
+// Normalize a keydown event to a binding string: the held modifiers, then the key
+// ("F", "Space", "Ctrl+ArrowLeft"). A symbol already says what Shift did to it ("+",
+// "?"), so it takes no "Shift+". Backspace folds into Delete.
 export function eventKey(e) {
-  if (e.code === "Space" || e.key === " ") return "Space";
-  if (e.key === "Delete" || e.key === "Backspace") return "Delete";
-  return e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  const key = e.code === "Space" || e.key === " " ? "Space"
+    : e.key === "Delete" || e.key === "Backspace" ? "Delete"
+      : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  const shift = e.shiftKey && (key.length > 1 || key.toLowerCase() !== key);
+  return (e.ctrlKey || e.metaKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (shift ? "Shift+" : "") + key;
 }
 
-// Does this event fire command `id`? Ctrl/Cmd/Alt never match a single-key
-// hotkey; Shift is allowed through (it's a sub-modifier, e.g. Shift+M = stem).
+// Does this event fire command `id`? Shift alone is also a sub-modifier (Shift+M mutes
+// the stem), unless something is bound to the key with Shift itself.
 export function matchKey(e, id) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return false;
-  return eventKey(e) === keyOf(id);
+  const key = eventKey(e), keys = [keyOf(id), keyOf(id + SECOND)];
+  if (keys.includes(key)) return true;
+  return !!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !conflictOf(key, id) && keys.includes(key.replace("Shift+", ""));
 }

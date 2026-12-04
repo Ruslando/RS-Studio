@@ -13,6 +13,17 @@
 // stringify to "[object HTMLTemplateElement]".
 
 const OUTLINE = {
+  shift: '<path d="M9 18v-6H5l7-7 7 7h-4v6H9z"/>',   // arrow-big-up
+  space: '<path d="M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1"/>',   // space
+  enter: '<polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',   // corner-down-left
+  tabKey: '<path d="M17 12H3"/><path d="m11 18 6-6-6-6"/><path d="M21 5v14"/>',   // arrow-right-to-line
+  backspace: '<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/>',   // delete
+  arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',   // arrow-up
+  arrowDown: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',   // arrow-down
+  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',   // arrow-left
+  arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',   // arrow-right
+  mouse: '<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',   // mouse
+  mouseClick: '<path d="M14 4.1 12 6"/><path d="m5.1 8-2.9-.8"/><path d="m6 12-1.9 2"/><path d="M7.2 2.2 8 5.1"/><path d="M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z"/>',   // mouse-pointer-click
   circleCheck: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',   // circle-check
   circleX: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',   // circle-x
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',   // eye-off

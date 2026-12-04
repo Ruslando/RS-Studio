@@ -5,6 +5,7 @@
 // from the earliest one, into the active layer.
 // Pasted tempo flags change the grid only; notes keep their times.
 
+import { mouseHeld } from "./keymap.js";
 import { draw } from "./repaint.js";
 import { songEnd } from "./project-position-core.js";
 import { commit, commitStructure, snapshotEdit } from "./edit-history.js";
@@ -40,9 +41,9 @@ export function clearMarkerSelection() {
   return true;
 }
 
-// Ctrl/Shift-click on a flag. True when it took the click.
+// A click on a flag with the add or range key. True when it took the click.
 export function markerSelectClick(e, x, y) {
-  if (!(e.ctrlKey || e.metaKey || e.shiftKey) || e.altKey) return false;
+  if (!mouseHeld(e, "mouse.add") && !mouseHeld(e, "mouse.range")) return false;
   const flags = allFlags(), hit = flags.find((f) => x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1);
   if (!hit) return false;
   e.preventDefault();
@@ -50,11 +51,11 @@ export function markerSelectClick(e, x, y) {
   return true;
 }
 
-// Ctrl toggles `hit` ({ kind, key, t }); Shift adds every one of `same` (its kind,
+// Toggles `hit` ({ kind, key, t }); with the range key adds every one of `same` (its kind,
 // in any order) from the last one picked. Shared by the rails and the marker list.
 export function pickMarker(e, hit, same) {
   const keys = new Set(markerSelection()), key = markerKey(hit.kind, hit.key);
-  if (e.shiftKey && anchor?.kind === hit.kind) {
+  if (mouseHeld(e, "mouse.range") && anchor?.kind === hit.kind) {
     for (const f of markerRange(same, anchor.t, hit.t)) keys.add(markerKey(f.kind, f.key));
   } else {
     if (keys.has(key)) keys.delete(key); else keys.add(key);

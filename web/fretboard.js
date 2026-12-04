@@ -1,3 +1,4 @@
+import { matchKey } from "./keymap.js";
 import { fretboardPreviewPhrase } from './fretboard-preview-phrase.js';
 import { hammerPositionGroup, hammerPositionPlan, hammerPositionPreview } from './hammer-positions.js';
 import { fretboardShapeFrames, shapeHandAt } from './fretboard-shapes.js';
@@ -504,10 +505,10 @@ function setFretboardShape(on) {
 // Assign directly to the fretted note under the pointer. Each key is one undo
 // step; leaving the board never leaves a pending fingering draft behind.
 function typeFinger(e) {
-  if (!visible || !boardEditable() || noteDrag || e.repeat || e.ctrlKey || e.metaKey || e.altKey
+  if (!visible || !boardEditable() || noteDrag || e.repeat
       || e.target.closest?.("input, textarea, select, [contenteditable]")) return false;
-  const digit = /^[0-4]$/.test(e.key) ? Number(e.key) : null;
-  if (digit == null && e.key !== "Delete" && e.key !== "Backspace") return false;
+  const digit = [0, 1, 2, 3, 4].find((n) => matchKey(e, `finger${n}`)) ?? null;
+  if (digit == null && !matchKey(e, "delete")) return false;
   const mark = boardHover?.mark;
   if (!mark?.note || !(mark.fret > 0) || mark.dead
       || !board.marks.some(current => current.note === mark.note && current.fret === mark.fret && current.string === mark.string)) return false;

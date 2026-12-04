@@ -1,5 +1,6 @@
 // Live marker views: rows retain only a key and resolve the current project
 // object before every action, so normalization, undo and retiming cannot stale it.
+import { mouseHeld } from './keymap.js';
 import { $, scroll } from './dom.js';
 import { S } from './store.js';
 import { ownsSections, ownsTempo, timingData, timingIdOf } from './timing.js';
@@ -205,10 +206,10 @@ export function renderMarkerArtifacts() {
           controls.append(button);
         }
         // A click on the row itself moves there; the buttons stay for keyboard use.
-        // With Ctrl or Shift it picks the marker instead, as on the rail, for copy and paste.
+        // With the add or range key it picks the marker instead, as on the rail, for copy and paste.
         row.addEventListener('click', event => {
           if (event.target.closest('button')) return;
-          if ((event.ctrlKey || event.metaKey || event.shiftKey) && !event.altKey && pickRow(key, event)) { event.preventDefault(); return; }
+          if ((mouseHeld(event, 'mouse.add') || mouseHeld(event, 'mouse.range')) && pickRow(key, event)) { event.preventDefault(); return; }
           clearMarkerSelection();
           actOnMarker(key, false, row);
         });

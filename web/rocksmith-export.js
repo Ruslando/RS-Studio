@@ -283,7 +283,7 @@ function renderPreviewClip() {
 
 function initPreviewClip() {
   previewOverview = createOverview({
-    ruler: $("rsPreviewRuler"), map: $("rsPreviewMap"),
+    ruler: $("rsPreviewRuler"), map: $("rsPreviewMap"), keys: true,
     time: { root: $("rsPreviewTime"), button: $("rsPreviewTimeLabel"), input: $("rsPreviewTimeInput") },
     getTime: () => playT, getDuration: () => songLength, getImage: () => previewImage,
     seek: (t, phase) => { if (phase !== "end") seekPreview(t); },
@@ -326,11 +326,12 @@ function initPreviewClip() {
   // This window's own Space: the preview, not the song behind it. A focused
   // button keeps Space as its click, and a text field keeps it as a character.
   $("rocksmithExportModal").addEventListener("keydown", (e) => {
-    // Ctrl+←/→ jumps between markers, as in the editor (edit.js), outside fields.
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.key)
+    // The marker keys jump between markers, as in the editor (edit.js), outside fields.
+    const marker = matchKey(e, "previousMarker") ? -1 : matchKey(e, "nextMarker") ? 1 : 0;
+    if (marker
         && !e.target.closest("input, select, textarea") && !$("rsPreviewOverview").closest(".section").hidden) {
       e.preventDefault();
-      jumpPreview(e.key === "ArrowLeft" ? -1 : 1);
+      jumpPreview(marker);
       return;
     }
     if (!matchKey(e, "playPause") || e.target.closest("button, select, textarea, input[type=text]:not(.rs-preview-fields .timefield input), input:not([type])")) return;

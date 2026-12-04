@@ -11,7 +11,6 @@ import { fxOn } from './note-effects.js';
 import { runFindSimilar } from './tracing.js';
 import { xOf } from './geometry.js';
 import { moveViewportTo } from './viewport-motion.js';
-import { songEnd } from './project-position-core.js';
 import { toggleDrawingSettings, toggleDrawingSnap } from './drawing-settings.js';
 
 const click = id => { const control = $(id); if (control && !control.disabled) control.click(); };
@@ -46,7 +45,6 @@ export function createEditorShortcutRunner({ openSettingsModal, markSelectionAsM
     slower: () => speed(-1), faster: () => speed(1),
     normalSpeed: () => { $('speed').value = '1'; $('speed').dispatchEvent(new Event('change', { bubbles: true })); },
     metronome: () => click('metro'),
-    songStart: () => goTo(0), songEnd: () => goTo(songEnd(S.state)),
     rangeStart: () => goTo(S.detectRegion?.t0),
     clearRange: () => { S.detectRegion = null; updateDetectStatus(); draw(); },
     detectNotes: () => { const rect = stage.getBoundingClientRect(); openDetectPanel(rect.left + 40, rect.top + 40); },

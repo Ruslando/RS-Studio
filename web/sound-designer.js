@@ -1,7 +1,8 @@
 // Native tone authoring. Projects reference the app library; unavailable
 // imported tones remain editable as project-local presets.
+import { matchKey } from "./keymap.js";
 import { SOUND_BASES, GEAR, GEAR_DATA, DESCRIPTORS, MAX_EFFECTS, cloneSound, gearName, gearInstrument,
-  slotType, slotPrefix, slotLabel, knobValueValid, knobUnit, formatKnob, soundVolumeValid, normalizeSound, readSoundLibraryState, writeSoundLibrary, effectBank, removeEffect, moveEffect } from "./sound-presets-core.js";
+  slotType, slotPrefix, slotLabel, knobValueValid, knobUnit, formatKnob, soundVolumeValid, normalizeSound, readSoundLibraryState, writeSoundLibrary, effectBank, removeEffect } from "./sound-presets-core.js";
 import { $ } from "./dom.js";
 import { toast, chooseExportFile } from "./notify.js";
 import { confirmAction } from "./dialog.js";
@@ -366,11 +367,10 @@ function renderChain() {
           const after = event.clientX >= card.getBoundingClientRect().left + card.clientWidth / 2;
           dropEffect(event, prefix, Number(slot.at(-1)) - 1 + Number(after));
         });
-        select.title += "; drag or Alt+←/→ to move, Delete to remove";
+        select.title += "; drag to move, Delete to remove";
         select.addEventListener("keydown", event => {
-          if (event.altKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) keyMove(slot, event.key === "ArrowLeft" ? -1 : 1);
-          else if (["Delete", "Backspace"].includes(event.key) && !event.altKey) deleteChainEffect(slot);
-          else return;
+          if (!matchKey(event, "delete")) return;
+          deleteChainEffect(slot);
           event.preventDefault(); event.stopPropagation();
         });
       }
@@ -414,16 +414,6 @@ function chainOverflow() {
   chain.dataset.more = more.join(" ");
 }
 // Keyboard reordering: within a bank, then across the amp between pedal banks.
-function keyMove(slot, direction) {
-  const prefix = slotPrefix(slot);
-  let next = moveEffect(sound.GearList, slot, direction);
-  if (next === slot && prefix !== "Rack" && (direction > 0) === (prefix === "PrePedal")) {
-    const other = prefix === "PrePedal" ? "PostPedal" : "PrePedal";
-    next = insertEffect(sound.GearList, slot, other, direction > 0 ? 0 : effectBank(sound.GearList, other).length);
-  }
-  if (next === slot) return;
-  activeSlot = next; changed(); render(); focusActiveCard();
-}
 function effectCount() { return Object.keys(sound.GearList).length - 2; }
 function addEffect(prefix) {
   if (effectCount() >= MAX_EFFECTS) return;

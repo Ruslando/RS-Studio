@@ -214,9 +214,9 @@ if(dirty.size)later();}catch(e){}})();</script>
       <div class="menu-anchor" data-floating-menu>
         <button class="menu-btn icon-btn" id="fileMenuBtn" aria-haspopup="true" aria-expanded="false" title="Project files" aria-label="Project files"><span data-ui-icon="folder" aria-hidden="true"></span></button>
         <div class="menu-list" id="fileMenu" hidden>
-          <button class="menu-item" id="newProj">New Project…<span class="kbd">Ctrl+N</span></button>
+          <button class="menu-item" id="newProj">New Project…</button>
           <button class="menu-item" id="openProjMenu">Open project…</button>
-          <button class="menu-item" id="open">Import .chart…<span class="kbd">Ctrl+O</span></button>
+          <button class="menu-item" id="open">Import .chart…</button>
           <button class="menu-item" id="importGp">Import Guitar Pro tracks&hellip;</button>
           <button class="menu-item" id="attachAudio">Attach audio&hellip;</button>
           <div class="menu-sep"></div>
@@ -355,7 +355,7 @@ if(dirty.size)later();}catch(e){}})();</script>
 <div id="playbackPanel" role="group" aria-label="Timeline overview">
 <div id="miniStrip">
             <div id="overviewWrap" class="overview" title="Overview">
-              <canvas id="overviewRuler" class="overview-ruler" tabindex="0" role="slider" aria-label="Overview playhead, seconds" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="Click or drag to set the playhead; arrow keys adjust by 0.1 seconds"></canvas>
+              <canvas id="overviewRuler" class="overview-ruler" tabindex="0" role="slider" aria-label="Overview playhead, seconds" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="Click or drag to set the playhead"></canvas>
               <div id="overviewTime" class="overview-time" hidden>
                 <button type="button" id="overviewTimeLabel" class="overview-time-label" title="Double-click to enter a time (mm:ss.sss or h:mm:ss.sss)">00:00.000</button>
                 <input id="overviewTimeInput" class="overview-time-input" type="text" aria-label="Seek to time: mm:ss or h:mm:ss, optional .sss milliseconds" placeholder="mm:ss or h:mm:ss" title="mm:ss or h:mm:ss, optionally .sss milliseconds. Enter to seek; Escape to cancel." spellcheck="false" autocomplete="off" hidden />
@@ -458,8 +458,8 @@ if(dirty.size)later();}catch(e){}})();</script>
               <button type="button" id="matchPrevious" aria-label="Previous similar passage" title="Previous similar passage (←)">‹</button>
               <output id="matchPosition" aria-live="polite">0 / 0</output>
               <button type="button" id="matchNext" aria-label="Next similar passage" title="Next similar passage (→)">›</button>
-              <button type="button" id="matchAsCopy" class="btn--compact" title="Paste as copy (Enter)" hidden>Paste as copy</button>
-              <button type="button" id="matchAsRef" class="btn--compact primary" title="Paste as reference (Shift+Enter)" hidden>Paste as reference</button>
+              <button type="button" id="matchAsCopy" class="btn--compact" title="Paste as copy" hidden>Paste as copy</button>
+              <button type="button" id="matchAsRef" class="btn--compact primary" title="Paste as reference" hidden>Paste as reference</button>
             </nav>
             <nav id="repeatNavigator" aria-label="Compare view navigation" hidden>
               <button type="button" id="repeatDrag" aria-label="Move compare toolbar" title="Drag to move compare toolbar"></button>
@@ -1312,27 +1312,32 @@ if(dirty.size)later();}catch(e){}})();</script>
           <label class="chk"><input type="checkbox" id="setRsMac" /> Include Mac</label>
           <label class="chk"><input type="checkbox" id="setRsPsarcOnly" /> Only the CDLC file (.psarc)</label>
         </div>
-        <div class="sp-pane" id="spKeys" hidden><div class="pane-intro"><h2>Keyboard shortcuts</h2></div>
+        <div class="sp-pane" id="spKeys" hidden><div class="pane-intro"><h2>Keyboard shortcuts</h2>
+          <button type="button" id="keymapReset" class="danger" hidden>Reset to defaults</button>
           <div class="keymap-tabs" role="tablist">
-            <button class="keymap-tab" role="tab" aria-controls="keysPaneEdit" id="keysTabEdit" data-keytab="edit">Editable</button>
-            <button class="keymap-tab" role="tab" aria-controls="keysPaneFixed" id="keysTabFixed" data-keytab="fixed">Fixed</button>
-          </div>
+            <button class="keymap-tab" role="tab" aria-controls="keysPaneEdit" id="keysTabEdit" data-keytab="edit">Keyboard</button>
+            <button class="keymap-tab" role="tab" aria-controls="keysPaneMouse" id="keysTabMouse" data-keytab="mouse">Mouse</button>
+          </div></div>
           <div class="keymap-tabpane" role="tabpanel" aria-labelledby="keysTabEdit" id="keysPaneEdit">
-
-            <div id="keymapList" class="keymap-list"></div>
+            <div class="keymap-filters">
+              <div class="keymap-search"><span data-ui-icon="search" data-icon-size="14"></span>
+                <input type="search" id="keymapSearch" placeholder="Search by action or key" aria-label="Search by action or key" autocomplete="off" /></div>
+              <button type="button" class="keymap-filter" data-filter="assigned" aria-pressed="false">Assigned</button>
+              <button type="button" class="keymap-filter" data-filter="unassigned" aria-pressed="false">Unassigned</button>
+            </div>
+            <div class="keymap-heads" aria-hidden="true"><span>Action</span><span>Primary</span><span>Secondary</span></div>
+            <div id="keymapList" class="keymap-scroll"></div>
           </div>
-          <div class="keymap-tabpane" role="tabpanel" aria-labelledby="keysTabFixed" id="keysPaneFixed" hidden>
-
-            <div id="keymapFixed" class="keymap-list"></div>
+          <div class="keymap-tabpane" role="tabpanel" aria-labelledby="keysTabMouse" id="keysPaneMouse" hidden>
+            <div class="keymap-mouse-heads" aria-hidden="true"><span>Gesture</span><span>Hold</span></div>
+            <div id="keymapMouse" class="keymap-scroll"></div>
           </div>
         </div>
       </div>
       </div>
       <!-- Rule 17: this window is scrimmed, so it is staged, and a staged window
-           always ends in a footer. Left slot is a button position and holds the
-           destructive action only (rule 24) — here, resetting every binding. -->
+           always ends in a footer. -->
       <div class="dialog-footer">
-        <button type="button" id="keymapReset" class="danger" hidden>Reset to defaults</button>
         <div class="dialog-actions">
           <button type="button" id="settingsCancel" hidden>Cancel</button>
           <button type="button" id="settingsApply" hidden>Apply</button>

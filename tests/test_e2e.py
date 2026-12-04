@@ -240,7 +240,7 @@ class EndToEndTests(unittest.TestCase):
         unmatched = page.locator('#repeatGroup optgroup[label="Unmatched"] option')
         expect(unmatched).to_have_count(1)
         page.select_option('#repeatGroup', unmatched.first.get_attribute('value'))
-        page.wait_for_timeout(1500)   # the view scrolls to the passage
+        page.wait_for_timeout(1500)   # the view still glides, and any scroll closes a floating menu   # the view scrolls to the passage
         spot = page.evaluate('''async () => {
             const {stage} = await import('/dom.js'), {xOf, yOf} = await import('/geometry.js'), {scroll} = await import('/dom.js');
             const {S} = await import('/store.js');
@@ -2082,7 +2082,7 @@ class EndToEndTests(unittest.TestCase):
         }""")
         time_at = lambda: page.evaluate("async () => (await import('/playback.js')).playbackTime()")
         expect(page.locator('#previousMarker')).to_be_disabled()
-        # The overview's local arrows must let Ctrl+arrows reach marker navigation.
+        # Ctrl+arrows reach marker navigation from the focused overview.
         page.locator('#overviewRuler').focus()
         page.keyboard.press('Control+ArrowRight')
         self.assertAlmostEqual(time_at(), 4)
@@ -2108,33 +2108,34 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press('Control+ArrowRight')
         self.assertAlmostEqual(time_at(), 16, msg='use the active layer timing rather than song markers')
         page.mouse.move(700, 200)
+        page.wait_for_timeout(1500)   # the view still glides, and any scroll closes a floating menu
         page.locator('#settingsMenuBtn').click()
-        page.locator('[data-settings-pane="keys"]').click()
+        page.locator('[data-open-pane="keys"]').click()
         page.screenshot(path=str(Path('.runs/keyboard-shortcuts.png')), full_page=True)
 
     def test_keyboard_unassigned_actions_bind_clear_cancel_and_apply(self):
         self.open_reference_project()
         page = self.page
         page.locator('#settingsMenuBtn').click()
-        page.locator('[data-settings-pane="keys"]').click()
-        row = page.locator('[data-command="metronome"]')
-        expect(row.locator('.keymap-key')).to_have_text('Unassigned')
+        page.locator('[data-open-pane="keys"]').click()
+        row = page.locator('.keymap-slot[data-slot="metronome"]')
+        expect(row.locator('.keymap-key')).to_have_text('Add key')
         row.locator('.keymap-key').click()
-        page.keyboard.press('ArrowRight')
-        expect(page.locator('#keymapNote')).to_contain_text('already used')
-        expect(row.locator('.keymap-key')).to_have_text('Unassigned')
+        page.keyboard.press('Control+c')
+        expect(page.locator('#keymapNote')).to_contain_text('Ctrl+C is used by “Copy”')
+        expect(row.locator('.keymap-key')).to_have_text('Add key')
         row.locator('.keymap-key').click()
         page.keyboard.press('q')
         expect(row.locator('.keymap-key')).to_have_text('Q')
         page.keyboard.press('Escape')  # Cancel restores the original unbound state.
         self.assertIsNone(page.evaluate("async () => (await import('/keymap.js')).keyOf('metronome')"))
         page.locator('#settingsMenuBtn').click()
-        page.locator('[data-settings-pane="keys"]').click()
+        page.locator('[data-open-pane="keys"]').click()
         row.locator('.keymap-key').click()
         page.keyboard.press('q')
         # Channel, view and reassignment can be bound too (no default keys).
         for command in ('channelStereo', 'channelLeft', 'channelRight', 'channelSide', 'viewCqt', 'reassignment'):
-            expect(page.locator(f'[data-command="{command}"] .keymap-key')).to_have_text('Unassigned')
+            expect(page.locator(f'.keymap-slot[data-slot="{command}"] .keymap-key')).to_have_text('Add key')
         page.locator('#settingsApply').click()
         page.keyboard.press('Escape')
         page.evaluate('document.activeElement.blur()')
@@ -2155,11 +2156,11 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press('Control+z')
         self.assertEqual(palm_muted(), original)
         page.locator('#settingsMenuBtn').click()
-        page.locator('[data-settings-pane="keys"]').click()
-        row.get_by_role('button', name='Unbind Metronome', exact=True).click()
-        expect(row.locator('.keymap-key')).to_have_text('Unassigned')
-        zoom_row = page.locator('[data-command="zoomIn"]')
-        zoom_row.get_by_role('button', name='Unbind Zoom in', exact=True).click()
+        page.locator('[data-open-pane="keys"]').click()
+        row.get_by_role('button', name='Clear Metronome, primary key', exact=True).click()
+        expect(row.locator('.keymap-key')).to_have_text('Add key')
+        zoom_row = page.locator('.keymap-slot[data-slot="zoomIn"]')
+        zoom_row.get_by_role('button', name='Clear Zoom in, primary key', exact=True).click()
         expect(page.locator('#zoomIn')).to_have_attribute('title', 'Zoom in')
         page.keyboard.press('Escape')
         expect(page.locator('#zoomIn')).to_have_attribute('title', 'Zoom in (+)')
@@ -2173,15 +2174,105 @@ class EndToEndTests(unittest.TestCase):
         field.press_sequentially('B+R-')
         expect(field).to_have_value('B+R-')
         page.keyboard.press('Escape')
+        # The held slice key follows its binding.
+        page.evaluate("async () => (await import('/keymap.js')).setKey('slice', 'J')")
+        page.evaluate('document.activeElement.blur()')
+        held = lambda: page.evaluate("async () => !!(await import('/store.js')).S.sliceHeld")
+        page.keyboard.down('s')
+        self.assertFalse(held())
+        page.keyboard.up('s')
+        page.keyboard.down('j')
+        self.assertTrue(held())
+        page.keyboard.up('j')
+        self.assertFalse(held())
+        # So do the key held for drawing and a familiar one like undo.
+        page.evaluate("async () => { const k = await import('/keymap.js'); k.setKey('mouse.add', 'Alt+Shift'); k.setKey('undo', 'U'); k.setKey('palmMute', null); }")
+        drawing = lambda: page.evaluate("async () => !!(await import('/store.js')).S.traceHeld")
+        page.keyboard.down('Control')
+        self.assertFalse(drawing())
+        page.keyboard.up('Control')
+        page.keyboard.down('Alt')
+        page.keyboard.down('Shift')
+        self.assertTrue(drawing())
+        page.keyboard.up('Shift')
+        page.keyboard.up('Alt')
+        expect(page.locator('#menuUndo .kbd')).to_have_text('U')
+
+    def test_keyboard_shortcuts_take_two_keys_ask_for_used_ones_and_filter(self):
+        page = self.page
+        page.click('#welcomeSettingsBtn')
+        page.click('[data-settings-pane="keys"]')
+        slot = lambda name: page.locator(f'.keymap-slot[data-slot="{name}"] .keymap-key')
+        slot('metronome#2').click()
+        page.keyboard.press('m')   # the mute key: asked, then moved over
+        expect(page.locator('#keymapNote')).to_contain_text('M is used by')
+        page.get_by_role('button', name='Move it here').click()
+        expect(slot('metronome#2')).to_have_text('M')
+        expect(slot('muteLayer')).to_have_text('Add key')
+        page.get_by_role('button', name='Back to M for Mute note layer (Shift: audio layer)').click()
+        page.get_by_role('button', name='Keep as it is').click()
+        expect(slot('metronome#2')).to_have_text('M')
+        page.fill('#keymapSearch', 'm')   # by key too
+        expect(page.locator('.keymap-row[data-command="metronome"]')).to_have_count(1)
+        expect(page.locator('.keymap-row[data-command="playPause"]')).to_have_count(0)
+        page.fill('#keymapSearch', '')
+        page.click('.keymap-filter[data-filter="unassigned"]')
+        expect(page.locator('.keymap-row[data-command="playPause"]')).to_have_count(0)
+        expect(page.locator('.keymap-row[data-command="slower"]')).to_have_count(1)
+        page.click('.keymap-filter[data-filter="unassigned"]')
+        page.click('.keymap-group[data-group="Playback"]')
+        expect(page.locator('.keymap-row[data-command="slower"]')).to_have_count(0)
+        # Escape answers the question, then empties the search, before it may close the window.
+        slot('palmMute').click()
+        page.keyboard.press('m')
+        page.keyboard.press('Escape')
+        expect(page.locator('#keymapNote')).to_have_count(0)
+        page.fill('#keymapSearch', 'zoom')
+        page.click('.keymap-group[data-group="View"]')   # nothing to fold while searching
+        page.keyboard.press('Escape')
+        expect(page.locator('#keymapSearch')).to_have_value('')
+        expect(page.locator('#settingsModal')).to_be_visible()
+        expect(page.locator('.keymap-group[data-group="View"]')).to_have_attribute('aria-expanded', 'true')
+        page.click('#keymapReset')
+        expect(page.locator('#keymapReset')).to_be_hidden()
+        expect(page.locator('#keysTabEdit')).to_be_focused()
+        expect(slot('muteLayer')).to_have_text('M')
+        expect(page.locator('#settingsApply')).to_be_hidden()
+        page.click('#keysTabMouse')
+        row = lambda name: page.locator(f'.keymap-mouse-row[data-gesture="mouse.{name}"]')
+        key = lambda name, modifier: row(name).get_by_role('button', name=modifier, exact=True)
+        expect(page.locator('.keymap-mouse-row')).to_have_count(7)
+        expect(key('range', 'Shift')).to_have_attribute('aria-pressed', 'true')
+        expect(key('range', 'Shift').locator('svg')).to_have_count(1)   # Shift is a symbol; Ctrl keeps its name
+        key('range', 'Shift').click()   # none held: the gesture is off
+        key('range', 'Ctrl').click()    # Ctrl draws: asked, then swapped
+        expect(page.locator('#keymapNote')).to_contain_text('Ctrl is used by')
+        page.get_by_role('button', name='Move it here').click()
+        expect(key('range', 'Ctrl')).to_have_attribute('aria-pressed', 'true')
+        expect(key('add', 'Ctrl')).to_have_attribute('aria-pressed', 'false')
+        key('add', 'Shift').click()
+        expect(key('add', 'Shift')).to_have_attribute('aria-pressed', 'true')
+        page.click('#keymapReset')
+        expect(key('add', 'Ctrl')).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('#keysTabMouse')).to_be_focused()
+        page.click('#keysTabEdit')
+        page.click('.keymap-group[data-group="Playback"]')   # open again
+        expect(slot('playPause').locator('svg')).to_have_count(1)
+        expect(slot('playPause')).to_have_attribute('aria-label', 'Play / pause, primary key: Space. Change')
+        # A combination: the modifier waits for its key, and both show in the slot.
+        expect(slot('previousMarker').locator('svg')).to_have_count(1)
+        slot('slower').click()
+        page.keyboard.press('Control+k')
+        expect(slot('slower')).to_have_text('Ctrl+K')
 
     def test_tie_to_next_note_has_an_unassigned_shortcut_that_toggles_and_undoes(self):
         self.open_reference_project()
         page = self.page
         page.locator('#settingsMenuBtn').click()
-        page.locator('[data-settings-pane="keys"]').click()
+        page.locator('[data-open-pane="keys"]').click()
         row = page.locator('[data-command="linkNext"]')
         expect(row).to_contain_text('Toggle tie / link to next note')
-        expect(row.locator('.keymap-key')).to_have_text('Unassigned')
+        expect(row.locator('.keymap-key')).to_have_text(['Add key', 'Add key'])
         page.keyboard.press('Escape')
         page.evaluate("""async () => {
             const {S,setSelection} = await import('/store.js');
@@ -2204,21 +2295,23 @@ class EndToEndTests(unittest.TestCase):
         page.on("request", lambda request: reads.append(request.url) if request.url.endswith('/api/sound-presets') else None)
         page.click("#welcomeSettingsBtn")
         expect(page.locator("#settingsApply")).to_be_hidden()
-        expect(page.locator("#settingsCancel")).to_have_count(0)
+        expect(page.locator("#settingsCancel")).to_be_hidden()
         self.assertEqual(reads, [])
         page.locator('.preview-choice:has(input[value=light])').click()
         expect(page.locator("#settingsApply")).to_be_visible()
         expect(page.locator("#settingsApply")).to_have_text("Apply")
         page.locator('.preview-choice:has(input[value=dark])').click()
         expect(page.locator("#settingsApply")).to_be_hidden()
-        page.click('[data-settings-pane="trace"]')
+        page.click('[data-settings-pane="fretboard"]')
         page.uncheck("#fretboardAnimations")
         expect(page.locator("#settingsApply")).to_be_visible()
         page.check("#fretboardAnimations")
         expect(page.locator("#settingsApply")).to_be_hidden()
         page.click('[data-settings-pane="keys"]')
         page.locator('.keymap-key').first.click()
-        page.keyboard.press('Control+Alt+y')
+        page.keyboard.press('Control')   # a modifier alone: the slot keeps waiting
+        expect(page.locator('.keymap-key').first).to_have_text('Press a key')
+        page.keyboard.press('y')
         expect(page.locator("#settingsApply")).to_be_visible()
         page.click('#keymapReset')
         expect(page.locator("#settingsApply")).to_be_hidden()
@@ -2613,8 +2706,6 @@ class EndToEndTests(unittest.TestCase):
         self.add_sound_effect("pre")
         expect(page.locator('#soundChain [data-slot="PrePedal1"]')).to_have_attribute("aria-pressed", "true")
         expect(page.locator('#soundChain [aria-pressed="true"]')).to_contain_text("Germanium Drive")
-        page.keyboard.press("Alt+ArrowRight")
-        expect(page.locator('#soundChain [data-slot="PostPedal1"]')).to_have_attribute("aria-pressed", "true")
         page.click("#soundDuplicate")
         expect(page.locator("#soundName")).to_have_value("New visual rig copy")
         self.assertNotEqual(page.locator("#soundPreset").input_value(), first)
@@ -2667,14 +2758,8 @@ class EndToEndTests(unittest.TestCase):
         page.click("#soundGearApply")
         expect(page.locator('#soundChain [data-slot="PrePedal1"]')).to_be_focused()
         self.add_sound_effect("pre")
-        # Effect cards move with Alt+arrows (across the amp between pedal banks)
-        # and are removed with Delete, keeping focus on the moved card.
-        page.keyboard.press("Alt+ArrowLeft")
-        expect(page.locator('#soundChain [data-slot="PrePedal1"]')).to_be_focused()
-        page.keyboard.press("Alt+ArrowRight")
+        # Delete removes the focused effect card.
         expect(page.locator('#soundChain [data-slot="PrePedal2"]')).to_be_focused()
-        page.keyboard.press("Alt+ArrowRight")
-        expect(page.locator('#soundChain [data-slot="PostPedal1"]')).to_be_focused()
         page.keyboard.press("Delete")
         expect(page.locator('#soundChain [data-slot="Amp"]')).to_be_focused()
         # Saving another settings pane must reveal the preset blocking Save.
@@ -2811,10 +2896,11 @@ class EndToEndTests(unittest.TestCase):
             self.pick_sound_switch("Rack1 Ratio", "20:1")
         def remove():
             slot("PrePedal1"); page.keyboard.press("Delete")
+        card = lambda name: page.locator(f'.sound-chain-card:has([data-slot="{name}"])')
         def move():
-            slot("Rack2"); page.keyboard.press("Alt+ArrowLeft")
+            card("Rack2").drag_to(card("Rack1"), target_position={"x": 3, "y": 35})
         def bank():
-            slot("PrePedal1"); page.keyboard.press("Alt+ArrowRight")
+            card("PrePedal1").drag_to(card("PostPedal1"), target_position={"x": 3, "y": 35})
         cases = [
             ("name", "clean", lambda: named("My direct edit"), lambda tone: tone["Name"] == "My direct edit"),
             ("description", "clean", lambda: page.get_by_role("combobox", name="Tone description 1", exact=True).select_option(label="Distortion"), lambda tone: tone["ToneDescriptors"] == ["$[35722]DISTORTION"]),
@@ -2977,10 +3063,12 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(page.locator("#soundGearSelect option").count(), 83)
         self.pick_sound_gear("Pedal_MultiPitch")
         page.get_by_role("spinbutton", name="PrePedal1 Pitch 1 value", exact=True).fill("-7.5")
-        page.locator('#soundChain [data-slot="PrePedal1"]').press("Alt+ArrowRight")
+        page.locator('.sound-chain-card:has([data-slot="PrePedal1"])').drag_to(
+            page.locator('[data-bank="PostPedal"] > .section-head'))
         expect(page.get_by_role("spinbutton", name="PostPedal1 Pitch 1 value", exact=True)).to_have_value("-7.5")
         self.add_sound_effect("loop")
-        page.keyboard.press("Alt+ArrowLeft")
+        page.locator('.sound-chain-card:has([data-slot="PostPedal2"])').drag_to(
+            page.locator('.sound-chain-card:has([data-slot="PostPedal1"])'), target_position={"x": 3, "y": 35})
         expect(page.locator("#soundGearSelect")).to_have_value("Pedal_GermaniumDrive")
         page.locator('#soundChain [data-slot="PostPedal2"]').click()
         expect(page.get_by_role("spinbutton", name="PostPedal2 Pitch 1 value", exact=True)).to_have_value("-7.5")
@@ -7174,13 +7262,19 @@ class EndToEndTests(unittest.TestCase):
         page.mouse.move(box['x']+box['width']/2,box['y']+175)
         page.screenshot(path='design-shots/project-start-implemented.png')
 
+    def drag_project_start(self, seconds):
+        page = self.page
+        box = page.locator('#projectStartHandle').bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        width = seconds * page.evaluate("async ()=>(await import('./store.js')).S.pxPerSec")
+        page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + width, y, steps=5); page.mouse.up()
+        page.evaluate('document.activeElement.blur()')
+
     def test_project_start_blocks_placement_and_drag_can_be_cancelled(self):
         self.open_reference_project()
         page = self.page
         handle = page.locator('#projectStartHandle')
-        handle.focus()
-        for _ in range(5): page.keyboard.press('Shift+ArrowRight')
-        page.evaluate('document.activeElement.blur()')
+        self.drag_project_start(.5)
         self.assertAlmostEqual(page.evaluate("async ()=>(await import('./store.js')).S.state.projectStart"),.5)
         lane_state = "async ()=>JSON.stringify((await import('./edit.js')).snapshotEdit())"
         before = page.evaluate(lane_state)
@@ -7229,9 +7323,7 @@ class EndToEndTests(unittest.TestCase):
     def test_guitar_pro_import_respects_an_existing_project_start(self):
         self.open_reference_project()
         page = self.page
-        page.locator('#projectStartHandle').focus()
-        for _ in range(5): page.keyboard.press('Shift+ArrowRight')
-        page.evaluate('document.activeElement.blur()')
+        self.drag_project_start(.5)
         page.click('#fileMenuBtn')
         with page.expect_file_chooser() as chooser: page.click('#importGp')
         chooser.value.set_files(self.data / 'song.gp5')

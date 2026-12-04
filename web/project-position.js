@@ -1,3 +1,4 @@
+import { matchKey } from './keymap.js';
 import { $, scroll, stage } from './dom.js';
 import { S } from './store.js';
 import { projectShiftPlan, projectStart } from './project-position-core.js';
@@ -116,24 +117,13 @@ export function init_project_position({ updateAutoScroll }) {
   handle.addEventListener('pointercancel', () => finish(true));
   handle.addEventListener('lostpointercapture', () => finish(true));
   handle.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey) {
-      if (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y') {
-        event.preventDefault(); event.stopPropagation();
-        if (event.key.toLowerCase() === 'y' || event.shiftKey) redo(); else undo();
-      }
-      return;
-    }
-    if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || !S.state) return;
+    const again = matchKey(event, 'redo');
+    if (!again && !matchKey(event, 'undo')) return;
     event.preventDefault(); event.stopPropagation();
-    closeEditors();
-    const edit = { ...timingPlan(), prev: snapshotEdit() };
-    applyPosition(edit, (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? .1 : .01));
-    if (Math.abs(edit.delta) > 1e-9) commitStructure(edit.prev, { translation: edit.delta });
-    readout.hidden = true;
-    refreshTabIfOpen();
+    if (again) redo(); else undo();
   });
   window.addEventListener('keydown', event => {
-    const cancelUndo = (event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase());
+    const cancelUndo = matchKey(event, 'undo') || matchKey(event, 'redo');
     if (gesture && (event.key === 'Escape' || cancelUndo)) {
       event.preventDefault(); event.stopImmediatePropagation(); finish(true);
     }

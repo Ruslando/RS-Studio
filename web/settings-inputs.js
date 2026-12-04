@@ -1,6 +1,6 @@
 // Snapshot and restore live settings through their original input/change events.
 export const snapshotInputs = (root) => [...root.querySelectorAll("input, select")]
-  .filter((el) => !el.closest("[hidden]") && !el.closest("#spTunings, #spSounds, #soundGearDialog, #soundFileActions, #spModels"))
+  .filter((el) => !el.closest("[hidden]") && !el.closest("#spTunings, #spSounds, #soundGearDialog, #soundFileActions, #spModels, #spKeys"))
   .map((el) => ({ el, v: ["checkbox", "radio"].includes(el.type) ? el.checked : el.value }));
 
 // Put each value back and re-fire the event that applied it, so persistence and

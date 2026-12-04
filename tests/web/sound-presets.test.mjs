@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { SOUND_BASES, GEAR, GEAR_DATA, TONE_CATALOG, DESCRIPTORS, cloneSound, normalizeSound, readSoundLibrary, readSoundLibraryState, writeSoundLibrary, moveEffect, relocateEffect, removeEffect } from "../../web/sound-presets-core.js";
+import { SOUND_BASES, GEAR, GEAR_DATA, TONE_CATALOG, DESCRIPTORS, cloneSound, normalizeSound, readSoundLibrary, readSoundLibraryState, writeSoundLibrary, relocateEffect, removeEffect } from "../../web/sound-presets-core.js";
 import { normalizeToneMarkers, tonePresetLabel, toneMarkersForExport, tonePresetMissing } from "../../web/tone-marker-core.js";
 import { insertEffect } from "../../web/sound-presets-core.js";
 import { formatKnob } from "../../web/sound-presets-core.js";
@@ -83,9 +83,6 @@ const legacy = cloneSound(tone); legacy.GearList.Amp.KnobValues.Amp_MarshallPlex
 assert.equal(normalizeSound(legacy), null);
 assert.equal(readSoundLibrary({ getItem: () => JSON.stringify([{ id: "sound_legacy", tone: legacy }]) })[0].tone.GearList.Amp.KnobValues.Amp_MarshallPlexi_Bass, 0, "old values load intact for explicit repair");
 const chain = cloneSound(SOUND_BASES.lead.GearList);
-const before = cloneSound(chain.Rack1), after = cloneSound(chain.Rack2);
-assert.equal(moveEffect(chain, "Rack2", -1), "Rack1");
-assert.deepEqual(chain.Rack1, after); assert.deepEqual(chain.Rack2, before);
 const drive = cloneSound(chain.PrePedal1);
 assert.equal(relocateEffect(chain, "PrePedal1", "PostPedal"), "PostPedal2");
 assert.deepEqual(chain.PostPedal2, drive); assert.equal(chain.PrePedal1, undefined);
@@ -103,8 +100,6 @@ for (const invalid of [true, 1, "cabinet"]) {
   const malformed = cloneSound(tone); malformed.GearList.Cabinet.KnobValues = invalid;
   assert.equal(normalizeSound(malformed), null);
 }
-moveEffect(badMove, "Rack1", 0.5);
-assert.deepEqual(badMove, chain);
 assert.equal(removeEffect(badMove, "PostPedal4"), false);
 assert.deepEqual(badMove, chain);
 {

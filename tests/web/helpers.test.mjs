@@ -1,7 +1,7 @@
 // Run: node tests/web/helpers.test.mjs
 // Note names and tunings, shortcuts, and which Rocksmith arrangement a layer defaults to.
 import assert from "node:assert/strict";
-import { conflictOf, eventKey, keyOf, keySnapshot, matchKey, resetKeys, restoreKeys, setKey, shortcutTitle } from "../../web/keymap.js";
+import { KEY_COMMANDS, MOUSE_GESTURES, mouseConflict, mouseHeld, KEY_GROUPS, conflictOf, eventKey, keyOf, keySnapshot, matchKey, resetKeys, restoreKeys, setKey, shortcutTitle } from "../../web/keymap.js";
 import { assignRsKinds, defaultRsKind, isTablatureLane, rsKindFits, selectedTablatureLane } from "../../web/layer-role.js";
 import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMidi, onsetSec, parseTuning, playheadScrollLeft, songTimeToTabMs, tabMsToSongTime, tuningToNames, volumeToDb } from "../../web/util.js";
 
@@ -56,7 +56,16 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   assert.ok(matchKey(key("Backspace"), "delete"));
   assert.equal(conflictOf("F", "fretboard"), null, "a command does not conflict with itself");
   assert.equal(conflictOf("F", "muteLayer").id, "fretboard");
-  assert.equal(conflictOf("S", "muteLayer").label, "Slice notes along a line", "fixed shortcuts are taken too");
+  assert.equal(conflictOf("Ctrl+Z", "muteLayer").slot, "undo", "the familiar ones are bindings like any other");
+  assert.ok(matchKey(key("y", { ctrlKey: true }), "redo") && matchKey(key("z", { ctrlKey: true, shiftKey: true }), "redo"));
+  setKey("undo", null);
+  assert.equal(conflictOf("Ctrl+Z", "muteLayer"), null, "and can be taken");
+  resetKeys();
+  // The fretboard and the compare view have keys of their own.
+  assert.equal(conflictOf("0", "finger0"), null);
+  assert.ok(matchKey(key("0"), "resetZoom") && matchKey(key("0"), "finger0"));
+  assert.ok(matchKey(key("ArrowLeft", { shiftKey: true }), "previousChord"), "Shift passes through outside the compare view");
+  assert.equal(conflictOf("Ctrl+N", "muteLayer"), null, "a removed shortcut frees its keys");
   assert.equal(conflictOf("Q", "muteLayer"), null);
   setKey("muteLayer", "Q");
   assert.ok(matchKey(key("q"), "muteLayer") && !matchKey(key("m"), "muteLayer"));
@@ -65,7 +74,7 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   assert.equal(keyOf("muteLayer"), "M");
   assert.ok(matchKey(key('+'), 'zoomIn') && matchKey(key('-'), 'zoomOut'));
   assert.ok(!matchKey(key('+', { ctrlKey: true }), 'zoomIn'), 'browser zoom remains separate');
-  assert.equal(conflictOf('ArrowLeft', 'findSimilar').label, 'Previous / next chord — or match, while find-similar is live');
+  assert.equal(conflictOf('ArrowLeft', 'findSimilar').slot, 'previousChord');
   assert.equal(keyOf('findSimilar'), null, 'new actions start unbound');
   setKey('findSimilar', 'Q');
   assert.ok(matchKey(key('q'), 'findSimilar'));
@@ -82,6 +91,39 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   assert.equal(keyOf('sidebar'), null, 'new defaults yield to existing custom bindings');
   assert.ok(matchKey(key('b'), 'muteLayer'));
   resetKeys();
+
+  // Modifiers are part of a binding; Shift alone passes through until it is bound.
+  assert.deepEqual([key("ArrowLeft", { ctrlKey: true }), key("v", { ctrlKey: true, shiftKey: true }), key("+", { shiftKey: true }),
+    key("k", { altKey: true })].map(eventKey), ["Ctrl+ArrowLeft", "Ctrl+Shift+V", "+", "Alt+K"]);
+  assert.ok(matchKey(key("ArrowLeft", { ctrlKey: true }), "previousMarker") && !matchKey(key("ArrowLeft", { ctrlKey: true }), "previousChord"));
+  assert.ok(matchKey(key("M", { shiftKey: true }), "muteLayer"));
+  setKey("fretboard#2", "Shift+M");
+  assert.ok(matchKey(key("M", { shiftKey: true }), "fretboard") && !matchKey(key("M", { shiftKey: true }), "muteLayer"));
+  assert.equal(shortcutTitle("Previous marker", "previousMarker"), "Previous marker (Ctrl+←)");
+  resetKeys();
+
+  // A second key fires the action too, is taken like a first one, and stands in where only it is set.
+  setKey("muteLayer#2", "Q");
+  assert.ok(matchKey(key("q"), "muteLayer") && matchKey(key("m"), "muteLayer"), "either key fires");
+  assert.equal(conflictOf("Q", "fretboard").slot, "muteLayer#2");
+  setKey("muteLayer", null);
+  assert.equal(shortcutTitle("Mute", "muteLayer"), "Mute (Q)");
+  setKey("muteLayer", "M");
+  setKey("muteLayer#2", null);
+  assert.deepEqual(keySnapshot(), {}, "back on the defaults, nothing is kept");
+  assert.deepEqual(KEY_GROUPS.flatMap(([, ids]) => ids).sort(), KEY_COMMANDS.map((c) => c.id).sort(), "every action is in one group");
+
+  // A mouse gesture holds the bound key, and two of one area cannot share it.
+  const held = (extra) => ({ ctrlKey: false, altKey: false, shiftKey: false, ...extra });
+  assert.ok(mouseHeld(held({ metaKey: true }), "mouse.add") && !mouseHeld(held({ shiftKey: true }), "mouse.add"));
+  assert.equal(mouseConflict("mouse.range", "Ctrl").id, "mouse.add");
+  assert.equal(mouseConflict("mouse.freeResize", "Ctrl"), null, "an edge drag is a place of its own");
+  setKey("mouse.range", "Alt+Shift");
+  assert.ok(mouseHeld(held({ altKey: true, shiftKey: true }), "mouse.range") && !mouseHeld(held({ shiftKey: true }), "mouse.range"));
+  setKey("mouse.range", null);
+  assert.ok(!mouseHeld(held({}), "mouse.range"), "an unbound gesture is off, not the plain mouse");
+  resetKeys();
+  assert.ok(MOUSE_GESTURES.every((gesture) => mouseConflict(gesture.id, gesture.def) === null), "the defaults do not collide");
 }
 
 // ---- which arrangement a layer exports as ---------------------------------

@@ -18,7 +18,8 @@ import { initCollapsibleSections, setSection } from './collapsible-sections.js';
 import { setTimelineScrollPreviewVisible } from "./timeline-scroll-preview.js";
 import { redo, undo, updateUndoButtons } from "./edit-history.js";
 import { resetZoom, zoomCenter } from "./geometry.js";
-import { FIXED_SHORTCUTS, KEY_COMMANDS, conflictOf, eventKey, keyOf, keySnapshot, resetKeys, restoreKeys, setKey, shortcutTitle } from "./keymap.js";
+import { keyName, keySnapshot, restoreKeys, shownKey, shortcutTitle } from "./keymap.js";
+import { initKeymapEditor, openKeymap } from "./keymap-editor.js";
 import { beginTuningDraft, dropTuningDraft, revertTuningDraft, saveTuningDraft, tuningDraftOpen, tuningDraftDirty } from "./tuning-editor.js";
 import { beginSoundDraft, dropSoundDraft, revertSoundDraft, saveSoundDraft, selectToneSound, soundDraftDirty } from "./sound-designer.js";
 import { railScale, railsHidden, setRailScale, setRailsHidden } from "./marker-rails.js";
@@ -89,7 +90,7 @@ function syncSettingsActions() {
   $("settingsApplyClose").hidden = project || $("settingsApply").hidden;
   $("settingsCancel").hidden = !project && $("settingsApply").hidden;
   const footer = $("settingsApply").closest(".dialog-footer");
-  footer.hidden = $("settingsApply").hidden && $("keymapReset").hidden;
+  footer.hidden = $("settingsApply").hidden;
 }
 function revertSettings() {
   if (!spSnapshot) return;
@@ -117,7 +118,6 @@ function showSettingsPane(section) {
   $("settingsModalTitle").textContent = section === "project" ? SP_TITLES.project : "Settings";
   $("settingsApply").textContent = "Apply";
   $("settingsApply").disabled = false;   // renderProjectSettings disables it with no project open
-  $("keymapReset").hidden = section !== "keys";
   // Rule 18: 720 only because the body carries repeating rows — the shortcut
   // table, and the model list, whose rows need name, state and size on one line.
   $("settingsModal").classList.toggle("settings-window", section !== "project");
@@ -132,7 +132,7 @@ function showSettingsPane(section) {
   if (section === "models") renderModels();
   if (section === "tunings" && !tuningDraftOpen()) beginTuningDraft(tuningSelect);
   if (section === "sounds") beginSoundDraft();
-  if (section === "keys") { setKeyTab("edit"); renderKeymap(); }
+  if (section === "keys") openKeymap();
   if (editorPane) refreshEditorPreviews();
   setTimelineScrollPreviewVisible(section === "trace");
   syncSettingsActions();
@@ -162,18 +162,6 @@ function switchSettingsPane(section) {
   const seen = new Set(spSnapshot.inputs.map(({ el }) => el));
   spSnapshot.inputs.push(...snapshotInputs($("settingsModal")).filter(({ el }) => !seen.has(el)));
   syncSettingsActions();
-}
-
-// Toggle the two sub-tabs of the keyboard pane (Editable / Fixed).
-function setKeyTab(name) {
-  $("keysPaneEdit").hidden = name !== "edit";
-  $("keysPaneFixed").hidden = name !== "fixed";
-  document.querySelectorAll("#spKeys .keymap-tab").forEach((b) => {
-    const active = b.dataset.keytab === name;
-    b.classList.toggle("active", active);
-    b.setAttribute("aria-selected", String(active));
-    b.tabIndex = active ? 0 : -1;
-  });
 }
 
 // Cancel: every page goes back to how it was when the window opened or was last applied. The
@@ -397,69 +385,6 @@ const uploadProjectSettingsCoverFromDrop = (dataTransfer) => changeProjectSettin
 const clearProjectSettingsCover = () => changeProjectSettingsCover(
   () => Promise.resolve({ coverArt: null, coverArtName: '', coverArtUpdatedAt: null, coverArtUrl: '' }), "Removing cover art...", "Cover art removed");
 
-// One row per remappable command: its label + a button showing the bound key.
-// Clicking the button captures the next keypress (Esc cancels); a key already in
-// use is rejected with an inline note rather than silently stealing the binding.
-let keyCapture = null;   // { id } while waiting for the next keypress
-function renderKeymap() {
-  const list = $("keymapList");
-  list.replaceChildren(...KEY_COMMANDS.map((c) => {
-    const row = document.createElement("div");
-    row.className = "keymap-row";
-    row.dataset.command = c.id;
-    const name = document.createElement("span");
-    name.className = "keymap-name"; name.textContent = c.label;
-    const btn = document.createElement("button");
-    btn.className = "keymap-key" + (keyCapture && keyCapture.id === c.id ? " capturing" : "");
-    // The paragraph that said this is gone (rule 24); the sentence belongs to
-    // the control it is about, and the control is the chip you click.
-    btn.title = "Click, then press the new key";
-    btn.setAttribute('aria-label', `Bind ${c.label}`);
-    btn.textContent = keyCapture && keyCapture.id === c.id ? "press a key…" : keyOf(c.id) || "Unassigned";
-    btn.addEventListener("click", () => { keyCapture = { id: c.id }; renderKeymap(); });
-    const controls = document.createElement('span'); controls.className = 'keymap-actions';
-    controls.append(btn);
-    const clear = document.createElement('button'); clear.type = 'button';
-    clear.className = 'icon-btn icon-btn--compact'; clear.innerHTML = icon('close', 12);
-    clear.title = 'Remove shortcut'; clear.setAttribute('aria-label', `Unbind ${c.label}`);
-    clear.disabled = !keyOf(c.id);
-    clear.addEventListener('click', () => { keyCapture = null; setKey(c.id, null); renderKeymap(); });
-    controls.append(clear); row.append(name, controls);
-    return row;
-  }));
-  $("keymapFixed").replaceChildren(...FIXED_SHORTCUTS.map((f) => {
-    const row = document.createElement("div");
-    row.className = "keymap-row";
-    const name = document.createElement("span");
-    name.className = "keymap-name"; name.textContent = f.label;
-    const key = document.createElement("span");
-    key.className = "keymap-key keymap-fixed-key"; key.textContent = f.keys;
-    row.append(name, key);
-    return row;
-  }));
-  syncSettingsActions();
-}
-
-// Active only while a row is in capture mode; runs at capture phase so the
-// pressed key rebinds instead of firing its old action.
-function captureKey(e) {
-  if (!keyCapture) return;
-  e.preventDefault(); e.stopPropagation();
-  if (e.key === "Escape") { keyCapture = null; renderKeymap(); return; }
-  if (/^(Shift|Control|Alt|Meta)$/.test(e.key)) return;   // wait for a real key
-  const key = eventKey(e), id = keyCapture.id;
-  const clash = conflictOf(key, id);
-  keyCapture = null;
-  if (clash) { renderKeymap(); $("keymapList").querySelector(".keymap-row").scrollIntoView({ block: "nearest" }); toastKeyClash(clash.label, key); return; }
-  setKey(id, key); renderKeymap();
-}
-
-function toastKeyClash(label, key) {
-  let n = $("keymapNote");
-  if (!n) { n = document.createElement("p"); n.id = "keymapNote"; n.className = "sp-note keymap-clash"; $("spKeys").append(n); }
-  n.textContent = `“${key}” is already used by ${label}.`;
-}
-
 // The marker layer has two ways in — the View menu item and the chevron on the
 // stage — so both go through here and the check, the chevron and the canvas
 // cannot disagree. The menu item carries no label of its own state: a toggled
@@ -519,11 +444,19 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
       ['zoomIn', 'zoomIn', 'Zoom in'], ['zoomOut', 'zoomOut', 'Zoom out'],
       ['zoomReset', 'resetZoom', 'Reset zoom'], ['menuZoomReset', 'resetZoom', 'Reset zoom'],
       ['menuDelete', 'delete', 'Delete selection'],
+      ['previousMarker', 'previousMarker', 'Previous marker'], ['nextMarker', 'nextMarker', 'Next marker'],
+      ['matchPrevious', 'previousChord', 'Previous similar passage'], ['matchNext', 'nextChord', 'Next similar passage'],
+      ['repeatGroupPrevious', 'compareGroupPrev', 'Previous group'], ['repeatGroupNext', 'compareGroupNext', 'Next group'],
+      ['repeatPrevious', 'compareCopyPrev', 'Previous instance'], ['repeatNext', 'compareCopyNext', 'Next instance'],
     ]) $(id).title = shortcutTitle(label, command);
-    $('menuZoomIn').querySelector('.kbd').textContent = keyOf('zoomIn') || '';
-    $('menuZoomOut').querySelector('.kbd').textContent = keyOf('zoomOut') || '';
-    $('menuZoomReset').querySelector('.kbd').textContent = keyOf('resetZoom') || '';
-    $('menuDelete').querySelector('.kbd').textContent = keyOf('delete') || '';
+    for (const [id, command] of [['save', 'save'], ['saveAs', 'exportChart'], ['menuUndo', 'undo'], ['menuRedo', 'redo'],
+      ['menuCut', 'cut'], ['menuCopy', 'copy'], ['menuPaste', 'paste']]) {
+      $(id).querySelector('.kbd').textContent = keyName(shownKey(command)) || '';
+    }
+    $('menuZoomIn').querySelector('.kbd').textContent = keyName(shownKey('zoomIn')) || '';
+    $('menuZoomOut').querySelector('.kbd').textContent = keyName(shownKey('zoomOut')) || '';
+    $('menuZoomReset').querySelector('.kbd').textContent = keyName(shownKey('resetZoom')) || '';
+    $('menuDelete').querySelector('.kbd').textContent = keyName(shownKey('delete')) || '';
     for (const control of document.querySelectorAll('[data-panel-toggle]')) {
       const id = { sidebar: 'sidebar', artifacts: 'artifacts', markers: 'markerLanes', fretboard: 'fretboard' }[control.dataset.panelToggle];
       if (id) control.title = shortcutTitle(control.getAttribute('aria-label'), id);
@@ -578,14 +511,7 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
     }
     input.closest('.stepper').append(nudge);
   }
-  document.querySelector('#spKeys .keymap-tabs').addEventListener('keydown', (event) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    event.preventDefault();
-    const name = event.key === 'Home' ? 'edit' : event.key === 'End' ? 'fixed' :
-      $("keysPaneEdit").hidden ? 'edit' : 'fixed';
-    setKeyTab(name);
-    document.querySelector(`[data-keytab="${name}"]`).focus();
-  });
+  initKeymapEditor();
   document.querySelectorAll("[data-settings-pane]").forEach((button) =>
     button.addEventListener("click", () => switchSettingsPane(button.dataset.settingsPane)));
   initSettingsArrows($("settingsModal"));
@@ -655,8 +581,4 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   $("projCoverDrop").addEventListener("drop", (e) => {
     if (S.state?.job !== "tutorial") uploadProjectSettingsCoverFromDrop(e.dataTransfer);
   });
-  $("keymapReset").addEventListener("click", () => { resetKeys(); renderKeymap(); });
-  document.querySelectorAll("#spKeys .keymap-tab").forEach((b) =>
-    b.addEventListener("click", () => setKeyTab(b.dataset.keytab)));
-  window.addEventListener("keydown", captureKey, true);   // capture phase: rebinds before the key fires its action
 }

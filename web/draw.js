@@ -1,3 +1,4 @@
+import { heldKeys, mouseHeld } from "./keymap.js";
 import { laneShown } from "./lane-state.js";
 import { paintSplitPane } from "./split-view.js";
 import { warningMarks } from './diagnostic-marks.js';
@@ -979,8 +980,8 @@ export function init_draw() {
     if (S.drag || !S.state) return;
     const [x, y] = localXY(e);
     const t = timeAt(x), pitch = pitchAt(y);
-    const edgeHit = !e.ctrlKey && !e.metaKey && !e.shiftKey && !S.sliceHeld &&
-      (e.altKey || ['pan', 'select', 'trace'].includes(S.toolMode)) ? pickNoteEdge(x, y) : null;
+    const edgeHit = !S.sliceHeld && (mouseHeld(e, "mouse.freeResize")
+      || (!heldKeys(e) && ['pan', 'select', 'trace'].includes(S.toolMode))) ? pickNoteEdge(x, y) : null;
     const hit = edgeHit || pickNote(t, pitch, pitchAtExact(y));
     const mi = S.matches.length && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey ? matchAt(x, y) : -1;
     const prevMatchHover = S.matchHover;
@@ -996,10 +997,10 @@ export function init_draw() {
     for (let i = markerRails().length - 1; i >= 0 && !mkCur; i--)
       mkCur = markerRails()[i].cursorAt?.(x, y) || null;
     mkCur = mkCur || markerCursorAt(x, y) || commentCursorAt(x, y);
-    if (e.ctrlKey || e.metaKey) cur = "crosshair";           // Ctrl/Cmd-drag draws; click toggles selection
+    if (mouseHeld(e, "mouse.add")) cur = "crosshair";        // drag draws; click toggles selection
     else if (mkCur) cur = mkCur;                             // over a timing or section flag
     else if (edgeHit) cur = edgeHit.lane === activeLane() ? 'ew-resize' : 'pointer';
-    else if (!e.shiftKey && !S.sliceHeld && regionEdgeAt(x)) cur = "ew-resize";
+    else if (!mouseHeld(e, "mouse.range") && !S.sliceHeld && regionEdgeAt(x)) cur = "ew-resize";
     else if (mi >= 0) cur = "pointer";                       // hovering a suggestion
     else if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && refLockAt(x, y)) cur = "pointer";   // pitch lock toggle
     else if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && shapeLabelAt(S.shapeLabels, x, y)) cur = "pointer"; // shape name: click selects
@@ -1007,7 +1008,7 @@ export function init_draw() {
     else if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (rbe = refBoxEdgeAt(x, y)))
       cur = refEdgeCursor(rbe.edge);                         // reference box edge or corner
     else if (S.sliceHeld) cur = "crosshair";                 // hold S = temporary Slice line
-    else if (e.altKey) cur = "col-resize";                   // Alt = detect-frame band
+    else if (mouseHeld(e, "mouse.loop")) cur = "col-resize"; // detect-frame band
     else if (hit && hit.lane !== activeLane()) cur = "pointer";  // click switches the edit target to this layer
     else if (hit) cur = edgeOf(hit.note, x) ? "ew-resize" : "move";
     else cur = "grab";                                       // empty = pan; a click still seeks
