@@ -719,12 +719,19 @@ sys.exit(installer.main())
         electron, _inspect, page = window("--install-root", str(self.destination), "--config", str(config))
         cuda = lambda action=None: page.evaluate("(action) => window.desktop.cuda(action)", action)
         self.assertEqual(cuda()["state"], "idle")
+        update = lambda: page.evaluate("() => window.desktop.app_update(() => {})")
+        test_electron_shell._until(lambda: update()["state"] == "idle", 60, "the start's own update check did not end")
+        self.stub_release("1.1.0")
         self.assertEqual(cuda("install")["state"], "downloading")
-        test_electron_shell._until(lambda: cuda()["state"] != "downloading", 120, "CUDA was not installed")
+        # An update asked for meanwhile waits its turn (the installer's lock) and gets CUDA too.
+        page.evaluate("() => window.desktop.update_now()")
+        test_electron_shell._until(lambda: cuda()["state"] != "downloading" and update()["state"] in ("ready", "failed"),
+                                   120, "CUDA and the update were not installed")
         self.assertEqual(cuda()["state"], "installed", cuda().get("message"))
+        self.assertEqual(update()["state"], "ready", update().get("message"))
         self.assertTrue(Path(core["environment"]).is_dir(), "the running environment stays")
         self.assertEqual([row["runtime"] for row in installer.installed_versions(
-            self.destination, self.config, allow_local=True)], ["cuda"])
+            self.destination, self.config, allow_local=True)], ["cuda", "cuda"])
 
         electron.kill()
         electron.wait(15)

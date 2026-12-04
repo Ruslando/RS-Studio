@@ -194,7 +194,10 @@ let running = null;   // the version this window shows: { version, runtime, pyth
 let appUpdate = { state: "idle" };   // idle | checking | downloading | ready | failed | unsupported
 const updateReceivers = new Set();
 let updateCancelFile = null;
-let updating = Promise.resolve();   // the update under way, if any
+// The installer locks the installation folder, so what changes it (an update, removing the
+// old version, adding CUDA) runs one at a time.
+let installing = Promise.resolve();
+const oneAtATime = (work) => (installing = installing.then(work, work));
 
 function setUpdate(state) {
   appUpdate = state;
@@ -220,8 +223,9 @@ async function updateApp() {
       const report = (stage, done = 0, total = 0) => setUpdate({ state: "downloading", version: offer.version, stage, done, total });
       report("Downloading");
       updateCancelFile = path.join(app.getPath("temp"), `rs-studio-update-${randomUUID()}`);
-      await installer(["--cancel-file", updateCancelFile, "install", offer.version, "--from", offer.manifest_url, "--runtime", running.runtime],
-        { onProgress: (m) => report(m.progress, m.done, m.total) });
+      // The runtime is read when its turn comes: CUDA may be added while this waits.
+      await oneAtATime(() => installer(["--cancel-file", updateCancelFile, "install", offer.version, "--from", offer.manifest_url,
+        "--runtime", running.runtime], { onProgress: (m) => report(m.progress, m.done, m.total) }));
     }
     setUpdate({ state: "ready", version: offer.version });
   } catch (error) {
@@ -288,11 +292,12 @@ async function installCuda() {
   const add = (version, extra = []) => installer(["--cancel-file", cudaCancelFile, "install", version, "--runtime", "cuda", ...extra],
     { onProgress: report });
   try {
-    await updating;   // one installation at a time: the installer locks the folder
-    // An update already waiting takes over on the next start, so it gets CUDA too.
-    if (appUpdate.state === "ready") await add(appUpdate.version);
-    await add(running.version, ["--default"]);
-    running.runtime = "cuda";   // later updates are installed with it
+    await oneAtATime(async () => {
+      // An update already waiting takes over on the next start, so it gets CUDA too.
+      if (appUpdate.state === "ready") await add(appUpdate.version);
+      await add(running.version, ["--default"]);
+      running.runtime = "cuda";   // later updates are installed with it
+    });
     cuda = { state: "installed", size };
   } catch (error) {
     cuda = { ...cuda, state: cudaPausing ? "paused" : "failed", message: error.message };
@@ -399,9 +404,9 @@ function startServer(command, { fallback = false } = {}) {
       win.loadURL(appUrl);
       if (!installRoot) return;
       running = { version: command.version, runtime: command.runtime, python: command.python };
-      const settled = fallback ? installer(["default", command.version, "--only"]).catch((error) => console.error(error.message))
+      const settled = fallback ? oneAtATime(() => installer(["default", command.version, "--only"])).catch((error) => console.error(error.message))
         : Promise.resolve();
-      settled.then(() => { updating = updateApp(); });
+      settled.then(updateApp);
     }
   });
   // The server ended, or never started (spawnError). Once: after "error", "exit" may follow.
@@ -462,7 +467,13 @@ const chartsWaiting = charts(process.argv.slice(1), process.cwd());
 let chartReceiver = null;
 function deliverCharts() {
   if (!chartReceiver || chartReceiver.isDestroyed()) return;
-  for (const file of chartsWaiting.splice(0)) chartReceiver.send("open-file", path.basename(file), fs.readFileSync(file));
+  for (const file of chartsWaiting.splice(0)) {
+    try {
+      chartReceiver.send("open-file", path.basename(file), fs.readFileSync(file));
+    } catch (error) {
+      dialog.showErrorBox("RS Studio could not open a file", `${file}\n\n${error.message}`);
+    }
+  }
 }
 
 // Hand the close to the page, which asks about unsaved work in its own dialog and
@@ -566,7 +577,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle("update-now", (event) => {
     if (!fromApp(event)) return null;
     updateReceivers.add(event.sender);
-    if (["idle", "failed"].includes(appUpdate.state)) updating = updateApp();
+    if (["idle", "failed"].includes(appUpdate.state)) updateApp();
     return appUpdate;
   });
   // The Components page's CUDA tile, which polls: what it is now, and Install or Pause.
