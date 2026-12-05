@@ -507,7 +507,8 @@ function setFretboardShape(on) {
 function typeFinger(e) {
   if (!visible || !boardEditable() || noteDrag || e.repeat
       || e.target.closest?.("input, textarea, select, [contenteditable]")) return false;
-  const digit = [0, 1, 2, 3, 4].find((n) => matchKey(e, `finger${n}`)) ?? null;
+  // The finger numbers are fixed, not listed shortcuts: the key is the number.
+  const digit = !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-4]$/.test(e.key) ? +e.key : null;
   if (digit == null && !matchKey(e, "delete")) return false;
   const mark = boardHover?.mark;
   if (!mark?.note || !(mark.fret > 0) || mark.dead

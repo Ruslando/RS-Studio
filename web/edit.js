@@ -1710,7 +1710,7 @@ function handleEditShortcut(e) {
 }
 
 export function init_edit({ openSettingsModal }) {
-  const runEditorShortcut = createEditorShortcutRunner({ openSettingsModal, markSelectionAsMotif, markSelectionAsShape, selectEntireMotif, unmarkSelectedMotifs, unmarkSelectedShapes, setFxOnSelection, toggleLinkNextOnSelection });
+  const runEditorShortcut = createEditorShortcutRunner({ openSettingsModal, markSelectionAsMotif, markSelectionAsShape, unmarkSelectedMotifs, unmarkSelectedShapes, setFxOnSelection, toggleLinkNextOnSelection });
   registerEscapeLayer(ESC_DEPTH.popover, () => {
     if (!noteMenuEl || noteMenuEl.hidden) return false;
     hideNoteMenu(); return true;

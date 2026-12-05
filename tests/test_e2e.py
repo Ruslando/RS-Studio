@@ -1934,9 +1934,10 @@ class EndToEndTests(unittest.TestCase):
         # No title, open or closed: collapsed shows only the handle and the chevron.
         expect(page.locator('#stageControlsTabs')).to_be_hidden()
         page.evaluate('document.activeElement.blur()')
+        page.evaluate("async () => (await import('/keymap.js')).setKey('drawingSnap', 'T')")   # no default key
         page.keyboard.press('t')
         expect(page.locator('#traceSnap')).not_to_be_checked()
-        page.keyboard.press('h')
+        page.keyboard.press('Alt+d')
         expect(page.locator('#stagePaneDraw')).to_be_visible()
         expect(page.locator('#stagePaneView')).to_be_hidden()
         expect(page.locator('#stageTabDraw')).to_have_attribute('aria-selected', 'true')
@@ -1953,7 +1954,7 @@ class EndToEndTests(unittest.TestCase):
         page.locator('#stageTabDraw').click()
         page.screenshot(path=str(Path('.runs/spectrogram-controls-drawing.png')), full_page=True)
         page.evaluate('document.activeElement.blur()')
-        page.keyboard.press('h')
+        page.keyboard.press('Alt+d')
         expect(page.locator('#stageControlsBody')).to_be_hidden()
         expect(page.locator('#stageControlsTabs')).to_be_hidden()
 
@@ -2053,7 +2054,7 @@ class EndToEndTests(unittest.TestCase):
             document.body.dispatchEvent(event); return event.defaultPrevented;
         }"""), 'Ctrl+plus is left to browser zoom')
         self.assertAlmostEqual(zoom(), initial_zoom)
-        for key, selector in [('b', '#appshell'), ('r', '#artifactsPanel')]:
+        for key, selector in [('Alt+ArrowLeft', '#appshell'), ('Alt+ArrowRight', '#artifactsPanel')]:
             collapsed = lambda: page.locator(selector).evaluate("el => el.id === 'appshell' ? el.classList.contains('side-collapsed') : el.hasAttribute('data-collapsed')")
             before = collapsed()
             page.keyboard.press(key)
@@ -2117,6 +2118,7 @@ class EndToEndTests(unittest.TestCase):
         self.open_reference_project()
         page = self.page
         page.locator('#settingsMenuBtn').click()
+        page.evaluate("async () => (await import('/keymap.js')).setKey('metronome', null)")   # as if unassigned
         page.locator('[data-open-pane="keys"]').click()
         row = page.locator('.keymap-slot[data-slot="metronome"]')
         expect(row.locator('.keymap-key')).to_have_text('Add key')
@@ -2133,9 +2135,6 @@ class EndToEndTests(unittest.TestCase):
         page.locator('[data-open-pane="keys"]').click()
         row.locator('.keymap-key').click()
         page.keyboard.press('q')
-        # Channel, view and reassignment can be bound too (no default keys).
-        for command in ('channelStereo', 'channelLeft', 'channelRight', 'channelSide', 'viewCqt', 'reassignment'):
-            expect(page.locator(f'.keymap-slot[data-slot="{command}"] .keymap-key')).to_have_text('Add key')
         page.locator('#settingsApply').click()
         page.keyboard.press('Escape')
         page.evaluate('document.activeElement.blur()')
@@ -2161,14 +2160,14 @@ class EndToEndTests(unittest.TestCase):
         expect(row.locator('.keymap-key')).to_have_text('Add key')
         zoom_row = page.locator('.keymap-slot[data-slot="zoomIn"]')
         zoom_row.get_by_role('button', name='Clear Zoom in, primary key', exact=True).click()
-        expect(page.locator('#zoomIn')).to_have_attribute('title', 'Zoom in')
+        expect(page.locator('#zoomIn')).to_have_attribute('title', 'Zoom in (=)')   # the second key stands in
         page.keyboard.press('Escape')
         expect(page.locator('#zoomIn')).to_have_attribute('title', 'Zoom in (+)')
         self.assertEqual(page.evaluate("async () => (await import('/keymap.js')).keyOf('metronome')"), 'Q')
         # Input and modal keystrokes do not activate project commands.
-        page.evaluate("async () => (await import('/keymap.js')).setKey('layerSettings', 'W')")
+        page.evaluate("async () => (await import('/keymap.js')).setKey('addLayer', 'Y')")
         page.evaluate('document.activeElement.blur()')
-        page.keyboard.press('w')
+        page.keyboard.press('y')
         field = page.locator('#layerName')
         field.fill('')
         field.press_sequentially('B+R-')
@@ -2218,7 +2217,7 @@ class EndToEndTests(unittest.TestCase):
         page.fill('#keymapSearch', '')
         page.click('.keymap-filter[data-filter="unassigned"]')
         expect(page.locator('.keymap-row[data-command="playPause"]')).to_have_count(0)
-        expect(page.locator('.keymap-row[data-command="slower"]')).to_have_count(1)
+        expect(page.locator('.keymap-row[data-command="addLayer"]')).to_have_count(1)
         page.click('.keymap-filter[data-filter="unassigned"]')
         page.click('.keymap-group[data-group="Playback"]')
         expect(page.locator('.keymap-row[data-command="slower"]')).to_have_count(0)
@@ -2265,14 +2264,14 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press('Control+k')
         expect(slot('slower')).to_have_text('Ctrl+K')
 
-    def test_tie_to_next_note_has_an_unassigned_shortcut_that_toggles_and_undoes(self):
+    def test_tie_to_next_note_shortcut_toggles_and_undoes(self):
         self.open_reference_project()
         page = self.page
         page.locator('#settingsMenuBtn').click()
         page.locator('[data-open-pane="keys"]').click()
         row = page.locator('[data-command="linkNext"]')
         expect(row).to_contain_text('Toggle tie / link to next note')
-        expect(row.locator('.keymap-key')).to_have_text(['Add key', 'Add key'])
+        expect(row.locator('.keymap-key')).to_have_text(['L', 'Add key'])
         page.keyboard.press('Escape')
         page.evaluate("""async () => {
             const {S,setSelection} = await import('/store.js');
@@ -2288,6 +2287,49 @@ class EndToEndTests(unittest.TestCase):
         self.assertIsNone(linked())
         page.keyboard.press('Control+z')
         self.assertTrue(linked())
+
+    def test_marking_shortcuts_toggle(self):
+        self.open_reference_project()
+        page = self.page
+        page.evaluate("""async () => {
+            const {S,setSelection} = await import('/store.js');
+            const lane = S.state.editLanes[0];
+            lane.refBoxes = {};
+            for (const n of lane.notes) { delete n.motifId; delete n.shapeId; delete n.shapeKind; }
+            setSelection(new Set(lane.notes));   // all of them: no repeats to ask about
+            document.activeElement.blur();
+        }""")
+        marks = lambda: page.evaluate("""async () => {
+            const lane = (await import('/store.js')).S.state.editLanes[0];
+            return [Object.keys(lane.refBoxes || {}).length, !!lane.notes[0].motifId, lane.notes[0].shapeKind || null];
+        }""")
+        for key, on, off in [('Shift+R', [1, False, None], [0, False, None]),
+                             ('Shift+O', [0, True, None], [0, False, None]),
+                             ('Shift+A', [0, False, 'arpeggio'], [0, False, None]),
+                             ('Shift+H', [0, False, 'handshape'], [0, False, None])]:
+            page.keyboard.press(key)
+            self.assertEqual(marks(), on, key)
+            page.keyboard.press(key)
+            self.assertEqual(marks(), off, key)
+
+    def test_spectrogram_shortcuts_cycle_view_and_channel(self):
+        self.new_audio_project()
+        page = self.page
+        page.evaluate('document.activeElement.blur()')
+        view = page.locator('#stageViewLabel')
+        expect(view).to_have_text('CQT')
+        page.keyboard.press('Alt+w')
+        expect(view).to_have_text('HPS')
+        expect(page.locator('#spectLoading')).to_be_hidden(timeout=60000)
+        channel = page.locator('#stageChannelLabel')
+        expect(channel).to_have_text('Stereo')
+        page.keyboard.press('Alt+c')
+        expect(channel).to_have_text('Left')
+        expect(page.locator('#spectLoading')).to_be_hidden(timeout=60000)
+        fretboard = page.locator('#fretboardToggle')
+        before = fretboard.get_attribute('aria-expanded')
+        page.keyboard.press('Alt+ArrowDown')   # no menu button kept the focus
+        expect(fretboard).not_to_have_attribute('aria-expanded', before)
 
     def test_settings_contextual_apply_and_footer_actions(self):
         page = self.page

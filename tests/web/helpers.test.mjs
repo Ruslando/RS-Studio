@@ -54,17 +54,20 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   assert.ok(matchKey(key("m"), "muteLayer"));
   assert.ok(!matchKey(key("m", { ctrlKey: true }), "muteLayer"), "Ctrl+M is somebody else's");
   assert.ok(matchKey(key("Backspace"), "delete"));
-  assert.equal(conflictOf("F", "fretboard"), null, "a command does not conflict with itself");
-  assert.equal(conflictOf("F", "muteLayer").id, "fretboard");
+  assert.equal(conflictOf("Alt+ArrowDown", "fretboard"), null, "a command does not conflict with itself");
+  assert.equal(conflictOf("Alt+ArrowDown", "muteLayer").id, "fretboard");
   assert.equal(conflictOf("Ctrl+Z", "muteLayer").slot, "undo", "the familiar ones are bindings like any other");
   assert.ok(matchKey(key("y", { ctrlKey: true }), "redo") && matchKey(key("z", { ctrlKey: true, shiftKey: true }), "redo"));
   setKey("undo", null);
   assert.equal(conflictOf("Ctrl+Z", "muteLayer"), null, "and can be taken");
   resetKeys();
-  // The fretboard and the compare view have keys of their own.
-  assert.equal(conflictOf("0", "finger0"), null);
-  assert.ok(matchKey(key("0"), "resetZoom") && matchKey(key("0"), "finger0"));
-  assert.ok(matchKey(key("ArrowLeft", { shiftKey: true }), "previousChord"), "Shift passes through outside the compare view");
+  // The compare view has keys of its own.
+  setKey("compareGroupPrev", "M");
+  assert.equal(conflictOf("M", "compareGroupPrev"), null);
+  assert.ok(matchKey(key("m"), "muteLayer") && matchKey(key("m"), "compareGroupPrev"));
+  resetKeys();
+  assert.ok(matchKey(key("ArrowLeft", { shiftKey: true }), "previousChord"), "Shift passes through while nothing is bound with it");
+  assert.ok(matchKey(key("="), "zoomIn") && matchKey(key("0"), "resetZoom") && !matchKey(key("0", { ctrlKey: true }), "resetZoom"));
   assert.equal(conflictOf("Ctrl+N", "muteLayer"), null, "a removed shortcut frees its keys");
   assert.equal(conflictOf("Q", "muteLayer"), null);
   setKey("muteLayer", "Q");
@@ -74,23 +77,31 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   assert.equal(keyOf("muteLayer"), "M");
   assert.ok(matchKey(key('+'), 'zoomIn') && matchKey(key('-'), 'zoomOut'));
   assert.ok(!matchKey(key('+', { ctrlKey: true }), 'zoomIn'), 'browser zoom remains separate');
-  assert.equal(conflictOf('ArrowLeft', 'findSimilar').slot, 'previousChord');
-  assert.equal(keyOf('findSimilar'), null, 'new actions start unbound');
-  setKey('findSimilar', 'Q');
-  assert.ok(matchKey(key('q'), 'findSimilar'));
+  assert.equal(conflictOf('ArrowLeft', 'addLayer').slot, 'previousChord');
+  assert.equal(keyOf('addLayer'), null, 'some actions start unbound');
+  setKey('addLayer', 'Q');
+  assert.ok(matchKey(key('q'), 'addLayer'));
   const snapshot = keySnapshot();
-  setKey('findSimilar', null);
+  setKey('addLayer', null);
   setKey('zoomIn', null);
+  setKey('zoomIn#2', null);
   assert.equal(keyOf('zoomIn'), null, 'a default binding can also be removed');
   assert.ok(!matchKey(key('+'), 'zoomIn'));
   assert.equal(shortcutTitle('Zoom in', 'zoomIn'), 'Zoom in');
   restoreKeys(snapshot);
-  assert.equal(keyOf('findSimilar'), 'Q');
+  assert.equal(keyOf('addLayer'), 'Q');
   assert.equal(keyOf('zoomIn'), '+');
-  setKey('muteLayer', 'B');
-  assert.equal(keyOf('sidebar'), null, 'new defaults yield to existing custom bindings');
-  assert.ok(matchKey(key('b'), 'muteLayer'));
+  setKey('muteLayer', 'L');
+  assert.equal(keyOf('linkNext'), null, 'new defaults yield to existing custom bindings');
+  assert.ok(matchKey(key('l'), 'muteLayer'));
   resetKeys();
+
+  // Where Shift has a binding of its own, the unshifted one does not take it.
+  assert.ok(matchKey(key("A", { shiftKey: true }), "markArpeggio") && !matchKey(key("A", { shiftKey: true }), "accent"));
+  assert.ok(matchKey(key("ArrowUp", { shiftKey: true }), "previousLayer") && !matchKey(key("ArrowUp", { shiftKey: true }), "higherVoice"));
+  assert.ok(matchKey(key("ArrowLeft", { altKey: true }), "sidebar") && !matchKey(key("ArrowLeft", { altKey: true }), "previousChord"));
+  assert.equal(KEY_COMMANDS.flatMap((c) => [c.def, c.def2].filter(Boolean).map((k) => `${c.scope} ${k}`)).length,
+    new Set(KEY_COMMANDS.flatMap((c) => [c.def, c.def2].filter(Boolean).map((k) => `${c.scope} ${k}`))).size, "no two defaults collide");
 
   // Modifiers are part of a binding; Shift alone passes through until it is bound.
   assert.deepEqual([key("ArrowLeft", { ctrlKey: true }), key("v", { ctrlKey: true, shiftKey: true }), key("+", { shiftKey: true }),

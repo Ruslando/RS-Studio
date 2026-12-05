@@ -441,7 +441,7 @@ if(dirty.size)later();}catch(e){}})();</script>
                   </div>
                 </div>
                 <div id="stagePaneDraw" class="stage-pane" role="tabpanel" aria-labelledby="stageTabDraw" hidden>
-                  <div class="stage-channel-row"><label class="chk"><input type="checkbox" id="quickTraceSnap" checked /> Snap to pitch</label><span class="kbd" id="quickTraceSnapKey">T</span></div>
+                  <div class="stage-channel-row"><label class="chk"><input type="checkbox" id="quickTraceSnap" checked /> Snap to pitch</label><span class="kbd" id="quickTraceSnapKey"></span></div>
                   <div class="stage-channel-row"><span>Range</span><select id="quickTraceRange" class="trace-range-ctl" aria-label="Drawing search range"><option value="1">±1</option><option value="2" selected>±2</option><option value="3">±3</option></select></div>
                   <label title="How bright the spectrogram must be for a drawn note to snap to it. While you use the slider, the stage shows in green what passes.">Snap threshold <input type="range" id="quickTraceThreshold" class="trace-heat-ctl" min="0" max="100" step="1" value="18" data-ends="0|100%" aria-label="Snap threshold" /><output class="trace-thresh-val" for="quickTraceThreshold">18%</output></label>
                 </div>
@@ -473,17 +473,17 @@ if(dirty.size)later();}catch(e){}})();</script>
               </div>
               <div class="repeat-nav-group repeat-shared" role="group" aria-label="Groups">
                 <span class="gl">Group</span>
-                <button type="button" id="repeatGroupPrevious" aria-label="Previous group" title="Previous group (Shift+←)">‹</button>
+                <button type="button" id="repeatGroupPrevious" aria-label="Previous group" title="Previous group">‹</button>
                 <select id="repeatGroup" aria-label="Repeat group"></select>
-                <button type="button" id="repeatGroupNext" aria-label="Next group" title="Next group (Shift+→)">›</button>
+                <button type="button" id="repeatGroupNext" aria-label="Next group" title="Next group">›</button>
                 <button type="button" id="repeatGroupDone" aria-pressed="false" aria-label="Mark group as done" title="Mark group as done">✓</button>
               </div>
               <div class="repeat-nav-group" role="group" aria-label="Instances">
                 <span class="gl">Bar</span>
-                <button type="button" id="repeatPrevious" aria-label="Previous instance" title="Previous instance (Alt+←)">‹</button>
+                <button type="button" id="repeatPrevious" aria-label="Previous instance" title="Previous instance">‹</button>
                 <select id="repeatInstance" aria-label="Instance"></select>
                 <output id="repeatPosition" aria-live="polite">0 / 0</output>
-                <button type="button" id="repeatNext" aria-label="Next instance" title="Next instance (Alt+→)">›</button>
+                <button type="button" id="repeatNext" aria-label="Next instance" title="Next instance">›</button>
               </div>
               <div id="repeatChangeNavigation" class="repeat-nav-group repeat-shared" role="group" aria-label="Changed notes" hidden>
                 <span class="gl">Changes</span>

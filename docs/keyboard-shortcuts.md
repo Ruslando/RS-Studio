@@ -16,37 +16,54 @@ existing custom bindings using the same key.
 
 ## Editor defaults
 
+The modifier follows what an action does: none for the constant work of
+transcribing (playback, zoom, editing notes and their techniques), Shift to mark
+the selection as something, Alt for the interface (panels, views, layer
+switches) and Ctrl for program and file commands. The arrow keys have their own
+order: plain through the notes, Ctrl for big steps, Shift between layers, Alt for
+panels. M (mute) stays without a modifier.
+
 | Key | Action |
 | --- | --- |
 | Space | Play / pause |
 | Delete / Backspace | Delete selection |
 | M / Shift+M | Mute active note layer / audio layer |
-| F | Toggle fretboard |
-| L | Toggle marker lanes |
-| B | Toggle layer sidebar |
-| R | Toggle Artifacts sidebar |
-| + / - | Zoom in / out, like the toolbar buttons |
+| Alt+Left / Alt+Right | Toggle layer sidebar / Artifacts sidebar |
+| Alt+Up / Alt+Down | Toggle marker lanes / fretboard |
+| + or = / - | Zoom in / out, like the toolbar buttons |
 | 0 | Reset zoom |
-| T | Toggle drawing snap to pitch |
-| H | Open / close drawing quick settings |
+| , / . | Playback slower / faster |
+| C | Metronome |
+| Alt+T | Open tablature view |
+| Alt+V | Split view |
+| Alt+D | Open / close drawing quick settings |
 | S (held) | Drag a line to slice notes |
 | Left / Right | Previous / next note onset or chord; navigate matches during Find similar |
 | Up / Down | Choose between simultaneously sounding note groups |
 | Ctrl+Left / Ctrl+Right | Previous / next marker |
 | Ctrl+Up / Ctrl+Down | Move selected notes an octave up / down |
 | Tab | Note effects menu |
-
+| P / H / V / X | Palm mute / hammer-on, pull-off / vibrato / dead note |
+| A / I / L | Accent / let ring / tie to next note |
+| Shift+R | Create a reference from the selection, or detach the selected ones |
+| Shift+O | Mark or unmark a motif |
+| Shift+A / Shift+H | Mark or unmark an arpeggio / handshape |
+| Shift+Up / Shift+Down | Previous / next note layer |
+| Alt+H / Alt+L | Show, hide / lock, unlock the active note layer |
+| Alt+C | Next spectrogram channel |
+| Alt+W | Next spectrogram view |
 | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y | Undo / redo |
 | Ctrl+A | Select all notes of the active layer |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
 | Ctrl+Shift+V | Paste as reference |
 | Ctrl+S / Ctrl+Shift+S | Save project / export .chart |
-| 0 to 4 | Finger for the note under the pointer on the fretboard |
-| Shift+Left / Shift+Right | Compare view: previous / next group |
-| Alt+Left / Alt+Right | Compare view: previous / next instance |
+| Ctrl+E | Export Rocksmith CDLC |
+| Ctrl+O / Ctrl+W | Open project from library / close project |
+| Ctrl+, | Editor settings |
 
-All of these can be changed. Only Escape is fixed. The fretboard's finger keys and
-the compare view's keys work only there, so they may repeat an editor key.
+All of these can be changed. Fixed are Escape and the finger numbers: 0 to 4 set
+the finger of the note under the pointer on the fretboard. The compare view's
+actions work only there, so their keys may repeat an editor key.
 
 The Mouse tab sets the key held for each gesture; none held turns it off.
 Gestures that happen in the same place cannot share a key.
@@ -107,37 +124,19 @@ Snap to pitch and a search range of ±1, ±2 or ±3 semitones. Changes persist
 immediately and stay synchronized with Editor settings. Turning snap off
 disables Range. A former saved ±5 range is migrated to ±3.
 
-H opens the popover. Escape or an outside click closes it. Both
-H and T are editable commands, with the same conflict checking, removal, staged
-Apply/cancel and persistence as other bindings. The button hints follow the
-current bindings.
+Alt+D opens the popover. Escape or an outside click closes it. Opening it and
+toggling snap (no default key) are editable commands, with the same conflict
+checking, removal, staged Apply/cancel and persistence as other bindings. The
+button hints follow the current bindings.
 
 ## Actions available without a default key
 
 These actions show a dash until one is chosen (the Unassigned filter lists
-them). Each is connected to its existing editor action; it applies to the current
-project and selection.
+them): add note layer, toggle drawing snap to pitch, and the compare view's
+previous / next group and previous / next instance.
 
-| Area | Unassigned actions |
-| --- | --- |
-| Playback | Slower; faster; normal speed; toggle metronome |
-| Range | Range start; clear loop/detection range |
-| Markers | Add tempo/meter marker; section marker; phrase boundary; tone switch at playhead |
-| Detection and search | Open note detection; find similar passage |
-| References and motifs | Group selection into reference; detach selected reference occurrences while keeping notes; mark selection as motif; select entire motif; unmark selected motifs while keeping notes |
-| Rocksmith grip frames | Mark selection as arpeggio; mark selection as handshape; remove arpeggio / handshape while keeping notes |
-| Fretboard | Build a grip; apply custom grip; use previewed alternative; return to automatic |
-| Note techniques | Toggle palm mute; hammer-on/pull-off; vibrato; dead note; accent; let ring |
-| Layers | Previous layer; next layer; add layer; active layer settings; show/hide active layer; lock/unlock active layer |
-| Views and settings | Open tablature; editor settings; project details; manage tunings; Tone Designer; keyboard shortcuts |
-| Project and import | Open project from library; close project; import Guitar Pro tracks; attach audio |
-| Export | Guitar Pro .gp; legacy Guitar Pro .gp5; Rocksmith CDLC .psarc |
-
-Further candidates from the shortcut audit are not registered yet: note timing,
-pitch and duration nudges; setting range boundaries from the playhead; bar-wise
-navigation; other technique variants such as bends, slides and harmonics;
-reference locks and renaming; fretboard influence controls; and a shortcut to
-start detection immediately. These need a separate choice of behavior and scope.
+Ctrl+W closes the project in the app's window; in a browser tab the browser takes
+it first.
 
 Navigating between notes or chords with the arrow keys also auditions the newly
 selected note or chord using its lane voice and mute settings.
