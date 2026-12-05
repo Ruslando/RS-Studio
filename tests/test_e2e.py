@@ -623,11 +623,11 @@ class EndToEndTests(unittest.TestCase):
             session.detach()
             self.set_prefs({})
             page.set_viewport_size({"width": 1440, "height": 900})
-            page.emulate_media(reduced_motion="no-preference")   # several tests turn reduced motion on
+            page.emulate_media(reduced_motion="no-preference", color_scheme="dark")   # several tests change these
             page.mouse.move(0, 0)   # a fresh page's pointer: not still hovering the last test's target
         else:
             self.set_prefs({})
-            context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+            context = self.browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
             self.addCleanup(context.close)
             self.page = context.new_page()
         # Closing the context would send the page's unsaved preferences on pagehide,
@@ -1019,80 +1019,35 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#actionConfirmAccept')).to_be_enabled()
         page.keyboard.press('Escape')
 
-    def test_appearance_previews_use_sample_layers_instead_of_project_data(self):
+    def test_theme_choice_follows_the_system_until_one_is_picked(self):
         page = self.page
-        page.add_init_script('''(() => {
-            const attach = Element.prototype.attachShadow;
-            window.previewRoots = [];
-            Element.prototype.attachShadow = function(options) {
-                const root = attach.call(this, options);
-                if (this.classList.contains('theme-preview-surface')) window.previewRoots.push(root);
-                return root;
-            };
-        })()''')
-        page.reload()
-        self.open_reference_project()
-        page.evaluate('''async () => {
-            const lane = (await import('/store.js')).S.state.editLanes[0];
-            lane.name = 'Private project layer';
-            lane.color = '#123456';
-            (await import('/lanes.js')).renderLanes();
-            (await import('/ui.js')).openSettingsModal('appearance');
-        }''')
-        # The previews' own copies of the stylesheets load after they are built: the bar has no size before.
-        page.wait_for_function('window.previewRoots.length === 2 && window.previewRoots.every(root => root.querySelectorAll(".lane-row").length === 3'
-                               ' && root.querySelector(".pt-name")?.getBoundingClientRect().width > 0)')
-        previews = page.evaluate('''() => window.previewRoots.map(root => ({
-            names: [...root.querySelectorAll('.lane-name')].map(el => el.textContent),
-            descriptions: [...root.querySelectorAll('.lane-row .count')].map(el => el.textContent),
-            color: root.querySelector('.lane-dot').style.background,
-            projectName: root.querySelector('#projTabs')?.textContent.trim() || '',
-            title: (bar => bar && { width: bar.getBoundingClientRect().width > 0, empty: !bar.textContent })(
-                root.querySelector('#projTab:not([hidden]) .pt-name')),
-            canvas: root.querySelector('canvas').toDataURL(),
-        }))''')
-        self.assertEqual(previews[0], previews[1])
-        self.assertEqual(previews[0]['names'], ['Lead guitar', 'Rhythm guitar', 'Bass'])
-        self.assertEqual(previews[0]['descriptions'], [
-            'Lead · E Standard · 128 notes', 'Rhythm · E Standard · 96 notes',
-            'Bass · E Standard · 64 notes'])
-        self.assertNotEqual(previews[0]['color'], 'rgb(18, 52, 86)')
-        self.assertNotIn('Private project layer', str(previews))
-        self.assertEqual(previews[0]['title'], {'width': True, 'empty': True}, 'the title is a placeholder bar')
-        self.assertEqual(previews[0]['projectName'], '', "the open project's name is never shown")
-
-    def test_appearance_previews_keep_their_theme_when_app_theme_changes(self):
-        page = self.page
+        light = lambda: page.evaluate("document.documentElement.dataset.theme === 'light'")
         page.click('#welcomeSettingsBtn')
-        page.click('[data-settings-pane="appearance"]')
-        previews = page.locator('.theme-preview-surface')
-        expect(previews).to_have_count(2)
-        colors = {}
-        for theme in ['dark', 'light']:
-            page.locator(f'#spAppearance .preview-choice:has(input[value="{theme}"]) .theme-preview-surface').click()
-            expect(page.locator(f'input[name="theme"][value="{theme}"]')).to_be_checked()
-            # Each preview is a slice of the editor in a closed shadow root (settings.js),
-            # so only its own surface is read here.
-            current = previews.evaluate_all('els => els.map(el => ({background: getComputedStyle(el).backgroundColor, text: getComputedStyle(el).color}))')
-            self.assertNotEqual(current[0]['background'], current[1]['background'])
-            self.assertNotEqual(current[0]['text'], current[1]['text'])
-            colors[theme] = current
-            self.assertEqual(page.locator('#spAppearance select').count(), 0)
-            shots = Path(__file__).resolve().parents[1] / 'design-shots'
-            shots.mkdir(exist_ok=True)
-            page.locator('#settingsModal').screenshot(path=str(shots / f'appearance-{theme}.png'))
-        self.assertEqual(colors['dark'], colors['light'])
+        expect(page.locator('input[name="theme"][value="system"]')).to_be_checked()
+        self.assertFalse(light())
+        page.emulate_media(color_scheme='light')   # the system switches while the app is open
+        page.wait_for_function("document.documentElement.dataset.theme === 'light'")
+        shots = Path(__file__).resolve().parents[1] / 'design-shots'
+        shots.mkdir(exist_ok=True)
+        page.locator('#settingsModal').screenshot(path=str(shots / 'appearance-light.png'))
+        page.locator('.preview-choice:has(input[value=dark])').click()
+        self.assertFalse(light(), 'a picked theme ignores the system')
+        page.locator('#settingsModal').screenshot(path=str(shots / 'appearance-dark.png'))
         page.click('#settingsApply')
         page.click('#settingsModalClose')
         page.reload()
+        self.assertFalse(light())
         page.click('#welcomeSettingsBtn')
-        expect(page.locator('input[name="theme"][value="light"]')).to_be_checked()
-        page.locator('input[name="theme"][value="light"]').focus()
-        page.keyboard.press('ArrowLeft')
-        expect(page.locator('input[name="theme"][value="dark"]')).to_be_checked()
-        page.keyboard.press('Escape')
-        page.click('#welcomeSettingsBtn')
-        expect(page.locator('input[name="theme"][value="light"]')).to_be_checked()
+        page.locator('input[name="theme"][value="dark"]').focus()
+        page.keyboard.press('ArrowLeft')   # in the settings window the arrows only move
+        page.keyboard.press('Enter')
+        expect(page.locator('input[name="theme"][value="system"]')).to_be_checked()
+        self.assertTrue(light())
+        page.click('#settingsApply')
+        page.click('#settingsModalClose')
+        page.reload()
+        self.assertTrue(light(), 'System is applied before the first paint')
+        page.emulate_media(color_scheme='dark')
 
     def test_playback_started_inside_a_note_is_audible_and_resumes_after_seek(self):
         self.open_reference_project()
@@ -2342,7 +2297,7 @@ class EndToEndTests(unittest.TestCase):
         page.locator('.preview-choice:has(input[value=light])').click()
         expect(page.locator("#settingsApply")).to_be_visible()
         expect(page.locator("#settingsApply")).to_have_text("Apply")
-        page.locator('.preview-choice:has(input[value=dark])').click()
+        page.locator('.preview-choice:has(input[value=system])').click()
         expect(page.locator("#settingsApply")).to_be_hidden()
         page.click('[data-settings-pane="fretboard"]')
         page.uncheck("#fretboardAnimations")
@@ -5167,9 +5122,9 @@ class EndToEndTests(unittest.TestCase):
         chosen = page.locator('#spAppearance input[type="radio"]:checked')
         before = chosen.input_value()
         press("ArrowRight", chosen)
-        other = page.locator(f'#spAppearance input[name="theme"]:not([value="{before}"])')
-        key = "ArrowRight" if before == page.locator('input[name="theme"]').first.input_value() else "ArrowLeft"
-        press(key, other)
+        self.assertEqual(before, "system")
+        other = page.locator('#spAppearance input[name="theme"][value="dark"]')
+        press("ArrowRight", other)
         expect(other).not_to_be_checked()   # the arrows only move
         page.keyboard.press("Enter")
         expect(other).to_be_checked()

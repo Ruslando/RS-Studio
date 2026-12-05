@@ -143,6 +143,7 @@ class ElectronShellTests(unittest.TestCase):
         self.addCleanup(self._stop_electron)
         self.page.set_default_timeout(15000)
         self.page.wait_for_selector("#welcomeOpen")
+        self.page.emulate_media(color_scheme="dark")   # the theme follows the system until one is picked
 
     def _stop_electron(self):
         if self.electron.poll() is None:

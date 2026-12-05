@@ -41,7 +41,7 @@ P.setItem=function(k,v){set.call(this,k,v);touch(this,k);};P.removeItem=function
 P.clear=function(){if(this===ls)for(const k of keys())dirty.add(k);clr.call(this);if(this===ls)later();};
 addEventListener("pagehide",()=>{window.cwSaveProjectView?.();window.cwSaveSplitView?.();send(true).catch(()=>{});});
 if(dirty.size)later();}catch(e){}})();</script>
-  <script>try{if(localStorage.getItem("cw.theme")==="light")document.documentElement.dataset.theme="light";}catch(e){}</script>
+  <script>try{var t=localStorage.getItem("cw.theme");if(t==="light"||(t!=="dark"&&matchMedia("(prefers-color-scheme: light)").matches))document.documentElement.dataset.theme="light";}catch(e){}</script>
   <!-- In a window without a system frame the page draws the title bar: known before first paint, so nothing jumps. -->
   <script>if(window.desktop?.frameless)document.documentElement.dataset.frameless="";</script>
   <!-- Self-hosted: the app is a local tool and must render as designed with no
@@ -1203,18 +1203,22 @@ if(dirty.size)later();}catch(e){}})();</script>
             </div></div>
           </section>
         </div>
-        <!-- Appearance: light / dark theme selector (persisted across runs). -->
+        <!-- Appearance: system / dark / light theme selector (persisted across runs). -->
         <div class="sp-pane" id="spAppearance" hidden><div class="pane-intro"><h2>Appearance</h2></div>
           <fieldset class="preview-setting">
             <legend>Theme <span class="info" role="img" tabindex="0" title="The spectrogram stays dark in every theme — its colours are analysis data, not decoration." aria-label="The spectrogram stays dark in every theme — its colours are analysis data, not decoration.">i</span></legend>
-          <div class="preview-choices">
+          <div class="preview-choices theme-choices">
             <label class="preview-choice">
-              <span><input type="radio" name="theme" value="dark" checked /> Dark</span>
-              <div class="theme-preview-surface" data-preview-theme="dark" role="img" aria-label="Dark theme preview of the editor"></div>
+              <span><input type="radio" name="theme" value="system" checked /> System</span>
+              <div class="theme-split" aria-hidden="true"><div class="theme-tile" data-preview-theme="dark"><i></i><i></i></div><div class="theme-tile" data-preview-theme="light"><i></i><i></i></div></div>
+            </label>
+            <label class="preview-choice">
+              <span><input type="radio" name="theme" value="dark" /> Dark</span>
+              <div aria-hidden="true"><div class="theme-tile" data-preview-theme="dark"><i></i><i></i></div></div>
             </label>
             <label class="preview-choice">
               <span><input type="radio" name="theme" value="light" /> Light</span>
-              <div class="theme-preview-surface" data-preview-theme="light" role="img" aria-label="Light theme preview of the editor"></div>
+              <div aria-hidden="true"><div class="theme-tile" data-preview-theme="light"><i></i><i></i></div></div>
             </label>
           </div>
           </fieldset>

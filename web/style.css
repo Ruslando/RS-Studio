@@ -1578,24 +1578,6 @@ body.tour-active #actionConfirmBackdrop:not([hidden]) { z-index: var(--z-tour-co
 }
 
 .pane-intro { margin-bottom: var(--s-group); }
-/* the box has its size from the page, never from what is loading inside it */
-.theme-preview-surface { aspect-ratio: 16 / 10; overflow: hidden; }
-.theme-preview-content { visibility: visible !important; aspect-ratio: 16 / 10; box-sizing: border-box; overflow: hidden; pointer-events: none; display: flex; flex-direction: column; gap: var(--s-sibling); padding: var(--s-sibling); background: var(--workspace-ground); }
-.theme-preview-editor { display: flex; gap: var(--s-sibling); align-items: flex-start; }
-.theme-preview-editor > #sidebar { flex: none; max-width: none; overflow: hidden; }   /* a miniature: the window's width rules do not apply */
-.theme-preview-stage { flex: none; border-radius: var(--r-container); }
-/* A theme preview is the editor with its text drawn as grey bars, so it shows the theme and none
-   of the app's content. The icons and buttons are the real ones. Nothing moves. The layers' colour
-   dots and the note strip keep theirs. */
-.theme-preview-content :is(.pt-name, .stem-name, .lane-name, .count, .lane-desc, .side-label > span:not([data-ui-icon])) { color: transparent; background: var(--control-hover); border-radius: 999px; }
-.theme-preview-content .pt-name { flex: none; width: 140px; height: 12px; }
-.theme-preview-content .vol-pct { visibility: hidden; }
-.theme-preview-middle { display: flex; flex-direction: column; gap: var(--s-sibling); flex: none; }
-.theme-preview-artifacts { flex: none; overflow: hidden; display: flex; flex-direction: column; gap: var(--s-pair); padding: var(--s-sibling); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-container); }
-.theme-preview-artifacts .side-header { padding: 0 0 var(--s-pair); }
-.tp-row { display: flex; align-items: center; gap: var(--s-sibling); height: 24px; padding: 0 var(--s-sibling); border-radius: var(--r-compact); background: var(--line-soft); }
-.tp-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; background: var(--accent); }
-.tp-line { flex: 1; height: 8px; border-radius: 999px; background: var(--control-hover); }
 .pane-intro h2 { margin: 0; font: 600 22px/1.2 var(--font-ui); letter-spacing: -.01em; }
 /* New project: the audio first, then the details; with a score, its tracks beside them */
 .project-create-body { display: flex; flex-direction: column; gap: var(--s-section); min-height: 0; }
@@ -1988,6 +1970,14 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .preview-choice:has(input:checked) > span::after { content: ""; width: 4px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .preview-choice input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
 .preview-choice { position: relative; }
+/* Theme tiles: the ground and two bars in that theme's colours; System shows both, split diagonally */
+.theme-choices { grid-template-columns: repeat(3, minmax(0, 150px)); }
+.theme-tile { display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 64px; padding: 0 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+.theme-tile i { height: 8px; border-radius: 999px; background: var(--text); }
+.theme-tile i + i { width: 60%; background: var(--accent); }
+.theme-split { display: grid; }
+.theme-split > * { grid-area: 1 / 1; }
+.theme-split > * + * { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
 
 /* Slider E inside a parameter-slider wrapper: the value sits inside the field */
 .field-slider > .parameter-slider { grid-row: 2; grid-column: 1; }

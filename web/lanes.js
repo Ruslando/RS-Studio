@@ -221,11 +221,10 @@ function wireLaneDrag(row, lane) {
 let panes = { sides: () => null, focus: () => false };
 export function setPaneSides(source) { panes = source; }
 
-// Construct the same layer row for the editor and its inert appearance preview.
-export function createLaneRow(lane, { preview = false } = {}) {
+function createLaneRow(lane) {
   const row = document.createElement("div");
   row.dataset.lane = lane.id;
-  const side = preview ? null : panes.sides()?.get(lane.id);
+  const side = panes.sides()?.get(lane.id);
   row.className = "lane-row arriving" + (lane.active || side ? " active" : "")    + (lane.locked ? " locked" : "") + (lane.muted ? " muted" : "") + (lane.visible ? "" : " hiddenLane");
   // Clicking the row (anywhere but a control) makes it the active edit target.
   row.addEventListener("click", () => panes.focus(lane) || activateLane(lane));
@@ -239,8 +238,7 @@ export function createLaneRow(lane, { preview = false } = {}) {
 
   const count = document.createElement("span");
   count.className = "count";
-  if (preview) count.textContent = lane.previewDescription;
-  else lane._count = count;   // filled by refreshCounts below
+  lane._count = count;   // filled by refreshCounts below
 
   // An eye, struck through (via CSS) when the layer is hidden.
   const vis = laneBtn("lane-btn vis-btn" + (lane.visible ? "" : " off"), ICON.eye,
@@ -258,7 +256,7 @@ export function createLaneRow(lane, { preview = false } = {}) {
   const vol = volumeControl(lane, { name: lane.name,
     onChange: () => applyLaneVolume(lane),
     onMute: () => toggleLaneMute(lane), onDone: refreshSaveState });
-  if (!preview && !busLevel("notes")) vol.classList.add("dim");   // silent by the bus
+  if (!busLevel("notes")) vol.classList.add("dim");   // silent by the bus
 
   // Edit opens this layer's name, color, instrument, tuning, tablature role,
   // and volume panel.
@@ -277,7 +275,7 @@ export function createLaneRow(lane, { preview = false } = {}) {
     badge.className = "pane-badge"; badge.textContent = n; badge.title = `Active in view ${n}`;
     return badge;
   }));
-  if (!preview) wireLaneDrag(row, lane);
+  wireLaneDrag(row, lane);
   return row;
 }
 
