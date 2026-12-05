@@ -2199,6 +2199,11 @@ select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 40%, 
 :is(#repeatDrag, #splitRepeatDrag, #stageControlsDrag) { top: 0; height: 18px; width: 64px; }
 :is(#repeatDrag, #splitRepeatDrag, #stageControlsDrag)::after { top: 7px; }
 #spectrogramControls .stage-controls-head { padding-top: 14px; }
+/* Collapsed, the box is narrower than the drag bar: a dotted grip beside the chevron says it can be dragged */
+#spectrogramControls.collapsed .stage-controls-head { padding-top: var(--s-pair); }
+#spectrogramControls.collapsed #stageControlsDrag { position: static; transform: none; width: var(--h-compact); height: var(--h-compact); color: var(--hint); }
+#spectrogramControls.collapsed #stageControlsDrag > * { display: block; }
+#spectrogramControls.collapsed #stageControlsDrag::after { display: none; }
 :is(#repeatNavigator, #splitRepeatNavigator) { padding-top: 14px; }
 
 /* One disclosure chevron everywhere: turns when its section is folded */
