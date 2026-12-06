@@ -130,7 +130,7 @@ export function pasteMarkers(at = playbackTime()) {
   if (!clip?.length || !S.state) return false;
   const lane = activeLane();
   const laneKinds = clip.some((c) => c.kind === "phrase" || c.kind === "tone" || c.kind === 'hand-anchor');
-  if (laneKinds && lane?.locked) { toast(`Layer “${lane.name}” is locked — unlock it to edit`); return true; }
+  if (laneKinds && lane?.locked) { toast(`Unlock layer “${lane.name}” to edit it.`); return true; }
   const prev = snapshotEdit(), end = duration(), stamp = Date.now(), keys = [];
   const limit = songEnd(S.state) || end;   // the end marker, not only the audio length
   const placed = landMarkers(clip, clip.every(c => c.kind === 'hand-anchor')

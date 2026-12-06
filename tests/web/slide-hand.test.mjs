@@ -30,10 +30,10 @@ test("a slide-in fits whole on its string, a slide-out needs a fret", async () =
     const limits = placementLimits(chordColumns([note]), 0, tuning, () => null);
     return placementFault(limits.get(note), pitch, string, tuning);
   };
-  assert.match(fault("inBelow", 63, 1), /does not fit/);   // D#4 on B fret 4 would start on open B3
+  assert.match(fault("inBelow", 63, 1), /cannot slide/);   // D#4 on B fret 4 would start on open B3
   assert.equal(fault("inBelow", 63, 2), null);              // G fret 8: fretted B3 at fret 4
   assert.equal(fault("outDown", 68, 0), null);              // e fret 4: a shorter slide-out is fine
-  assert.match(fault("outDown", 65, 0), /does not fit/);    // e fret 1: nowhere to go
+  assert.match(fault("outDown", 65, 0), /cannot slide/);    // e fret 1: nowhere to go
   assert.equal(fault("outUp", 65, 0), null);
 });
 

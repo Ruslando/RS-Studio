@@ -319,7 +319,7 @@ function findRepeats(selNotes, lane) {
 // looked. Repeats are therefore offered, never applied silently.
 async function markSelectionAsReference() {
   const sel = [...S.selection].filter((n) => laneOf(n));
-  if (!sel.length) { toast("Select notes in an edit lane to group into a reference"); return; }
+  if (!sel.length) { toast("Select notes first."); return; }
   const lane = laneOf(sel[0]);
   const selNotes = sel.filter((n) => laneOf(n) === lane);
   if (selNotes.some((n) => boxOfNote(n))) { toast("Selection is already inside a reference"); return; }
@@ -329,8 +329,8 @@ async function markSelectionAsReference() {
   if (occ.length > 1) {
     const choice = await confirmChoice({
       title: "Link repeats?",
-      message: `${occ.length - 1} other place${occ.length === 2 ? "" : "s"} in "${lane.name}" ha${occ.length === 2 ? "s" : "ve"} exactly the same notes. `
-        + `Link ${occ.length === 2 ? "it" : "them"} into reference #${ref} too? Editing one copy will then change all of them.`,
+      message: `${occ.length - 1} other ${occ.length === 2 ? "place has" : "places have"} the same notes. `
+        + `Link ${occ.length === 2 ? "it" : "them"} to reference #${ref} too? A change then applies to all copies.`,
       confirmLabel: `Link all ${occ.length}`,
       alternativeLabel: "Only the selection",
     });
@@ -347,7 +347,7 @@ async function markSelectionAsReference() {
   setBeatShape(group, 0, clock.beatAt(nb.t1) - clock.beatAt(nb.t0), clock);
   commit(prev);
   refreshCounts(); draw();
-  toast(occ.length > 1 ? `Reference #${ref}: ${occ.length} boxes` : `Reference #${ref}: 1 box`);
+  toast(occ.length > 1 ? `Reference #${ref}: ${occ.length} copies` : `Reference #${ref}: 1 copy`);
 }
 
 // Detach the selected occurrence(s): drop their box from the group (the notes stay,
@@ -373,7 +373,7 @@ export function detachSelection() {
     if (!group.anchors.length) delete t.lane.refBoxes[t.ref];   // only drop the group when no boxes remain
   }
   commit(prev); draw();
-  toast(`Detached ${n} occurrence(s)`);
+  toast(`Detached ${n} copies`);
 }
 
 // Detach a whole reference: every box goes, every note stays (now unlinked).
@@ -383,7 +383,7 @@ export function detachRefGroup(lane, ref) {
   const prev = snapshotEdit();
   delete lane.refBoxes[ref];
   commit(prev); draw();
-  toast(`Reference #${ref} detached (${group.anchors.length} occurrence${group.anchors.length === 1 ? "" : "s"})`);
+  toast(`Reference #${ref} detached (${group.anchors.length} ${group.anchors.length === 1 ? "copy" : "copies"})`);
 }
 
 // ---- reference-level (occurrence) operations ----
@@ -446,9 +446,8 @@ export async function setRefPitchLock(lane, ref, lock) {
   let choice = "confirm";
   if (lock && off.length) {
     choice = await confirmChoice({
-      title: "Use the same pitch for all instances?",
-      message: `${off.length} occurrence${off.length === 1 ? "" : "s"} of ${refName(group, ref)} ${off.length === 1 ? "sits" : "sit"} at a different pitch than the first. `
-        + `Move ${off.length === 1 ? "it" : "them"} back to the first occurrence's pitch, or detach ${off.length === 1 ? "it" : "them"} and keep the notes where they are?`,
+      title: "Use the same pitch for all copies?",
+      message: `${off.length} ${off.length === 1 ? "copy has" : "copies have"} a different pitch.`,
       confirmLabel: "Move back",
       alternativeLabel: "Detach",
     });
@@ -489,7 +488,7 @@ export function deleteRefOccurrence(occ) {
   S.selection = new Set();
   commit(prev);
   refreshCounts(); draw();
-  toast(`Reference #${ref}: occurrence deleted`);
+  toast(`Reference #${ref}: copy deleted`);
 }
 
 // Delete an entire reference group: every box and all the notes inside them.

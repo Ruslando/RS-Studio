@@ -174,7 +174,7 @@ async function chooseFile(file) {
     document.getElementById("gpImportTitle").textContent = "Import Guitar Pro";
     gpImportSummary.textContent = file.name;
     gpImportTracks.replaceChildren();
-    setImportStatus(`Could not read this Guitar Pro file: ${error.message}`, true);
+    setImportStatus(`Cannot read this file: ${error.message}`, true);
     gpImportConfirm.disabled = true;
   }
 }
@@ -291,7 +291,7 @@ async function confirmImport() {
     await loadWithScreen(async () => {
       await importScore(selected, false);
       gpImportBackdrop.hidden = true;
-    }, { title: "Importing Guitar Pro", failureTitle: "Could not import the file" });
+    }, { title: "Importing Guitar Pro", failureTitle: "Cannot import the file" });
   } finally {
     importing = false;
     gpImportConfirm.disabled = false;

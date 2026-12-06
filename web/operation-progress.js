@@ -11,7 +11,7 @@ export async function operationRequest(url, body, title, detail) {
     notification.update({stage: "Stopping…", fraction: null});
     try {
       const response = await fetch(`/api/operations/${progressId}/cancel`, {method: "POST"});
-      if (!response.ok) throw new Error("Unable to cancel processing");
+      if (!response.ok) throw new Error("Cannot cancel");
     } catch (error) {
       if (!active) return;
       cancelRequested = false;
@@ -90,7 +90,7 @@ export function uploadRequest(url, form, title, detail) {
       if (request.status >= 200 && request.status < 300) resolve(request.response);
       else reject(new Error(request.response?.detail || "Upload failed"));
     };
-    request.onerror = () => fail("Unable to upload audio");
+    request.onerror = () => fail("Cannot upload the audio");
     request.onabort = () => fail("Upload cancelled");
     request.send(form);
   });

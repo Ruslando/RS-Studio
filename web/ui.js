@@ -312,7 +312,7 @@ async function applyProjectPitchShift() {
   $("projPitchShiftAudio").disabled = true;
   button.disabled = true;
   button.textContent = "Applying…";
-  setPitchStatus("Applying pitch shift...");
+  setPitchStatus("Applying pitch shift…");
   try {
     await setTuning(desiredProjectTuning());
     if (S.state !== state) return;
@@ -350,7 +350,7 @@ async function saveProjectSettings() {
   const meta = collectProjectSettingsMeta();
   if (!meta.title || !meta.artist) { setProjectMetaStatus("Enter a song title and an artist.", true); return; }
   const state = S.state;
-  setProjectMetaStatus("Saving...");
+  setProjectMetaStatus("Saving…");
   try {
     const res = await fetch(`/api/projects/${S.state.job}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -379,11 +379,11 @@ async function changeProjectSettingsCover(run, working, done) {
 }
 
 const uploadProjectSettingsCover = (file) => file && changeProjectSettingsCover(
-  () => uploadProjectCover(S.state.job, file, { draft: true }), "Uploading cover art...", "Cover art staged");
+  () => uploadProjectCover(S.state.job, file, { draft: true }), "Uploading cover art…", "Cover art staged");
 const uploadProjectSettingsCoverFromDrop = (dataTransfer) => changeProjectSettingsCover(
-  () => uploadDroppedProjectCover(S.state.job, dataTransfer, { draft: true }), "Uploading cover art...", "Cover art staged");
+  () => uploadDroppedProjectCover(S.state.job, dataTransfer, { draft: true }), "Uploading cover art…", "Cover art staged");
 const clearProjectSettingsCover = () => changeProjectSettingsCover(
-  () => Promise.resolve({ coverArt: null, coverArtName: '', coverArtUpdatedAt: null, coverArtUrl: '' }), "Removing cover art...", "Cover art removed");
+  () => Promise.resolve({ coverArt: null, coverArtName: '', coverArtUpdatedAt: null, coverArtUrl: '' }), "Removing cover art…", "Cover art removed");
 
 // The marker layer has two ways in — the View menu item and the chevron on the
 // stage — so both go through here and the check, the chevron and the canvas

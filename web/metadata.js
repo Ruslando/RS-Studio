@@ -55,9 +55,9 @@ export function metadataPayload(meta) {
 // those fonts gets a second field beside it: Japanese is shown as written and
 // sorted by the Latin spelling; a name the fonts cannot show (Кино, Dvořák) is
 // shown as its Latin spelling too, since the game would leave gaps.
-const LATIN_WHY = "Rocksmith shows the name as written, but sorts the song and names its file by Latin letters.";
-const latinWhyMissing = (chars) => `Rocksmith's fonts have no ${chars.join(" ")}: the game shows this Latin spelling instead, and sorts by it.`;
-const LATIN_MISSING = "Needed for Rocksmith export: Latin letters, starting with a letter or digit.";
+const LATIN_WHY = "Latin spelling for sorting and the file name";
+const latinWhyMissing = (chars) => `Rocksmith cannot show ${chars.join(" ")}. It shows this spelling.`;
+const LATIN_MISSING = "Use Latin letters. Start with a letter or digit.";
 
 // "伊根 (Ine)" already carries its Latin spelling; offer that rather than an empty field.
 function latinGuess(name) {
@@ -247,7 +247,7 @@ export async function uploadDroppedProjectCover(job, dataTransfer, options = {})
   if (url) return uploadProjectCoverUrl(job, url, options);
   const fallbackFile = fallbackFileFromDrop(dataTransfer);
   if (fallbackFile) return uploadProjectCover(job, fallbackFile, options);
-  throw new Error("Drop an image file or an image from a web page.");
+  throw new Error("Drop an image.");
 }
 
 export async function clearProjectCover(job) {

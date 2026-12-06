@@ -30,7 +30,7 @@ function effectsOf(note) {
 
 function tuningFromImportedLane(lane) {
   const tuning = parseTuning(lane.customTuning);
-  if (!tuning) throw new Error(`Modern export cannot parse the tuning on “${lane.name}”.`);
+  if (!tuning) throw new Error(`Cannot export: the tuning on “${lane.name}” is invalid.`);
   return tuning;
 }
 
@@ -49,13 +49,13 @@ export function validateImportedProjection(lanes) {
     for (const note of lane.notes) {
       const sourceId = note.gp?.noteId;
       if (Number.isFinite(sourceId)) {
-        if (ids.has(sourceId)) throw new Error(`Modern export found a duplicate source note on “${lane.name}”.`);
+        if (ids.has(sourceId)) throw new Error(`Cannot export: “${lane.name}” has a duplicate note.`);
         ids.add(sourceId);
       }
       const position = resolvedPosition(note, tuning, transposition);
-      if (!position) throw new Error(`A pitch on “${lane.name}” is below every open string in its tuning.`);
+      if (!position) throw new Error(`A note on “${lane.name}” is below the tuning.`);
       if (!Number.isFinite(note.start) || !Number.isFinite(note.end) || note.end <= note.start)
-        throw new Error(`Modern export found an invalid note duration on “${lane.name}”.`);
+        throw new Error(`Cannot export: “${lane.name}” has an invalid note length.`);
     }
   }
 }
@@ -186,7 +186,7 @@ function decompose(ticks, ratios = []) {
     const figure = FIGURES.find((candidate) => candidate.ticks <= remaining) || FIGURES[FIGURES.length - 1];
     result.push(figure);
     remaining -= figure.ticks;
-    if (result.length > MAX_RHYTHM_PIECES) throw new Error("Modern export could not represent an edited rhythm.");
+    if (result.length > MAX_RHYTHM_PIECES) throw new Error("Cannot export an edited rhythm.");
   }
   return result;
 }
@@ -501,7 +501,7 @@ function chooseVoices(notes) {
     const order = [0, 1, 2, 3].filter((value) => value < MAX_VOICES);
     const voice = order.find((candidate) => !occupied[candidate].some((other) =>
       other.string === item.string && other.startTick < item.endTick && item.startTick < other.endTick));
-    if (voice == null) throw new Error("Modern export needs more than four voices to represent overlapping notes on one string.");
+    if (voice == null) throw new Error("Cannot export: more than 4 voices on one string.");
     item.voice = voice; assigned.set(item.projected, voice); occupied[voice].push(item);
   }
   return assigned;
@@ -706,7 +706,7 @@ function projectedLaneItems(lane, points, bounds) {
   for (const projected of lane.notes) {
     const rawStart = secondsToTick(projected.start, points), rawEnd = secondsToTick(projected.end, points);
     if (rawStart < -1 || rawEnd > scoreEnd + 1)
-      throw new Error(`A note on “${lane.name}” extends beyond the imported score's first or final bar.`);
+      throw new Error(`A note on “${lane.name}” is outside the score bars.`);
     // Round-tripped source seconds can carry tiny floating error. Preserve the
     // exact imported tick when the user has not actually moved that edge.
     let startTick = projected.gp && Math.abs(rawStart - projected.gp.startTick) < 1 ? projected.gp.startTick : quantizeTick(rawStart);
@@ -790,7 +790,7 @@ export function applyImportedProjection(alphaTab, score, lanes, selectedTrackInd
   for (const lane of lanes) {
     const track = score.tracks[selectedPosition.get(Number(lane.sourceTrackIndex))];
     const staff = track?.staves?.[Number(lane.sourceStaffIndex)];
-    if (!track || !staff) throw new Error(`The source staff for “${lane.name}” is missing.`);
+    if (!track || !staff) throw new Error(`The score track for “${lane.name}” is missing.`);
     if (track.staves.length === 1) track.name = lane.name;
     if (Number.isFinite(lane.gmProgram)) track.playbackInfo.program = Math.round(lane.gmProgram);
     const tuning = tuningFromImportedLane(lane);
@@ -1004,7 +1004,7 @@ export function appendCreatedLanes(alphaTab, score, lanes, bars = []) {
     const missing = sourceNotes.filter((note) => !positions.get(note));
     if (missing.length) {
       score.cwWarnings ||= [];
-      score.cwWarnings.push(`${lane.name}: ${missing.length} note(s) cannot be played in this tuning and were skipped`);
+      score.cwWarnings.push(`${lane.name}: skipped ${missing.length} note(s) that do not fit the tuning`);
     }
     const fileCopies = new Set();
     let projected = sourceNotes.flatMap((note) => {
@@ -1020,11 +1020,11 @@ export function appendCreatedLanes(alphaTab, score, lanes, bars = []) {
       projected = [...fileCopies, ...normalized.notes];
       if (normalized.dropped) {
         score.cwWarnings ||= [];
-        score.cwWarnings.push(`${lane.name}: ${normalized.dropped} simultaneous note(s) competed for one string and were skipped`);
+        score.cwWarnings.push(`${lane.name}: skipped ${normalized.dropped} note(s) on a used string`);
       }
       if (normalized.shortened) {
         score.cwWarnings ||= [];
-        score.cwWarnings.push(`${lane.name}: ${normalized.shortened} earlier note(s) were shortened when their string was played again`);
+        score.cwWarnings.push(`${lane.name}: made ${normalized.shortened} note(s) shorter`);
       }
     }
     projected = representPickedOpenSlides(projected);

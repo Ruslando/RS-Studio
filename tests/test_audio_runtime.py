@@ -59,7 +59,7 @@ class AudioRuntimeTests(unittest.TestCase):
             stems, warning = pipeline.separate_stems(Path("song.wav"), Path("unused"))
         self.assertEqual(stems, {})
         self.assertIn("FFmpeg is not installed", warning)
-        self.assertIn("exit code 1", warning)
+        self.assertIn("code 1", warning)
         release.assert_called_once_with("cpu")
 
 

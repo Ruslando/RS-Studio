@@ -128,11 +128,11 @@ export function saveSoundDraft() {
   }
   let applyProjectEdits;
   try {
-    if (projectDirty && projectState !== S.state) throw new Error('The open project changed. Reopen the designer');
+    if (projectDirty && projectState !== S.state) throw new Error('The project changed. Open the designer again.');
     applyProjectEdits = prepareProjectSoundEdits(projectLibrary, S.state);
     if (libraryDirty) writeSoundLibrary(normalized, librarySnapshot);
   }
-  catch (error) { toast(`Presets could not be saved: ${error.message}`); return false; }
+  catch (error) { toast(`Cannot save the presets: ${error.message}`); return false; }
   if (projectDirty) {
     const previous = snapshotEdit();
     applyProjectEdits();
@@ -204,7 +204,7 @@ async function loadPresetFolder({ initial = false } = {}) {
     if (entries.some(([, tone]) => !tone)) throw new Error("The folder contains an unsupported preset");
     startingPoints = entries.length ? Object.fromEntries(entries) : SOUND_BASES;
     fileStatus([...(data.errors || []).map(error => `${error.file}: ${error.error}`),
-      ...(!entries.length ? ["No usable JSON presets found. Showing legacy starting points."] : [])]);
+      ...(!entries.length ? ["No presets found. Showing defaults."] : [])]);
     if (!entry()) {
       selected = (!initial && startingPoints[selected]) ? selected
         : (startingPoints["file:guitar-clean.json"] ? "file:guitar-clean.json" : Object.keys(startingPoints)[0]);
@@ -337,7 +337,7 @@ function renderChain() {
       select.dataset.slot = slot; select.setAttribute("aria-label", `${slotLabel(slot)}: ${gearName(device.Key)}`);
       select.setAttribute("aria-pressed", String(activeSlot === slot)); select.dataset.selected = String(activeSlot === slot);
       const title = document.createElement("span"); title.className = "sound-chain-name"; title.textContent = gearName(device.Key);
-      select.title = `${slotLabel(slot)}: ${gearName(device.Key)}; click the selected card to replace it`;
+      select.title = `${slotLabel(slot)}: ${gearName(device.Key)}. Click again to replace.`;
       const subtitle = document.createElement("span"); subtitle.className = "sound-chain-subtitle";
       subtitle.textContent = slot === "Cabinet" ? definition.Category : slot === "Amp" ? gearInstrument(device.Key) : `${slot.at(-1)} · ${definition.Category}`;
       select.append(deviceIcon(prefix === "Amp" || prefix === "Cabinet" || prefix === "Rack" ? prefix : "Pedal"), title, subtitle);
@@ -367,7 +367,7 @@ function renderChain() {
           const after = event.clientX >= card.getBoundingClientRect().left + card.clientWidth / 2;
           dropEffect(event, prefix, Number(slot.at(-1)) - 1 + Number(after));
         });
-        select.title += "; drag to move, Delete to remove";
+        select.title += "; drag to move";
         select.addEventListener("keydown", event => {
           if (!matchKey(event, "delete")) return;
           deleteChainEffect(slot);
@@ -381,7 +381,7 @@ function renderChain() {
       add.classList.add("sound-chain-add");
       if (slots.length) add.classList.add("sound-chain-add--side");
       add.setAttribute("aria-label", `Add ${bankLabel.toLowerCase()}`);
-      add.title = add.disabled ? "Rocksmith Tone Designer supports four effects in total" : "Add effect";
+      add.title = add.disabled ? "Maximum 4 effects" : "Add effect";
       (slots.length ? devices : group).append(add);
     }
     chain.append(group);
@@ -638,7 +638,7 @@ function refreshStatus() {
   const errors = [];
   if (!sound.Name.trim()) errors.push("Enter a preset name.");
   const volumeValid = soundVolumeValid(sound.Volume);
-  if (!volumeValid) errors.push("Volume must be within −12–36.");
+  if (!volumeValid) errors.push("Volume must be −12 to 36.");
   $("soundVolumeNumber").setAttribute("aria-invalid", String(!volumeValid));
   for (const [slot, device] of Object.entries(sound.GearList)) for (const knob of GEAR_DATA[device.Key].Knobs || []) {
     if (!knobValueValid(knob, device.KnobValues[knob.Key])) errors.push(`${slotLabel(slot)}: ${knob.Name} must be ${knob.EnumValues ? "a listed option" : `${knob.MinValue}–${knob.MaxValue}`}.`);
@@ -652,7 +652,7 @@ function render() {
   $("soundVolume").value = sound.Volume == null ? "0" : String(-Number(sound.Volume));
   $("soundVolumeNumber").value = sound.Volume == null ? "" : String(-Number(sound.Volume));
   $("soundLibraryWarning").hidden = !librarySnapshot.error && !librarySnapshot.unavailable.length;
-  $("soundLibraryWarning").textContent = librarySnapshot.error ? "The saved preset library could not be read. Existing data will be protected." : "Some saved presets could not be loaded. Their stored data will be preserved.";
+  $("soundLibraryWarning").textContent = librarySnapshot.error ? "Cannot read your presets. Your data is safe." : "Cannot load some presets. Your data is safe.";
   $("soundDelete").disabled = !own();
   $("soundDelete").title = own() ? "Delete preset" : projectOwn() ? "Remove project presets at their tone switches" : "Only your own presets can be deleted";
   if (!sound.GearList[activeSlot]) activeSlot = "Amp";
@@ -742,7 +742,7 @@ export function init_sound_designer() {
   });
   $("soundDelete").addEventListener("click", async () => {
     const entry = own();
-    if (!entry || !await confirmAction({ title: "Delete preset?", message: `Delete “${entry.tone.Name}” from your library? Project copies are kept.`, confirmLabel: "Delete preset", danger: true })) return;
+    if (!entry || !await confirmAction({ title: "Delete preset?", message: `Delete “${entry.tone.Name}”? Projects keep their copy.`, confirmLabel: "Delete preset", danger: true })) return;
     library = library.filter(item => item.id !== entry.id);
     selected = library[0]?.id || Object.keys(startingPoints)[0]; sound = cloneSound(own()?.tone || startingPoints[selected]); baseline = cloneSound(sound); activeSlot = "Amp"; render();
   });

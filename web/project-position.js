@@ -38,7 +38,7 @@ export function syncProjectStartHandle() {
   handle.style.top = `${scroll.offsetTop}px`;
   handle.style.height = `${S.stageHeight}px`;
   readout.value = `Start ${projectStart(S.state).toFixed(3)} s`;
-  handle.setAttribute('aria-label', `Project start: ${projectStart(S.state).toFixed(3)} seconds. Move entire project`);
+  handle.setAttribute('aria-label', `Project start: ${projectStart(S.state).toFixed(3)} s. Move the project.`);
 }
 
 function applyPosition(edit, delta) {

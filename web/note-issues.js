@@ -15,15 +15,15 @@ import { paintMemo } from "./paint-memo.js";
 import { S } from "./store.js";
 
 export const ISSUE_TEXT = {
-  outOfRange: ["Note is outside the fret range", "No string can play this pitch within the selected fret range. Change the pitch, tuning, or fret range."],
-  offGrid: ["Note does not fit the grid", "The note starts or ends between lines of the current grid. Move its timing to a grid line or adjust the grid."],
-  stack: ["Notes with the same pitch overlap", "Notes with the same pitch overlap on the same string or have no separate string positions. Remove the overlap or place them on different strings."],
-  bendStack: ["Rocksmith: Bend points have the same time", "Rocksmith keeps only the first bend point at this time. Move or remove the other points."],
+  outOfRange: ["Note is outside the fret range", "Change the pitch, tuning or fret range."],
+  offGrid: ["Note does not fit the grid", "Move the note to the grid, or change the grid."],
+  stack: ["Notes with the same pitch overlap", "Remove the overlap, or use different strings."],
+  bendStack: ["Rocksmith: Bend points have the same time", "Only the first point is kept."],
   // Positions stay where they are set, so a technique or a shape that no longer fits
   // them is said here; the help names what does not fit.
-  position: ["Position does not fit the technique", "Select the note and choose Recalculate positions, or place it on the fretboard."],
-  shapeGrip: ["Shape notes are not one grip", "Select the shape and choose Recalculate positions to find a grip that holds them."],
-  handStretch: ["Hand position exceeds 4-fret soft limit", "This note is below the hand position or more than four frets above it. The hand can stay here, but this reach is outside the four-fret soft limit."],
+  position: ["Position does not fit the technique", "Recalculate the position, or set it on the fretboard."],
+  shapeGrip: ["Shape notes are not one grip", "Recalculate the positions."],
+  handStretch: ["Hand position exceeds 4-fret soft limit", "This note is outside the 4-fret hand range."],
 };
 const because = (text, fault) => `${fault}. ${text[1]}`;
 
@@ -31,36 +31,36 @@ const because = (text, fault) => `${fault}. ${text[1]}`;
 // that the editor has no field for, so the Rocksmith chart does not show them. Kept for
 // the Guitar Pro export. One whose editor effect was changed since is the editor's now.
 const GP_ONLY_TEXT = {
-  pickSlide: ["Rocksmith: Pick slide not supported", "The imported pick slide has no pick-slide effect in the editor. Select Pick slide up or Pick slide down in the Slide menu."],
-  harmonic: ["Rocksmith: Harmonic type not supported", "Rocksmith supports natural and pinch harmonics. Select Natural or Pinch in the Harmonic menu."],
-  leftTap: ["Rocksmith: Left-hand tap not supported", "Rocksmith has no separate notation for a left-hand tap. Select Tapping under Slap / pop to represent it as tapping."],
-  ornament: ["Rocksmith: Ornament not supported", "Select a figure in the Ornament menu to convert this imported turn or mordent to notes for Rocksmith."],
-  barVibrato: ["Rocksmith: Whammy vibrato not supported", "Rocksmith has no whammy-bar vibrato notation. Enable Vibrato to show finger vibrato instead."],
-  golpe: ["Rocksmith: Golpe not supported", "Rocksmith cannot show a tap on the guitar body. The Guitar Pro export keeps this technique."],
-  rasgueado: ["Rocksmith: Rasgueado not supported", "Rocksmith shows the chord notes without this strum technique. The Guitar Pro export keeps the technique."],
-  deadSlapped: ["Rocksmith: Dead slap not supported", "The imported dead slap is not fully represented by the editor effects. Select Slapping under Slap / pop and enable Dead / muted note."],
+  pickSlide: ["Rocksmith: Pick slide not supported", "Select a pick slide in the Slide menu."],
+  harmonic: ["Rocksmith: Harmonic type not supported", "Select Natural or Pinch."],
+  leftTap: ["Rocksmith: Left-hand tap not supported", "Use Tapping."],
+  ornament: ["Rocksmith: Ornament not supported", "Select an ornament."],
+  barVibrato: ["Rocksmith: Whammy vibrato not supported", "Use Vibrato."],
+  golpe: ["Rocksmith: Golpe not supported", "Only in Guitar Pro."],
+  rasgueado: ["Rocksmith: Rasgueado not supported", "Only in Guitar Pro."],
+  deadSlapped: ["Rocksmith: Dead slap not supported", "Use Slapping and Dead note."],
 };
 
 // Editor effects the Rocksmith chart leaves out, having nothing to show them with
 // (rocksmith/chart.py). A whammy, a trill and a grace note it imitates instead.
 const DROPPED_TEXT = {
   ghost: ["Rocksmith: Ghost note not supported", "Rocksmith cannot show the quiet dynamics of this note."],
-  staccato: ["Rocksmith: Staccato not supported", "Rocksmith has no staccato notation. Shorten the note to represent the short sound."],
-  letRing: ["Rocksmith: Let ring not supported", "Rocksmith has no let-ring notation. Extend the note to represent how long it sounds."],
-  strum: ["Rocksmith: Strum direction not supported", "Rocksmith has no strum-direction notation. It shows the chord without the picking direction."],
+  staccato: ["Rocksmith: Staccato not supported", "Shorten the note."],
+  letRing: ["Rocksmith: Let ring not supported", "Extend the note."],
+  strum: ["Rocksmith: Strum direction not supported", "Direction is not shown."],
 };
 
 const droppedEffects = (n) => [
   ...["staccato", "letRing"].filter((key) => n.fx?.[key])];
 
 const ADAPTED_TEXT = {
-  pickSlide: ["Rocksmith: Pick slide not supported", "Rocksmith has no pick-slide notation. The export represents the pick slide with a tapped, muted slide."],
-  ghost: ["Rocksmith: Ghost note not supported", "Rocksmith has no ghost-note dynamics. The export shows this note but excludes it from scoring."],
-  trill: ["Rocksmith: Trill not supported", "Rocksmith has no trill notation. The export writes alternating notes with hammer-ons and pull-offs."],
-  grace: ["Rocksmith: Grace note not supported", "Rocksmith has no grace-note notation. The export writes a short note before the main note and connects the notes with a hammer-on."],
-  whammy: ["Rocksmith: Whammy not supported", "Rocksmith has no whammy-bar notation. As in official charts, the export writes a dive as a note without sustain and a dip as vibrato."],
-  ornament: ["Rocksmith: Ornament not supported", "Rocksmith has no turn or mordent notation. The export writes the figure as notes with hammer-ons and pull-offs."],
-  artificial: ["Rocksmith: Artificial harmonic not supported", "Rocksmith has no separate notation for this artificial harmonic. The export uses pinch harmonic notation."],
+  pickSlide: ["Rocksmith: Pick slide not supported", "Exported as a muted slide."],
+  ghost: ["Rocksmith: Ghost note not supported", "Shown, but not scored."],
+  trill: ["Rocksmith: Trill not supported", "Exported as hammer-ons and pull-offs."],
+  grace: ["Rocksmith: Grace note not supported", "Exported as a short note with a hammer-on."],
+  whammy: ["Rocksmith: Whammy not supported", "A dive becomes a short note. A dip becomes vibrato."],
+  ornament: ["Rocksmith: Ornament not supported", "Exported as hammer-ons and pull-offs."],
+  artificial: ["Rocksmith: Artificial harmonic not supported", "Exported as pinch harmonic."],
 };
 
 const BEAT_TECHNIQUES = new Set(["barVibrato", "golpe", "rasgueado", "deadSlapped", "strum"]);

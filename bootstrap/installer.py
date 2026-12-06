@@ -89,7 +89,7 @@ def verify_signature(payload: dict, signature: str, key: dict) -> None:
         if actual != expected:
             raise ValueError("Signature mismatch")
     except (KeyError, ValueError, TypeError, OverflowError) as exc:
-        raise InstallError("The release signature could not be verified.") from exc
+        raise InstallError("The release signature is not valid.") from exc
 
 
 def platform_id() -> str:
@@ -361,10 +361,10 @@ def download(item: dict, target: Path, cancel: threading.Event, report, *, allow
                 stream.flush()
                 os.fsync(stream.fileno())
     if offset != item["bytes"]:
-        raise InstallError("The download is incomplete. Please retry to resume it.")
+        raise InstallError("Download incomplete. Try again.")
     if file_hash(partial, cancel) != item["sha256"]:
         partial.unlink(missing_ok=True)
-        raise InstallError(f"{target.name} is damaged (checksum mismatch). Please retry.")
+        raise InstallError(f"{target.name} is damaged. Try again.")
     os.replace(partial, target)
 
 
@@ -537,7 +537,7 @@ def uv_executable() -> Path:
     bundled = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / ("uv.exe" if os.name == "nt" else "uv")
     found = bundled if bundled.is_file() else shutil.which("uv")
     if not found:
-        raise InstallError("The installer is incomplete: uv is missing.")
+        raise InstallError("The installer is incomplete. Download it again.")
     return Path(found)
 
 
@@ -729,12 +729,12 @@ def health_check(root: Path, environment: Path, app: Path, ffmpeg: Path, cancel:
                 process.kill()
                 process.wait()
                 check_cancel(cancel)
-                raise InstallError("The installed libraries did not respond to their startup check.")
+                raise InstallError("Installation check failed.")
         reader.join(5)
         try:
             report = json.loads(result.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            raise InstallError("The installed libraries could not complete their startup check.") from exc
+            raise InstallError("Installation check failed.") from exc
         if process.returncode != 0 or report.get("ok") is not True:
             raise InstallError("Verification failed: " + str(report.get("error", "Unknown error")))
     finally:
@@ -1114,7 +1114,7 @@ def main(argv: list[str] | None = None) -> int:
             if envelope is None:
                 raise InstallError(f"RS Studio {version} is not installed here." if version else "RS Studio is not installed here.")
             if version_order(version) < release_version(FIRST_VERSION):
-                raise InstallError(f"RS Studio {version} is from before this window. Update it in setup.")
+                raise InstallError(f"Update RS Studio {version} in setup.")
             active = ready_release(root, envelope, config, allow_local=allow_local)
             if active is None:
                 raise InstallError(f"RS Studio {version} is not completely installed. Repair it in setup.")

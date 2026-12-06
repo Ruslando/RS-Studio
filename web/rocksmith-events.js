@@ -87,7 +87,7 @@ export function initRocksmithEvents() {
     tipAt: (x, y) => {
       const hit = hitAt(x, y);
       return hit && { title: RS_EVENT_NAMES.get(hit.item.code) || hit.item.name || hit.item.code,
-        body: "Set by the export. It can't be moved." };
+        body: "Set by the export. You cannot move it." };
     },
     drawMinimap: drawMinimapRocksmithEvents,
   });

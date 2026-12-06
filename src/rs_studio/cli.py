@@ -11,26 +11,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command")
 
-    p_serve = sub.add_parser("serve", help="Run the web UI + analysis backend.")
+    p_serve = sub.add_parser("serve", help="Start the web UI and the analysis server.")
     p_serve.add_argument("--host", choices=["127.0.0.1", "localhost", "::1"], default="127.0.0.1",
                          help="Loopback address for the local desktop server.")
     p_serve.add_argument("--port", type=int, default=8000)
     p_serve.add_argument(
         "--reload", action="store_true",
-        help="Auto-restart the server when source code changes (development).",
+        help="Restart the server when the source code changes.",
     )
 
     # Same server, in RS Studio's window (launcher/, Electron) instead of a browser tab:
     # a window can ask its own question before it closes, and a browser tab can only
     # ever show the browser's "leave site?" prompt.
-    sub.add_parser("app", help="Open this checkout in RS Studio's window (needs Node.js: npm install in launcher/).")
+    sub.add_parser("app", help="Open this source folder in the RS Studio window. Needs Node.js: run npm install in launcher/.")
 
     p_an = sub.add_parser("analyze", help="Analyze one file and write notes JSON.")
     p_an.add_argument("audio", help="Path to a song or already-separated stem.")
     p_an.add_argument("--output", default="outputs", help="Directory for generated files.")
     p_an.add_argument(
         "--no-separate", action="store_true",
-        help="Skip stem separation; analyze the file as-is.",
+        help="Do not separate the audio. Analyze the file as it is.",
     )
     p_an.add_argument(
         "--separator", choices=["demucs", "roformer"], default="demucs",

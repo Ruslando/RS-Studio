@@ -71,7 +71,7 @@ function renderRsCover(meta) {
 // Rule 24: a warning is a triangle with its sentence in the tooltip, on a
 // wrapping span — `title` on an <svg> is inert without a <title> child, and an
 // aria-hidden svg would leave the mark with no accessible name either.
-const OFF_REASON = "Tablature is off for this note layer. Check it to export anyway.";
+const OFF_REASON = "Tablature is off for this layer.";
 const WARN_ICON = icon("warning", 14);
 const CHECK_ICON = icon("check", 13);
 
@@ -117,7 +117,7 @@ function renderRsArrangements(lanes) {
         </select>
       </div>
       <div class="rs-arr-issues" hidden>
-        <div class="rs-issues-head"><span>Issues</span><label class="chk" title="Ignores each kind of issue listed here, in this layer" hidden><input type="checkbox" class="rs-issue-all"> Ignore all</label></div>
+        <div class="rs-issues-head"><span>Issues</span><label class="chk" hidden><input type="checkbox" class="rs-issue-all"> Ignore all</label></div>
         <div class="rs-issue-list rs-issue-grid"></div>
       </div>
     `;
@@ -130,7 +130,7 @@ function renderRsArrangements(lanes) {
     row.querySelector(".rs-arr-notes").textContent = `${notes.length.toLocaleString()} note${notes.length === 1 ? "" : "s"}`;
     const setup = row.querySelector(".rs-arr-setup");
     setup.textContent = [tuningLabel(lane), Number(lane.capo) > 0 ? `Capo ${lane.capo}` : "No capo"].join(" · ");
-    setup.title = "The layer's tuning and capo. Change them in the layer's settings.";
+    setup.title = "Change this in the layer settings";
     wrap.append(row);
   });
 }
@@ -349,15 +349,15 @@ async function checkAudioConverter() {
   let linux = false;
   try {
     const res = await fetch("/api/rocksmith/audio-converter");
-    if (!res.ok) throw new Error("Audio converter status unavailable.");
+    if (!res.ok) throw new Error("Cannot check the audio converter.");
     const status = await res.json();
     converterOk = status.found === true;
     linux = status.platform === "linux";
     $("rsWwiseWarn").querySelector(".rs-wwise-text").textContent = linux
       ? (converterOk
-          ? "Linux audio export is experimental. Check playback and seeking in Rocksmith 2014."
-          : "Linux export needs the wwise-wem package.")
-      : "Wwise isn't installed. Rocksmith audio can't be converted without it.";
+          ? "Linux audio export is experimental."
+          : "Install wwise-wem to export.")
+      : "Install Wwise to export audio.";
     const link = $("rsWwiseGet");
     link.href = linux ? "https://github.com/rabbit-smith/wem" : "https://www.audiokinetic.com/download/";
     link.textContent = linux ? "Get wwise-wem" : "Get Wwise";
@@ -365,7 +365,7 @@ async function checkAudioConverter() {
   } catch {
     converterOk = false;
     $("rsWwiseWarn").querySelector(".rs-wwise-text").textContent =
-      "Audio converter status unavailable.";
+      "Cannot check the audio converter.";
     $("rsWwiseGet").hidden = true;
   }
   $("rsWwiseWarn").hidden = converterOk && !linux;
@@ -430,11 +430,11 @@ async function applyRsCover(working, done, run) {
 }
 
 const uploadRsCover = (file) => file &&
-  applyRsCover("Uploading cover art...", "Cover art uploaded", (job) => uploadProjectCover(job, file));
+  applyRsCover("Uploading cover art…", "Cover art uploaded", (job) => uploadProjectCover(job, file));
 const uploadRsCoverFromDrop = (dataTransfer) =>
-  applyRsCover("Uploading cover art...", "Cover art uploaded", (job) => uploadDroppedProjectCover(job, dataTransfer));
+  applyRsCover("Uploading cover art…", "Cover art uploaded", (job) => uploadDroppedProjectCover(job, dataTransfer));
 const clearRsCover = () =>
-  applyRsCover("Removing cover art...", "Cover art removed", (job) => clearProjectCover(job));
+  applyRsCover("Removing cover art…", "Cover art removed", (job) => clearProjectCover(job));
 
 // The charter's name for toolkit.version, like DLC Builder's "Charter name": one per user.
 const LS_AUTHOR = "cw.rsAuthor";
@@ -485,7 +485,6 @@ function rsIssueRow(lane, key, { title, help, count, tone }, ignored) {
   });
   const ignore = document.createElement("label");
   ignore.className = "chk rs-issue-ignore-label";
-  ignore.title = "Ignores this kind of issue in this layer";
   ignore.append(input, "Ignore");
   row.append(mark, name, times, ignore);
   return row;
@@ -604,7 +603,7 @@ async function rocksmithFileNames(job, spec) {
   const res = await fetch(`/api/projects/${job}/rocksmith/name`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(spec),
   });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Could not name the file");
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Cannot name the file");
   return res.json();
 }
 
@@ -618,7 +617,7 @@ async function submitRocksmithExport() {
     return;
   }
   if (rsLatin.missing()) {
-    setRsStatus("Add a Latin spelling for each name written in another script.", true);
+    setRsStatus("Add a Latin spelling for each name.", true);
     return;
   }
   const picks = [];
@@ -628,17 +627,17 @@ async function submitRocksmithExport() {
     const lane = rsModalLanes[parseInt(row.dataset.track, 10)];
     const kind = row.querySelector(".rs-arr-kind").value;
     if (seenKinds.has(kind)) {
-      setRsStatus("Each Rocksmith arrangement type can only be used once.", true);
+      setRsStatus("Use each arrangement type only once.", true);
       return;
     }
     seenKinds.add(kind);
     const tuning = laneTuning(lane);
     if (![4, 6].includes(tuning.length)) {
-      setRsStatus("Rocksmith export needs 4-string bass or 6-string guitar tunings.", true);
+      setRsStatus("Use 4 strings for bass, 6 for guitar.", true);
       return;
     }
     if (kind.includes("bass") !== (tuning.length === 4)) {
-      setRsStatus("Bass arrangements need 4 strings; guitar arrangements need 6.", true);
+      setRsStatus("Use 4 strings for bass, 6 for guitar.", true);
       return;
     }
     picks.push({ lane, kind, tuning, capo: Number(lane.capo) || 0 });

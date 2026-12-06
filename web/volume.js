@@ -53,7 +53,7 @@ export function volumeControl(target, { name, onChange, onMute, onDone }) {
     const level = Math.round(normLayerVolume(target.volume) * 100);
     pct.textContent = String(level);
     const text = `${level}%`;
-    b.title = `${name}: ${text}${target.muted ? ", muted" : ""}. Click to ${target.muted ? "unmute" : "mute"}, drag sideways for the volume`;
+    b.title = `${name}: ${text}${target.muted ? ", muted" : ""}. Click to ${target.muted ? "unmute" : "mute"}. Drag to set the volume.`;
     b.setAttribute("aria-label", b.title);
   };
   show();

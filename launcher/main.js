@@ -207,7 +207,7 @@ function setUpdate(state) {
 async function updateApp() {
   if (!installRoot || !running || option("--version")) {
     return setUpdate({ state: "unsupported", message: installRoot
-      ? "This window was opened on one version (--version); it does not update."
+      ? "This window does not update."
       : "This copy runs from source. Update it with git pull." });
   }
   if (["checking", "downloading", "ready"].includes(appUpdate.state)) return;
@@ -216,8 +216,8 @@ async function updateApp() {
     const offer = await installer(["offer"]);
     if (!offer.newer) return setUpdate({ state: "idle" });
     if (offer.version === failedVersion()) {
-      return setUpdate({ state: "idle", message: `RS Studio ${offer.version} did not start here, so it is not installed again. `
-        + "A newer release will be." });
+      return setUpdate({ state: "idle", message: `RS Studio ${offer.version} did not start here. Setup does not install it again. `
+        + "Setup installs a newer release." });
     }
     if (!offer.ready) {
       const report = (stage, done = 0, total = 0) => setUpdate({ state: "downloading", version: offer.version, stage, done, total });
@@ -423,9 +423,9 @@ function startServer(command, { fallback = false } = {}) {
     }
     if (spawnError) stopped(spawnError);
     else if (code === 0) quit();   // a deliberate exit
-    else stopped(`The RS Studio server ended unexpectedly (exit code ${code}).\n\n${errorTail.join("\n")}`);
+    else stopped(`RS Studio stopped (code ${code}). ${errorTail.join("\n")}`);
   };
-  server.on("error", (error) => ended(null, `Could not start ${command.python}:\n${error.message}`));
+  server.on("error", (error) => ended(null, `Cannot start ${command.python}: ${error.message}`));
   server.on("exit", (code) => ended(code));
 }
 
@@ -471,7 +471,7 @@ function deliverCharts() {
     try {
       chartReceiver.send("open-file", path.basename(file), fs.readFileSync(file));
     } catch (error) {
-      dialog.showErrorBox("RS Studio could not open a file", `${file}\n\n${error.message}`);
+      dialog.showErrorBox("Cannot open the file", `${file}\n\n${error.message}`);
     }
   }
 }
@@ -608,7 +608,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.handle("save-file", async (event, id, bytes) => {
     const target = fromApp(event) && destinations.get(id);
-    if (!target) throw new Error("This destination is no longer known. Export again.");
+    if (!target) throw new Error("Cannot save the file. Export again.");
     await fs.promises.writeFile(target, Buffer.from(bytes));
     return target;
   });

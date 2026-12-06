@@ -14,7 +14,7 @@ function setInput(input, value) {
 }
 function defaultButton(slider, defaultValue, label, onDefault) {
   const reset = document.createElement("button"); reset.type = "button"; reset.className = "parameter-default";
-  reset.textContent = label; reset.title = `Default ${label}; click to reset`;
+  reset.textContent = label; reset.title = "Click to reset";
   reset.setAttribute("aria-label", `${slider.getAttribute("aria-label")} default ${label}`);
   reset.addEventListener("click", onDefault); return reset;
 }

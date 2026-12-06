@@ -93,8 +93,9 @@ function syncCustomFields() {
 
 function syncSectionHelp() {
   const type = validSectionType(kindIsCustom() ? sectionMarkerType.value : sectionMarkerKind.value);
-  const help = SECTION_HELP[type] || SECTION_HELP.riff;
+  const help = SECTION_HELP[type] || "";
   sectionMarkerHelpIcon.title = help;
+  sectionMarkerHelpIcon.hidden = !help;
 }
 
 function markerText(marker) {

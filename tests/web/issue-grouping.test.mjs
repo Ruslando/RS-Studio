@@ -281,6 +281,6 @@ const refRows = list.rowsFor(lane).filter(row => row.key === 'editor.reference.o
 assert.equal(refRows.length, 1, 'only the occurrence off the grid');
 assert.equal(refRows[0].title, 'Reference #8 is off the grid');
 assert.equal(refRows[0].time, 7.999822);
-assert.equal(refRows[0].help, 'Occurrence 2 starts 0.178 ms off the grid.');
+assert.equal(refRows[0].help, 'Copy 2 starts 0.178 ms off the grid.');
 delete lane.refBoxes;
 console.log('Reference grid warning passed');

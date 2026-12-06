@@ -20,8 +20,8 @@ let preparing = false;
 // The server's rebuild stages (server.py api_project_tutorial), as step label and bar position.
 const STAGES = {
   audio: ["Step 1 of 5 · Writing the demo song", 0.05],
-  mix: ["Step 2 of 5 · Analysing the full song", 0.15],
-  bass: ["Step 3 of 5 · Analysing the bass part", 0.6],
+  mix: ["Step 2 of 5 · Analyzing the full song", 0.15],
+  bass: ["Step 3 of 5 · Analyzing the bass part", 0.6],
   finalize: ["Step 4 of 5 · Saving the project", 0.85],
   visuals: ["Step 5 of 5 · Drawing the spectrogram", 0.92],
 };
@@ -56,7 +56,7 @@ export async function openTutorialProject() {
       }, 400);
       try {
         const res = await fetch(`/api/projects/tutorial/rebuild?progress_id=${id}`, { method: "POST" });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Could not prepare walkthrough");
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Cannot prepare the walkthrough");
         clearInterval(poll);
         report("visuals");
         await applyProject(await res.json());
@@ -64,7 +64,7 @@ export async function openTutorialProject() {
       } finally {
         clearInterval(poll);
       }
-    }, { title: "Loading walkthrough", failureTitle: "Could not prepare walkthrough" });
+    }, { title: "Loading walkthrough", failureTitle: "Cannot prepare the walkthrough" });
   } finally {
     preparing = false;
   }

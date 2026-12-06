@@ -905,7 +905,7 @@ export function init_interaction() {
         }
       }
       const split = sliceNoteCuts(cuts);
-      if (!split.length) toast("Slice did not cross any notes with a full grid cell on each side");
+      if (!split.length) toast("The cut did not split a note.");
     }
   }
 

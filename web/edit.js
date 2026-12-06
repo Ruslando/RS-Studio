@@ -272,10 +272,10 @@ export async function doPaste({ mode, at, shift = 0, refShift = 0 } = {}) {
   // and the box share a lane); otherwise the active edit lane.
   const lane = (asReference && S.clipboardRef && S.clipboardRef.lane.visible) ? S.clipboardRef.lane : targetLane();
   if (!lane) return;
-  if (!lane.visible) { toast(`Layer “${lane.name}” is hidden — show it to edit`); return; }
-  if (lane.locked) { toast(`Layer “${lane.name}” is locked — unlock it to edit`); return; }
+  if (!lane.visible) { toast(`Show layer “${lane.name}” to edit it.`); return; }
+  if (lane.locked) { toast(`Unlock layer “${lane.name}” to edit it.`); return; }
   if (asReference && pasteHitsReference(lane, pasteAt, shift, true, refShift)) {
-    toast('References cannot overlap another reference; paste as a copy instead');
+    toast('References cannot overlap. Paste as copy.');
     return;
   }
   if (lane.notes.length && lane.handAnchorVersion !== HAND_ANCHOR_VERSION) await laneFingering(lane);
@@ -288,9 +288,9 @@ export async function doPaste({ mode, at, shift = 0, refShift = 0 } = {}) {
   const keep = all.map((q) => q.start < limit - 1e-6);
   const clip = S.clipboard.filter((_, k) => keep[k]);
   const placed = all.filter((_, k) => keep[k]).map((q) => ({ ...q, end: Math.min(q.end, limit) }));
-  if (!clip.length) { toast('Nothing pasted: it would land beyond the end of the song'); return; }
+  if (!clip.length) { toast('Nothing pasted. No space before the song end.'); return; }
   if (asReference && clip.length < S.clipboard.length) {
-    toast('A reference cannot be pasted past the end of the song; paste as a copy instead');
+    toast('The reference is too long. Paste as copy.');
     return;
   }
   if (clip.length < S.clipboard.length) toast(`${S.clipboard.length - clip.length} note(s) beyond the end were not pasted`);
@@ -447,7 +447,7 @@ function setSlideOnSelection(kind) {
     if (into) delete n.slideIn;
   }
   commit(prev); draw();
-  if (cleared) toast("Cleared conflicting effects");
+  if (cleared) toast("Removed effects that conflict");
 }
 
 // Where a slide onto the next note leaves its fret, as a fraction of the note. The pick (0) is the default and is stored as no field at
@@ -503,7 +503,7 @@ function setBendOnSelection(kind) {
     } else delete n.bend;
   }
   commit(prev); draw();
-  if (cleared) toast("Cleared conflicting effects");
+  if (cleared) toast("Removed effects that conflict");
 }
 
 // Start with a dip on every selected note, or clear the whammy (null).
@@ -519,7 +519,7 @@ function setWhammyOnSelection(on) {
     n.whammy = "dip";
   }
   commit(prev); draw();
-  if (cleared) toast("Cleared conflicting effects");
+  if (cleared) toast("Removed effects that conflict");
 }
 
 // Replace one note's curve (points are never mutated in place — see bend.js).
@@ -566,7 +566,7 @@ function setHarmonicOnSelection(kind) {
     if (kind) { cleared = clearConflicts(n, "harmonic") || cleared; n.harmonic = kind; } else delete n.harmonic;
   }
   commit(prev); draw();
-  if (cleared) toast("Cleared conflicting effects");
+  if (cleared) toast("Removed effects that conflict");
 }
 
 
@@ -614,7 +614,7 @@ function setFxOnSelection(key, on) {
     if (!n.fx?.vibrato) { delete n.vibratoStart; delete n.vibratoEnd; }
   }
   commit(prev); draw();
-  if (cleared) toast("Cleared conflicting effects");
+  if (cleared) toast("Removed effects that conflict");
 }
 
 // ---- single-choice effects (own field on the note, like slide/bend/harmonic) ----
@@ -629,7 +629,7 @@ function setChoiceOnSelection(field, kind) {
     if (kind) { cleared = clearConflicts(n, field) || cleared; n[field] = kind; } else delete n[field];
   }
   commit(prev); draw();
-  if (cleared) toast("Cleared conflicting effects");
+  if (cleared) toast("Removed effects that conflict");
 }
 
 // "Tie / link to next note" (Rocksmith menu, or its unassigned shortcut): on for the
@@ -1099,9 +1099,9 @@ const RS_NOTE = { ignore: "Shown but not scored in Rocksmith", pinch: "As pinch 
   hammers: "As hammer-ons in Rocksmith", grace: "As a hammer-on in Rocksmith" };
 // [short note in the row, tooltip] for an effect greyed out by another one.
 const NO_BEND_ON_NATURAL = ["Not on a natural harmonic",
-  "A natural harmonic is only touched, so its string cannot be bent.\nUse a pinch harmonic to bend it."];
+  "Natural harmonics cannot bend. Use a pinch harmonic."];
 const NO_NATURAL_WITH_BEND = ["Not with a bend",
-  "A natural harmonic is only touched, so its string cannot be bent.\nRemove the bend, or use a pinch harmonic."];
+  "Natural harmonics cannot bend. Remove the bend first."];
 const EFFECT_MENU = [
   { label: "Bends & slides", kw: "pitch expression", items: [
     { toggle: "vibrato", kw: "wobble" },
@@ -1220,10 +1220,10 @@ function refActions(occ, clientX, clientY) {
         : { label: "Allow transposition", disabled: locked, fn: () => setRefPitchLock(lane, ref, false) },
     ],
     remove: [
-      { label: "Delete this occurrence", disabled: locked, fn: () => deleteRefOccurrence(occ) },
+      { label: "Delete this copy", disabled: locked, fn: () => deleteRefOccurrence(occ) },
       { label: "Delete entire reference", disabled: locked, fn: () => deleteRefGroup(lane, ref) },
       { sep: true },
-      { label: "Detach this occurrence (keep notes)", disabled: locked, fn: () => detachSelection() },
+      { label: "Detach this copy (keep notes)", disabled: locked, fn: () => detachSelection() },
       { label: "Detach entire reference (keep notes)", disabled: locked, fn: () => detachRefGroup(lane, ref) },
     ],
   };
@@ -1446,39 +1446,29 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
   const rocksmithActions = editable ? [{
     label: "Rocksmith", kw: "rocksmith ignore score fingerless fingers high density crazy chord display",
     children: [
-      { label: tick(allIgnored, "Not scored (Ignore)"), kw: "ignore score",
-        tip: "Rocksmith shows the note but does not score it: for a note the game cannot hear well. "
-          + "In a chord, the whole chord is not scored. Notes on frets 23 and 24 are never scored anyway.",
+      { label: tick(allIgnored, "Not scored"), kw: "ignore score",
+        tip: "Shown, but not scored",
         fn: () => setField(sel, "ignore", !allIgnored) },
-      { label: tick(allLinked, "Tie / link to next note"), kw: "linknext link next tie hold repick continue",
-        tip: "Rocksmith holds this note into the next note on the same string without picking it again, "
-          + "e.g. a long note that goes on into vibrato or a trill. The next note must be on the same fret. "
-          + "To join notes on different frets, use a legato slide. EOF calls this Linknext.",
+      { label: tick(allLinked, "Tie to next note"), kw: "linknext link next tie hold repick continue",
+        tip: "Holds into the next note on the same fret",
         fn: toggleLinkNextOnSelection },
       ...(selectedShapeIds.length ? [
-        { label: tick(sel.every((n) => n.gripOnly), "Grip only (Ghost gem)"), kw: "ghost gem grip only shape",
-          tip: "The note is part of the arpeggio's or handshape's grip that Rocksmith shows, but it is not played: "
-            + "not heard, not scored, not in Guitar Pro. For a full chord shape where only some strings are picked.",
+        { label: tick(sel.every((n) => n.gripOnly), "Grip only"), kw: "ghost gem grip only shape",
+          tip: "Part of the shape, but not played",
           fn: () => { const on = !sel.every((n) => n.gripOnly);
             setField(sel.filter((n) => !on || selectedShapeIds.includes(n.shapeId)), "gripOnly", on); } },
       ] : []),
       ...(hasGrip ? [
-        { label: tick(allFingerless, "No finger numbers (Fingerless)"), kw: "fingerless fingers",
-          tip: "Rocksmith shows the chord, arpeggio or handshape without finger numbers, on purpose: for a grip "
-            + "any fingering plays. The fretboard keeps its fingers.",
+        { label: tick(allFingerless, "No finger numbers"), kw: "fingerless fingers",
+          tip: "Hides finger numbers in Rocksmith",
           fn: () => setField(gripNotes(), "fingerless", !allFingerless) },
       ] : []),
       ...(chordNotes.length ? [
         { label: "Chord display", kw: "high density crazy repeat full chord",
-          tip: "How Rocksmith draws these chords: in full, or as a short repeat of the chord before.",
           children: [
-            displayItem("", "Automatic", "A chord is drawn in full when it is new, starts a phrase, changes its mute "
-              + "or plays a technique of its own. A chord repeated right after itself is drawn as a repeat (a frame "
-              + "without frets), as in EOF."),
-            displayItem("full", "Always in full (Crazy)", "Draw this chord with all its frets and fingers even when it "
-              + "repeats the chord before, e.g. after a pause. EOF calls this Crazy."),
-            displayItem("repeat", "Always as repeat (High density)", "Draw this chord as a repeat frame without frets "
-              + "even where it would be drawn in full. Techniques on it are kept. EOF calls this High Density."),
+            displayItem("", "Automatic", "Full for a new chord, frame for a repeat"),
+            displayItem("full", "Always full chord", "Shows all frets and fingers"),
+            displayItem("repeat", "Always repeat frame", "Shows only the frame"),
           ] },
       ] : []),
     ],
@@ -1544,7 +1534,7 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
     fn: () => { a.clear(); openNoteMenu(clientX, clientY, { nearSelection }); },
   }));
   const appliedSection = applied.length
-    ? [{ label: "Applied — click to remove", header: true }, ...applied, { sep: true }]
+    ? [{ label: "Applied. Click to remove.", header: true }, ...applied, { sep: true }]
     : [];
 
   // Pinned filter box over two stacked views: the grouped browse menu (when the

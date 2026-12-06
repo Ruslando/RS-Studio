@@ -67,39 +67,11 @@ export const SECTION_GROUPS = [
   ]],
 ];
 
-export const SECTION_HELP = {
-  intro: "The opening part before the main verse or riff begins.",
-  outro: "The final passage after the last chorus or verse.",
-  verse: "A main song passage where lyrics usually change each time it returns.",
-  chorus: "The recurring main hook or refrain, usually the most recognizable part.",
-  bridge: "A contrasting passage that connects major parts of the song.",
-  solo: "A featured instrumental solo.",
-  ambient: "A spacious or atmospheric passage with little rhythmic movement.",
-  breakdown: "A stripped-down, heavy, or rhythm-focused passage.",
-  interlude: "A short instrumental passage between larger sections.",
-  prechorus: "A build-up immediately before a chorus.",
-  transition: "A short connecting passage that does not need a more specific name.",
-  postchorus: "A short recurring passage immediately after a chorus.",
-  hook: "A short, memorable musical idea that repeats.",
-  riff: "A repeated instrumental figure.",
-  fadein: "The opening passage while the music gradually becomes louder.",
-  fadeout: "The ending passage while the music gradually becomes quieter.",
-  buildup: "A passage that increases energy or tension before the next section.",
-  preverse: "A short lead-in immediately before a verse.",
-  modverse: "A verse repeated with a noticeable musical or key change.",
-  postvs: "A short passage immediately after a verse.",
-  variation: "A changed version of an earlier passage.",
-  modchorus: "A chorus repeated with a noticeable musical or key change.",
-  head: "The main melody of a jazz-style piece, often heard at the start and end.",
-  modbridge: "A bridge repeated with a noticeable musical or key change.",
-  melody: "A passage centered on a lead melody rather than a solo.",
-  postbrdg: "A short passage immediately after a bridge.",
-  prebrdg: "A short lead-in immediately before a bridge.",
-  vamp: "A short chord or riff pattern repeated for an extended time.",
-  noguitar: "A passage with no playable guitar part; practice tools usually skip it.",
-  end: "The end of the song. Notes at or after this section are outside the playable song. Export uses this exact time for END.",
-  silence: "A deliberately silent passage.",
-  tapping: "A passage primarily played with fretboard tapping.",
+export const SECTION_HELP = {
+  head: "Main theme (jazz)",
+  vamp: "Short repeated pattern",
+  noguitar: "No notes to play",
+  end: "Notes after this point are not exported",
 };
 
 const TYPE_LABELS = new Map(SECTION_TYPES);
@@ -338,11 +310,11 @@ export function assignSectionsToBars(bars, markers) {
     let target = best;
     while (target < out.length && out[target].section) target++;
     if (target >= out.length) {
-      warnings.push(`Section “${section.text}” could not be placed: every bar from ${best + 1} on already has one.`);
+      warnings.push(`No free bar for section “${section.text}”.`);
       continue;
     }
     if (target !== best) {
-      warnings.push(`Section “${section.text}” moved to bar ${target + 1}; bar ${best + 1} already has a section.`);
+      warnings.push(`Section “${section.text}” moved to bar ${target + 1}. Bar ${best + 1} already has a section.`);
     }
     out[target].section = {
       marker: section.marker || "",   // Guitar Pro's letter: a section may have none

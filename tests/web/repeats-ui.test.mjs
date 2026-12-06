@@ -343,7 +343,7 @@ try {
   lane.handHolds = [{ t: lane.notes[0].start, fret: 5 }, { t: identical[0].start, fret: 6 }];
   S.voicingRevision++; module.renderRepeatNavigator(); module.drawRepeats(); inspectNote(lane.notes[0]);
   assert.equal(controls.repeatChangeNavigation.hidden, false, 'navigation reappears after a new difference');
-  assert.deepEqual(rows(), [['Finger', '4', '3'], ['Hand anchor', 'F5', 'F6']]);
+  assert.deepEqual(rows(), [['Finger', '4', '3'], ['Hand position', 'F5', 'F6']]);
   direction('handAnchor', 1).click();
   assert.ok(lane.handHolds.some(h => h.t === identical[0].start && h.fret === 5), 'the anchor is copied across');
   assert.deepEqual(rows(), [['Finger', '4', '3']]);

@@ -46,7 +46,7 @@ export function hammerPositionPlan(lane, shape, tuning, positionOf, maxFret = 24
     for (const member of group) {
       const fret = member.pitch - tuning[pos.string], existing = proposed.get(member);
       if (!Number.isInteger(fret) || fret < 0 || fret > maxFret || existing && existing.string !== pos.string)
-        return { linked, changes: [], error: 'The hammer-on/pull-off connection cannot be played on that string' };
+        return { linked, changes: [], error: 'Hammer-on or pull-off is not possible on that string' };
       proposed.set(member, { string: pos.string, fret });
     }
   }

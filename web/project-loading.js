@@ -1,7 +1,7 @@
 // One loading surface for walkthrough preparation and project opening.
 let loading = false;
 
-export async function loadWithScreen(operation, { title = "Loading project", failureTitle = "Could not open project" } = {}) {
+export async function loadWithScreen(operation, { title = "Loading project", failureTitle = "Cannot open the project" } = {}) {
   if (loading) return false;
   loading = true;
   const backdrop = document.createElement("div");

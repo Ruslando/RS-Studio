@@ -1068,9 +1068,9 @@ function syncFretboardBusy(lane, impossible, offering, chord) {
   // circles are arithmetic on this thread and land in the same frame. Without the
   // `chord` here the panel announced a worker run that was never started.
   const waiting = !impossible && lane?.notes?.length
-    ? !gripsFor(lane) ? "Working out the fingering"
-      : positionPreview?.pending && (previewAlternative || shaping?.preview) ? "Calculating position preview"
-        : offering && chord && !alts ? "Finding other positions" : ""
+    ? !gripsFor(lane) ? "Calculating…"
+      : positionPreview?.pending && (previewAlternative || shaping?.preview) ? "Calculating…"
+        : offering && chord && !alts ? "Calculating…" : ""
     : "";
   fretboardBusy.hidden = !editing || !waiting;
   if (waiting && fretboardBusyLabel.textContent !== waiting) fretboardBusyLabel.textContent = waiting;
@@ -1258,7 +1258,7 @@ function drawSuggestion(ctx, s, scale, X, Y, lane) {
   status.classList.remove("busy");
   // Counted from where a slide-in goes down, like the hand row and the band.
   const hand = seat ? Math.max(1, seat + (handColumnHere(lane)?.shift || 0)) : 0;
-  status.textContent = hand ? `Suggested hand: ${hand}` : "Suggested position";
+  status.textContent = hand ? `Suggested hand position: ${hand}` : "Suggested position";
   ctx.save(); ctx.setLineDash([4, 3]);
   drawPreviewGrip(ctx, s, scale, X, Y, marks, lane.color || PAINT.accent, false);
   ctx.restore();
@@ -1308,7 +1308,7 @@ function drawHandPositions(s, X, Y, lane) {
     button.setAttribute('aria-checked', String(chosen));
     button.tabIndex = -1;   // pointer only: the editor's keys stay with the editor
     button.title = fret ? `Hand position ${fret}${softLimit ? ' exceeds the 4-fret soft limit' : allowed ? '' : ' cannot play these notes'}` : held === lane.handHolds?.[0]
-      ? 'The initial hand position stays at the first note' : 'Clear this hand-position change and use the previous position';
+      ? 'You cannot clear the start position.' : 'Clear this change';
     button.classList.toggle('is-allowed', !!fret && allowed);
     button.classList.toggle('is-soft-limit', softLimit);
     button.classList.toggle('is-current', fret === seat);
@@ -1480,7 +1480,7 @@ function drawBundle(ctx, s, scale, X, Y, lane, held, width, height, chord, placi
   // Chords only: a lone note has every position on the board already.
   fretboardShape.hidden = !(editing) || playing || (!chord && !shaping);
   $("fretboardFingerReset").hidden = !editing || playing || !!shaping || unplayable || !(focusGrip(lane, s)?.marks || []).some((m) => m.note?.finger != null);
-  fretboardShape.title = shaping ? "Discard custom shape" : unplayable ? "This chord cannot be played on this neck"
+  fretboardShape.title = shaping ? "Discard custom shape" : unplayable ? "No grip for this chord"
     : group.error || "Place every note of the chord by hand";
   fretboardShape.disabled = unplayable || !!group.error;
   fretboardApply.hidden = !shaping;

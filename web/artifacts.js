@@ -212,7 +212,7 @@ function syncPitchLock(row, lane, ref) {
   if (transpose.dataset.free !== String(free)) {
     transpose.dataset.free = String(free);
     transpose.innerHTML = icon('transpose', 18);
-    transpose.title = free ? 'Transposable: instances may be transposed independently. Click to use the same pitch' : 'Same pitch for all instances. Click to allow independent transposition';
+    transpose.title = free ? 'Each copy can have its own pitch. Click to use the same pitch.' : 'All copies have the same pitch. Click to allow different pitches.';
     transpose.setAttribute('aria-label', 'Transposable');
     transpose.setAttribute('aria-pressed', String(free));
   }
@@ -220,7 +220,7 @@ function syncPitchLock(row, lane, ref) {
   if (protect.dataset.locked !== String(locked)) {
     protect.dataset.locked = String(locked);
     protect.innerHTML = icon(locked ? 'lock' : 'unlock', 16);
-    protect.title = locked ? 'Reference locked: all instances are protected. Click to allow edits' : 'Lock reference: protect all instances from moving, editing and deletion';
+    protect.title = locked ? 'Unlock reference' : 'Lock reference';
     protect.setAttribute('aria-pressed', String(locked));
   }
 }

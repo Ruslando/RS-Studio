@@ -31,7 +31,7 @@ let t=0,pending=Promise.resolve();
 const send=async keepalive=>{const sent=[...dirty].map(k=>[k,ls.getItem(k)]);if(!sent.length)return;
 const change={set:Object.fromEntries(sent.filter(([,v])=>v!==null)),remove:sent.filter(([,v])=>v===null).map(([k])=>k)};
 const r=await fetch("/api/prefs",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(change),keepalive});
-if(!r.ok)throw new Error(`Could not save preferences (${r.status})`);
+if(!r.ok)throw new Error(`Cannot save the preferences (${r.status})`);
 for(const [k,v] of sent)if(ls.getItem(k)===v)dirty.delete(k);mark();};
 const save=()=>{clearTimeout(t);t=0;pending=pending.catch(()=>{}).then(()=>send(false));return pending;};
 window.cwFlushPreferences=()=>{window.cwSaveProjectView?.();window.cwSaveSplitView?.();return save();};
@@ -72,21 +72,21 @@ if(dirty.size)later();}catch(e){}})();</script>
               <span class="wo-icon" data-ui-icon="new" data-icon-size="18" aria-hidden="true"></span>
               <span class="wo-copy">
                 <span class="wo-title">New project</span>
-                <span class="wo-desc">Load an audio file &amp; separate stems</span>
+                <span class="wo-desc">Load an audio file and separate it</span>
               </span>
             </button>
             <button class="welcome-opt" id="welcomeOpen">
               <span class="wo-icon" data-ui-icon="folder" data-icon-size="18" aria-hidden="true"></span>
               <span class="wo-copy">
                 <span class="wo-title">Import project</span>
-                <span class="wo-desc">Open a .chart file into your library</span>
+                <span class="wo-desc">Open a .chart file</span>
               </span>
             </button>
             <button class="welcome-opt" id="welcomeGp">
               <span class="wo-icon" data-ui-icon="score" data-icon-size="18" aria-hidden="true"></span>
               <span class="wo-copy">
                 <span class="wo-title">Open Guitar Pro</span>
-                <span class="wo-desc">Start a project from a score, with or without audio</span>
+                <span class="wo-desc">Start a project from a score</span>
               </span>
             </button>
             <!-- The walkthrough lives here and not in the editor's Help menu,
@@ -172,7 +172,7 @@ if(dirty.size)later();}catch(e){}})();</script>
         </div>
         <div id="setupStepModels" class="sp-pane" hidden>
           <h2 class="setup-heading">Choose your models</h2>
-          <p class="sp-note">Download what you need now. You can get any model later from Settings → Components.</p>
+          <p class="sp-note">You can download more models later in Settings.</p>
           <div id="setupModels">
             <div class="section">
               <div class="section-head"><span>Audio separation</span></div>
@@ -300,7 +300,7 @@ if(dirty.size)later();}catch(e){}})();</script>
       </div>
     </div>
 <span class="sep-v"></span><div class="group workspace-controls"><button type="button" class="icon-btn" id="findRepeatsBtn"
-                  title="Compare the active layer's repeating passages" aria-label="Compare view" aria-pressed="false">
+                  title="Compare repeated passages" aria-label="Compare view" aria-pressed="false">
             <span data-ui-icon="compare" aria-hidden="true"></span>
           </button><button type="button" class="icon-btn" id="sidebarToggle" data-panel-toggle="sidebar" aria-expanded="true"
                   title="Hide layer sidebar" aria-label="Hide layer sidebar">
@@ -312,7 +312,7 @@ if(dirty.size)later();}catch(e){}})();</script>
                     title="Hide fretboard" aria-label="Hide fretboard">
               <span data-ui-icon="fretboard" aria-hidden="true"></span>
             </button><button type="button" class="icon-btn" id="splitViewToggle" aria-pressed="false"
-                    title="Split view: a second spectrogram pane" aria-label="Split view">
+                    title="Split view" aria-label="Split view">
               <span data-ui-icon="splitView" aria-hidden="true"></span>
             </button><button type="button" class="icon-btn" id="artifactsToggle" data-panel-toggle="artifacts" aria-controls="artifactsPanel" aria-expanded="true" aria-label="Hide artifacts" title="Hide artifacts"><span data-ui-icon="panelRight" aria-hidden="true"></span></button></div>
         </div>
@@ -355,10 +355,10 @@ if(dirty.size)later();}catch(e){}})();</script>
 <div id="playbackPanel" role="group" aria-label="Timeline overview">
 <div id="miniStrip">
             <div id="overviewWrap" class="overview" title="Overview">
-              <canvas id="overviewRuler" class="overview-ruler" tabindex="0" role="slider" aria-label="Overview playhead, seconds" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="Click or drag to set the playhead"></canvas>
+              <canvas id="overviewRuler" class="overview-ruler" tabindex="0" role="slider" aria-label="Overview playhead, seconds" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
               <div id="overviewTime" class="overview-time" hidden>
-                <button type="button" id="overviewTimeLabel" class="overview-time-label" title="Double-click to enter a time (mm:ss.sss or h:mm:ss.sss)">00:00.000</button>
-                <input id="overviewTimeInput" class="overview-time-input" type="text" aria-label="Seek to time: mm:ss or h:mm:ss, optional .sss milliseconds" placeholder="mm:ss or h:mm:ss" title="mm:ss or h:mm:ss, optionally .sss milliseconds. Enter to seek; Escape to cancel." spellcheck="false" autocomplete="off" hidden />
+                <button type="button" id="overviewTimeLabel" class="overview-time-label" title="Double-click to enter a time">00:00.000</button>
+                <input id="overviewTimeInput" class="overview-time-input" type="text" aria-label="Seek to time" placeholder="mm:ss or h:mm:ss" spellcheck="false" autocomplete="off" hidden />
               </div>
               <div id="minimapClip"><canvas id="minimap" class="overview-map"></canvas></div>
             </div>
@@ -387,7 +387,7 @@ if(dirty.size)later();}catch(e){}})();</script>
 
             <div id="spectrogramControls" role="group" aria-label="Spectrogram controls" hidden>
               <div class="stage-controls-head">
-                <button type="button" id="stageControlsDrag" class="icon-btn icon-btn--compact" aria-label="Move spectrogram controls; arrow keys choose an edge" title="Drag along the spectrogram edges"></button>
+                <button type="button" id="stageControlsDrag" class="icon-btn icon-btn--compact" aria-label="Move spectrogram controls. Arrow keys choose an edge." title="Hold to drag"></button>
                 <div id="stageControlsTabs" class="tabs" role="tablist" aria-label="Spectrogram controls">
                   <button type="button" class="tab" role="tab" id="stageTabSpectrogram" data-stage-tab="spectrogram" aria-controls="stagePaneSpectrogram">Spectrogram</button>
                   <button type="button" class="tab" role="tab" id="stageTabView" data-stage-tab="view" aria-controls="stagePaneView">View</button>
@@ -405,7 +405,7 @@ if(dirty.size)later();}catch(e){}})();</script>
                       <button type="button" class="menu-item" role="menuitemradio" aria-checked="true" data-channel="stereo">Stereo<span class="chkmark">✓</span></button>
                       <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-channel="left">Left<span class="chkmark"></span></button>
                       <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-channel="right">Right<span class="chkmark"></span></button>
-                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-channel="side" title="Side signal (left minus right): removes everything panned to the centre, keeps what differs between the speakers, e.g. double-tracked guitars.">Side<span class="chkmark"></span></button>
+                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-channel="side" title="Removes the centre of the stereo image">Side<span class="chkmark"></span></button>
                     </div>
                   </div>
                   <select id="stageChannel" aria-label="Displayed audio channel" hidden><option value="stereo">Stereo</option><option value="left">Left</option><option value="right">Right</option><option value="side">Side</option></select>
@@ -414,13 +414,13 @@ if(dirty.size)later();}catch(e){}})();</script>
                   <div class="menu-anchor" data-floating-menu>
                     <button type="button" id="stageViewButton" class="menu-btn btn--compact" aria-haspopup="menu" aria-expanded="false" aria-controls="stageViewMenu"><span id="stageViewLabel">CQT</span><span data-ui-icon="chevronDown" aria-hidden="true"></span></button>
                     <div id="stageViewMenu" class="menu-list" role="menu" aria-label="Spectrogram view" hidden>
-                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="true" data-view="fine" data-short="CQT" title="Energy per pitch: constant-Q transform with 3 rows per semitone. Shows bends, slides, vibrato and off-pitch notes."><span class="menu-item-text">Constant-Q transform<small class="menu-item-desc">Default view: displays sound energy</small></span><span class="chkmark">✓</span></button>
-                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-view="fundamental" data-short="HPS" title="Harmonic Product Spectrum: lights each note at its fundamental, even when an overtone is louder. Best for low and distorted notes."><span class="menu-item-text">Harmonic product spectrum<small class="menu-item-desc">Corrects octave errors: useful for low or distorted notes</small></span><span class="chkmark"></span></button>
-                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-view="contrast" data-short="SW" title="Spectral whitening: each pitch compared to its surroundings, so single notes stand out from the mix. Good all-rounder."><span class="menu-item-text">Spectral whitening<small class="menu-item-desc">Helps with notes in dense mixes</small></span><span class="chkmark"></span></button>
+                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="true" data-view="fine" data-short="CQT"><span class="menu-item-text">Constant-Q transform<small class="menu-item-desc">Shows the energy of each pitch</small></span><span class="chkmark">✓</span></button>
+                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-view="fundamental" data-short="HPS"><span class="menu-item-text">Harmonic product spectrum<small class="menu-item-desc">For low or distorted notes</small></span><span class="chkmark"></span></button>
+                      <button type="button" class="menu-item" role="menuitemradio" aria-checked="false" data-view="contrast" data-short="SW"><span class="menu-item-text">Spectral whitening<small class="menu-item-desc">For notes in a dense mix</small></span><span class="chkmark"></span></button>
                     </div>
                   </div>
                 </div>
-                <div class="stage-channel-row" title="Time-frequency reassignment: moves energy to where it actually comes from, so lines get thinner. Available for CQT and HPS."><span id="stageSharpLabel">Reassignment</span>
+                <div class="stage-channel-row" title="Makes the lines thinner"><span id="stageSharpLabel">Reassignment</span>
                   <input type="checkbox" id="stageSharp" aria-labelledby="stageSharpLabel" />
                 </div>
                 <label>Intensity min <input id="stageIntensityMin" type="range" min="0" max="100" step="1" value="0" data-ends="0|100%" aria-label="Minimum spectrogram intensity" /><output id="stageIntensityMinValue" for="stageIntensityMin">0%</output></label>
@@ -432,24 +432,24 @@ if(dirty.size)later();}catch(e){}})();</script>
                     <input type="range" id="zoomSlider" min="0" max="22" step="1" value="8" title="Zoom" />
                     <button id="zoomIn" class="icon" title="Zoom in (+ / Ctrl+scroll)" aria-label="Zoom in"><span data-ui-icon="plus" aria-hidden="true"></span></button>
                     <span id="zoomVal" class="zval">100%</span>
-                    <button id="zoomReset" class="icon" title="Fit (press 0)" aria-label="Fit">
+                    <button id="zoomReset" class="icon" title="Fit (0)" aria-label="Fit">
                       <span data-ui-icon="fit" aria-hidden="true"></span>
                     </button>
                   </div></div>
-                  <div class="stage-channel-row" title="The silence the Rocksmith export puts in front of the song, shown before its start. It is always at least ten seconds, and never shorter than two measures for the count-in."><span id="stageLeadInLabel">Leading silence</span>
+                  <div class="stage-channel-row" title="Silence that the Rocksmith export adds before the song"><span id="stageLeadInLabel">Leading silence</span>
                     <input type="checkbox" id="stageLeadIn" aria-labelledby="stageLeadInLabel" />
                   </div>
                 </div>
                 <div id="stagePaneDraw" class="stage-pane" role="tabpanel" aria-labelledby="stageTabDraw" hidden>
                   <div class="stage-channel-row"><label class="chk"><input type="checkbox" id="quickTraceSnap" checked /> Snap to pitch</label><span class="kbd" id="quickTraceSnapKey"></span></div>
                   <div class="stage-channel-row"><span>Range</span><select id="quickTraceRange" class="trace-range-ctl" aria-label="Drawing search range"><option value="1">±1</option><option value="2" selected>±2</option><option value="3">±3</option></select></div>
-                  <label title="How bright the spectrogram must be for a drawn note to snap to it. While you use the slider, the stage shows in green what passes.">Snap threshold <input type="range" id="quickTraceThreshold" class="trace-heat-ctl" min="0" max="100" step="1" value="18" data-ends="0|100%" aria-label="Snap threshold" /><output class="trace-thresh-val" for="quickTraceThreshold">18%</output></label>
+                  <label title="Minimum brightness for a note to snap">Snap threshold <input type="range" id="quickTraceThreshold" class="trace-heat-ctl" min="0" max="100" step="1" value="18" data-ends="0|100%" aria-label="Snap threshold" /><output class="trace-thresh-val" for="quickTraceThreshold">18%</output></label>
                 </div>
                 <!-- Split view settings (split-view.js); the tab shows while the split is open. -->
                 <div id="stagePaneSplit" class="stage-pane" role="tabpanel" aria-labelledby="stageTabSplit" hidden>
                   <div class="stage-channel-row"><span>Layout</span><select id="splitLayout" aria-label="Split layout"><option value="columns">Side by side</option><option value="rows">Stacked</option></select></div>
-                  <div class="stage-channel-row" title="Independent: each pane keeps its own playhead. Linked: both play and move together, each at its own position. Synced: one playhead for both."><span>Playheads</span><select id="splitMode" aria-label="Playheads"><option value="free">Independent</option><option value="link">Linked</option><option value="sync">Synced</option></select></div>
-                  <div class="stage-channel-row" title="Both panes share zoom and pitch range"><label class="chk"><input type="checkbox" id="splitSyncView" /> Sync view</label></div>
+                  <div class="stage-channel-row"><span>Playheads</span><select id="splitMode" aria-label="Playheads"><option value="free">Independent</option><option value="link">Linked</option><option value="sync">Synced</option></select></div>
+                  <div class="stage-channel-row" title="Same zoom and pitch range"><label class="chk"><input type="checkbox" id="splitSyncView" /> Sync view</label></div>
                 </div>
               </div>
               <span id="stageChannelStatus" role="status"></span>
@@ -462,10 +462,10 @@ if(dirty.size)later();}catch(e){}})();</script>
               <button type="button" id="matchAsRef" class="btn--compact primary" title="Paste as reference" hidden>Paste as reference</button>
             </nav>
             <nav id="repeatNavigator" aria-label="Compare view navigation" hidden>
-              <button type="button" id="repeatDrag" aria-label="Move compare toolbar" title="Drag to move compare toolbar"></button>
+              <button type="button" id="repeatDrag" aria-label="Move compare toolbar" title="Hold to drag"></button>
               <div id="repeatModeGroup" class="repeat-nav-group repeat-shared" role="group" aria-label="Grouping mode">
                 <span>Grouping</span>
-                <select id="repeatMode" aria-label="Grouping mode" title="Fine: strict recurring cores. Balanced: whole passages split by recurring versions. Whole: complete passages together.">
+                <select id="repeatMode" aria-label="Grouping mode" title="Size of the compared passages">
                   <option value="fine">Fine</option>
                   <option value="balanced">Balanced</option>
                   <option value="whole">Whole</option>
@@ -491,7 +491,7 @@ if(dirty.size)later();}catch(e){}})();</script>
                 <select id="repeatChangePosition" aria-label="Changed note"></select>
                 <button type="button" id="repeatChangeNext" aria-label="Next difference" title="Next difference">›</button>
               </div>
-              <button type="button" id="repeatModeBtn" class="icon-btn repeat-shared" aria-haspopup="true" aria-expanded="false" aria-label="Grouping" title="Grouping: Fine, Balanced or Whole"><span data-ui-icon="settings" data-icon-size="15" aria-hidden="true"></span></button>
+              <button type="button" id="repeatModeBtn" class="icon-btn repeat-shared" aria-haspopup="true" aria-expanded="false" aria-label="Grouping" title="Grouping"><span data-ui-icon="settings" data-icon-size="15" aria-hidden="true"></span></button>
               <button type="button" id="repeatClose" class="repeat-shared" aria-label="Close compare view" title="Close compare view">×</button>
               <section id="repeatHover" role="dialog" aria-label="Note comparison" hidden>
                 <div class="rh-head">
@@ -506,7 +506,7 @@ if(dirty.size)later();}catch(e){}})();</script>
               </section>
             </nav>
             <canvas id="rulerRight" aria-label="Right pitch scale"></canvas>
-            <button type="button" id="projectStartHandle" class="splitter splitter--x timeline-start" aria-label="Project start: move entire project" hidden>
+            <button type="button" id="projectStartHandle" class="splitter splitter--x timeline-start" aria-label="Move the project" hidden>
               <svg class="splitter-dots" width="5" height="26" viewBox="0 0 5 26" fill="none" aria-hidden="true"><circle cx="2.5" cy="5" r="1.4" fill="currentColor"/><circle cx="2.5" cy="13" r="1.4" fill="currentColor"/><circle cx="2.5" cy="21" r="1.4" fill="currentColor"/></svg>
               <output class="timeline-start-position" hidden></output>
             </button>
@@ -521,7 +521,7 @@ if(dirty.size)later();}catch(e){}})();</script>
           <div id="splitHead0" class="split-head" hidden><span class="pane-badge" title="View 1">1</span><label>Audio <select aria-label="Left pane audio layer"></select></label><label>Layer <select aria-label="Left pane editing layer"></select></label></div>
           <!-- Reviewing repeats, the rail replaces both headers: each pane's instance on its
                own side, what both panes share (audio, layer, group, difference) in the middle. -->
-          <div id="splitRail" class="split-rail" hidden><div id="splitRailZone0" class="rail-zone"></div><div id="splitRailCenter" class="rail-center"><label title="The audio both panes play">Audio <select id="splitSharedStem" aria-label="Audio for both panes"></select></label><label title="The layer both panes review">Layer <select id="splitSharedLane" aria-label="Layer for both panes"></select></label></div><div id="splitRailZone1" class="rail-zone"></div></div>
+          <div id="splitRail" class="split-rail" hidden><div id="splitRailZone0" class="rail-zone"></div><div id="splitRailCenter" class="rail-center"><label>Audio <select id="splitSharedStem" aria-label="Audio for both panes"></select></label><label>Layer <select id="splitSharedLane" aria-label="Layer for both panes"></select></label></div><div id="splitRailZone1" class="rail-zone"></div></div>
           <div id="splitDivider" class="splitter splitter--x" aria-hidden="true" hidden><svg class="splitter-dots" width="5" height="26" viewBox="0 0 5 26" fill="none"><circle cx="2.5" cy="5" r="1.4" fill="currentColor"/><circle cx="2.5" cy="13" r="1.4" fill="currentColor"/><circle cx="2.5" cy="21" r="1.4" fill="currentColor"/></svg></div>
           <div id="splitDividerY" class="splitter splitter--y" aria-hidden="true" hidden><svg class="splitter-dots" width="26" height="5" viewBox="0 0 26 5" fill="none"><circle cx="5" cy="2.5" r="1.4" fill="currentColor"/><circle cx="13" cy="2.5" r="1.4" fill="currentColor"/><circle cx="21" cy="2.5" r="1.4" fill="currentColor"/></svg></div>
           <div id="splitHead1" class="split-head" hidden><span class="pane-badge" title="View 2">2</span><label>Audio <select aria-label="Right pane audio layer"></select></label><label>Layer <select aria-label="Right pane editing layer"></select></label></div>
@@ -544,7 +544,7 @@ if(dirty.size)later();}catch(e){}})();</script>
             <div id="fretboardStage">
               <div id="fretboardLive">
                 <span id="fretboardWarning" role="status" hidden></span>
-                <canvas id="fretboard" title="Hover a fretted note and type 0–4 to assign its finger (0 = thumb). Delete or Backspace restores automatic fingering."></canvas>
+                <canvas id="fretboard" title="Hover a note and press 0–4 to set the finger (0 = thumb)"></canvas>
                 <div id="fretboardHandPositions" role="radiogroup" aria-label="Hand position" hidden></div>
                 <span id="fretboardResetStatus" role="status" hidden></span>
                 <!-- The wait names itself. A spinner alone says "not yet" but not what
@@ -565,11 +565,11 @@ if(dirty.size)later();}catch(e){}})();</script>
               <div id="fretboardChordField">
                 <span class="label" id="fretboardChordLabel">Name</span>
                 <input type="text" id="fretboardChordInput" maxlength="31" aria-labelledby="fretboardChordLabel" spellcheck="false">
-                <button type="button" id="fretboardChordAuto" class="btn btn--compact" title="Use the automatic name" hidden>Auto</button>
+                <button type="button" id="fretboardChordAuto" class="btn btn--compact" hidden>Auto</button>
               </div>
               </div>
               <button type="button" id="fretboardShowAnyway" class="btn btn--compact" hidden
-                      title="Show the available shape despite the fingering warning">Show anyway</button>
+                     >Show anyway</button>
               <!-- Fingering controls are visible only in edit mode. -->
               <div id="fretboardPin" role="group" aria-label="Fingering" hidden>
                 <div id="fretboardShapeActions" role="group" aria-label="Shape">
@@ -586,9 +586,9 @@ if(dirty.size)later();}catch(e){}})();</script>
                 <button type="button" id="fretboardShape" class="btn btn--compact" aria-pressed="false" hidden
                         title="Place every note of the chord by hand">Assign custom grip</button>
                 <button type="button" id="fretboardFingerReset" class="btn btn--compact" hidden
-                        title="Give this note or chord the automatic fingers back">Reset fingering</button>
+                       >Reset fingering</button>
                 <button type="button" id="fretboardApply" class="btn btn--compact btn--primary" hidden>Done</button>
-                <label class="chk" title="Show the other grips on the board as rings and boxes"><input type="checkbox" id="fretboardGripsShown" checked /> Show grips</label>
+                <label class="chk" title="Show other grips"><input type="checkbox" id="fretboardGripsShown" checked /> Show grips</label>
                 </div>
                 <div id="fretboardInfluence" role="group" aria-label="Override">
                 <label class="chk" id="fretboardSuggestionLabel" hidden><input type="checkbox" id="fretboardSuggestion" /> Show suggestion</label>
@@ -659,10 +659,10 @@ if(dirty.size)later();}catch(e){}})();</script>
       <label class="field-group block"><span class="label">Note layer</span>
         <select id="detectLayerSelect"></select>
       </label>
-      <label class="field-group block"><span class="label">Model <span class="info" role="img" tabindex="0" title="Detection model" aria-label="Detection model">i</span></span>
+      <label class="field-group block"><span class="label">Model</span>
         <select id="detectModel"></select>
       </label>
-      <div class="field-group block"><span class="label">Range <span class="info" role="img" tabindex="0" title="Hold Alt and drag on the spectrogram to detect only that part of the song." aria-label="Hold Alt and drag on the spectrogram to detect only that part of the song.">i</span></span>
+      <div class="field-group block"><span class="label">Range <span class="info" role="img" tabindex="0" title="Alt-drag on the spectrogram to set a range" aria-label="Alt-drag on the spectrogram to set a range">i</span></span>
         <label class="chk"><input type="checkbox" id="detectWhole" checked /> Whole song</label>
       </div>
       <div class="field-group block"><span class="label">From</span>
@@ -749,7 +749,7 @@ if(dirty.size)later();}catch(e){}})();</script>
     </div>
     <div class="dp-body">
       <label class="field-group block"><span class="label">Section
-        <span id="sectionMarkerHelpIcon" class="info" role="img" tabindex="0" title="What the section is used for in the exported chart." aria-label="What the section is used for in the exported chart.">i</span></span>
+        <span id="sectionMarkerHelpIcon" class="info" role="img" tabindex="0">i</span></span>
         <select id="sectionMarkerKind"></select>
       </label>
       <label class="field-group block" id="sectionMarkerNameWrap" hidden>Custom Guitar Pro name
@@ -758,7 +758,7 @@ if(dirty.size)later();}catch(e){}})();</script>
       <label class="field-group block" id="sectionMarkerTypeWrap" hidden>Standard section type
         <select id="sectionMarkerType"></select>
       </label>
-      <label class="field-group block"><span class="label">Position <span class="info" role="img" tabindex="0" title="Positions snap to the note grid." aria-label="Positions snap to the note grid.">i</span></span>
+      <label class="field-group block"><span class="label">Position</span>
         <span class="pop-field"><input type="number" id="sectionMarkerTime" min="0" step="0.01" /><span class="pop-unit">s</span></span>
       </label>
     </div>
@@ -778,13 +778,13 @@ if(dirty.size)later();}catch(e){}})();</script>
       </span>
     </div>
     <div class="dp-body">
-      <label class="field-group block"><span class="label">Position <span class="info" role="img" tabindex="0" title="A phrase boundary is per note layer and snaps to the note grid." aria-label="A phrase boundary is per note layer and snaps to the note grid.">i</span></span>
+      <label class="field-group block"><span class="label">Position</span>
         <span class="pop-field"><input type="number" id="phraseMarkerTime" min="0" step="0.01" /><span class="pop-unit">s</span></span>
       </label>
-      <label class="field-group block"><span class="label">Name <span class="info" role="img" tabindex="0" title="Phrases with the same name are one phrase in Rocksmith, leveled and scored together. Letters and digits only. Empty: the phrase is its own (p1, p2 …). A boundary on a section's start names that section's phrase." aria-label="Phrases with the same name are one phrase in Rocksmith, leveled and scored together. Letters and digits only. Empty: the phrase is its own. A boundary on a section's start names that section's phrase.">i</span></span>
+      <label class="field-group block"><span class="label">Name <span class="info" role="img" tabindex="0" title="Phrases with the same name share difficulty and score. Letters and digits only." aria-label="Phrases with the same name share difficulty and score. Letters and digits only.">i</span></span>
         <input type="text" id="phraseMarkerName" maxlength="32" placeholder="Own phrase" spellcheck="false" autocomplete="off" />
       </label>
-      <label class="chk" title="Written into the Rocksmith file. Whether the game shows it is not confirmed."><input type="checkbox" id="phraseMarkerSolo" /> Solo phrase</label>
+      <label class="chk"><input type="checkbox" id="phraseMarkerSolo" /> Solo phrase</label>
     </div>
   </div>
 
@@ -799,7 +799,7 @@ if(dirty.size)later();}catch(e){}})();</script>
       </span>
     </div>
     <div class="dp-body">
-      <label class="field-group block"><span class="label">Event <span class="info" role="img" tabindex="0" title="What the Rocksmith crowd does. The export adds a crowd speed on the first beat, intro applause after the first note and outro applause at the end. Setting one of these kinds here replaces the export's of that kind. Intro and outro applause last until the next Applause end." aria-label="What the Rocksmith crowd does. The export adds a crowd speed on the first beat, intro applause after the first note and outro applause at the end. Setting one of these kinds here replaces the export's of that kind. Intro and outro applause last until the next Applause end.">i</span></span>
+      <label class="field-group block"><span class="label">Event <span class="info" role="img" tabindex="0" title="Crowd reaction in Rocksmith. Replaces the automatic event of the same kind." aria-label="Crowd reaction in Rocksmith. Replaces the automatic event of the same kind.">i</span></span>
         <select id="crowdEventCode"></select>
       </label>
       <label class="field-group block"><span class="label">Position</span>
@@ -844,7 +844,7 @@ if(dirty.size)later();}catch(e){}})();</script>
           <button type="button" id="toneMarkerEditPreset" class="icon-btn icon-btn--compact" title="Open Tone Designer" aria-label="Open Tone Designer"><span data-ui-icon="settings" data-icon-size="14" aria-hidden="true"></span></button>
         </div>
       </div>
-      <label class="field-group block"><span class="label">Position <span class="info" role="img" tabindex="0" title="A tone switch is per note layer and snaps to the note grid." aria-label="A tone switch is per note layer and snaps to the note grid.">i</span></span>
+      <label class="field-group block"><span class="label">Position</span>
         <span class="pop-field"><input type="number" id="toneMarkerTime" min="0" step="0.01" /><span class="pop-unit">s</span></span>
       </label>
     </div>
@@ -872,7 +872,7 @@ if(dirty.size)later();}catch(e){}})();</script>
             <div class="section-head"><span>Identity</span></div>
             <div class="field-pair">
               <label class="field-group block">Name
-                <span class="name-swatch"><input type="text" id="layerName" maxlength="80" title="Note layer name" /><input type="color" id="layerColor" title="Note layer color" /></span>
+                <span class="name-swatch"><input type="text" id="layerName" maxlength="80" /><input type="color" id="layerColor" /></span>
               </label>
             </div>
           </div>
@@ -880,7 +880,7 @@ if(dirty.size)later();}catch(e){}})();</script>
           <div class="section">
             <div class="section-head"><span>Playback</span></div>
             <label class="field-slider layer-volume-control"><span class="label">Volume</span>
-              <input type="range" id="layerVolume" min="0" max="100" step="1" value="100" title="Note layer playback volume" />
+              <input type="range" id="layerVolume" min="0" max="100" step="1" value="100" />
               <span id="layerVolumeValue" class="ro">100%</span>
             </label>
           </div>
@@ -890,20 +890,20 @@ if(dirty.size)later();}catch(e){}})();</script>
             <!-- The instrument picks the neck the fretboard draws, the default tuning
                  and the sound. Volume sits above. -->
             <div class="field-pair">
-            <label class="field-group block"><span class="label">Instrument <span class="info" role="img" tabindex="0" title="Sets the fretboard, the string count, the default tuning and the sound" aria-label="Sets the fretboard, the string count, the default tuning and the sound">i</span></span>
+            <label class="field-group block"><span class="label">Instrument</span>
               <select id="layerInstr"></select>
             </label>
-            <label class="field-group block"><span class="label">Tuning <span class="info" role="img" tabindex="0" title="String tuning used for the tab" aria-label="String tuning used for the tab">i</span></span>
+            <label class="field-group block"><span class="label">Tuning</span>
               <select id="layerTun"></select>
             </label>
             </div>
             <div class="field-pair">
-            <label class="field-group block"><span class="label">Capo <span class="info" role="img" tabindex="0" title="Capo fret. Tab frets count from the capo, as in Guitar Pro; changing it keeps each note on its string" aria-label="Capo fret. Tab frets count from the capo, as in Guitar Pro; changing it keeps each note on its string">i</span></span>
+            <label class="field-group block"><span class="label">Capo <span class="info" role="img" tabindex="0" title="Fret numbers count from the capo" aria-label="Fret numbers count from the capo">i</span></span>
               <select id="layerCapo"></select>
             </label>
             <!-- The paragraph that used to explain this checkbox is its tooltip
                  now (rule 24): a sentence a control needs belongs to that control. -->
-            <label class="field-group block"><span class="label">Rocksmith arrangement <span class="info" role="img" tabindex="0" title="This note layer's role in a Rocksmith export. Each role can be used once; None excludes the layer from tablature." aria-label="This note layer's role in a Rocksmith export. Each role can be used once; None excludes the layer from tablature.">i</span></span>
+            <label class="field-group block"><span class="label">Rocksmith arrangement <span class="info" role="img" tabindex="0" title="Each role can be used once. None: no tablature." aria-label="Each role can be used once. None: no tablature.">i</span></span>
               <select id="layerArrangement">
                 <option value="none">None</option>
                 <option value="lead">Lead</option>
@@ -920,17 +920,17 @@ if(dirty.size)later();}catch(e){}})();</script>
             </div>
             <div class="field-pair">
             <div class="field-group block is-narrow">
-              <span class="label"><label for="layerScrollSpeed">Scroll speed</label> <span class="info" role="img" tabindex="0" title="How fast the notes come toward you in Rocksmith. Lower is faster; 1.3 is the usual." aria-label="How fast the notes come toward you in Rocksmith. Lower is faster; 1.3 is the usual.">i</span></span>
+              <span class="label"><label for="layerScrollSpeed">Scroll speed</label> <span class="info" role="img" tabindex="0" title="Lower is faster. Default: 1.3" aria-label="Lower is faster. Default: 1.3">i</span></span>
               <span class="stepper"><input type="number" id="layerScrollSpeed" class="num-4" min="0.5" max="5" step="0.1" value="1.3" data-stepper="joined" /></span>
             </div>
             </div>
-            <label class="chk" hidden><input type="checkbox" id="layerBassPicked" /> Picked bass <span class="info" role="img" tabindex="0" title="Rocksmith marks this bass arrangement as played with a pick instead of fingers." aria-label="Rocksmith marks this bass arrangement as played with a pick instead of fingers.">i</span></label>
+            <label class="chk" hidden><input type="checkbox" id="layerBassPicked" /> Picked bass</label>
           </div>
 
           <div class="section" id="layerTiming">
             <div class="section-head"><span>Timing</span></div>
-            <label class="chk"><input type="checkbox" id="layerOwnTempo" /> Own tempo <span class="info" role="img" tabindex="0" title="Off: this layer follows the song&#39;s tempo, meter and bars, and changing them changes every layer that follows the song. On: this layer has its own, for a part in another tempo or meter." aria-label="Off: this layer follows the song&#39;s tempo, meter and bars, and changing them changes every layer that follows the song. On: this layer has its own, for a part in another tempo or meter.">i</span></label>
-            <label class="chk"><input type="checkbox" id="layerOwnSections" /> Own sections <span class="info" role="img" tabindex="0" title="Off: this layer follows the song&#39;s sections. On: this layer has its own sections, for an arrangement split differently." aria-label="Off: this layer follows the song&#39;s sections. On: this layer has its own sections, for an arrangement split differently.">i</span></label>
+            <label class="chk"><input type="checkbox" id="layerOwnTempo" /> Own tempo <span class="info" role="img" tabindex="0" title="On: this layer has its own tempo and meter. Off: it follows the song." aria-label="On: this layer has its own tempo and meter. Off: it follows the song.">i</span></label>
+            <label class="chk"><input type="checkbox" id="layerOwnSections" /> Own sections <span class="info" role="img" tabindex="0" title="On: this layer has its own sections. Off: it follows the song." aria-label="On: this layer has its own sections. Off: it follows the song.">i</span></label>
           </div>
 
         </div>
@@ -966,10 +966,10 @@ if(dirty.size)later();}catch(e){}})();</script>
       <div class="dialog-body">
         <div class="sp-pane" id="spStem">
           <label class="field-group block">Name
-            <input type="text" id="stemSettNameInput" maxlength="80" title="Audio source name" />
+            <input type="text" id="stemSettNameInput" maxlength="80" />
           </label>
           <label class="field-slider layer-volume-control"><span class="label">Volume</span>
-            <input type="range" id="stemVolume" min="0" max="100" step="1" value="100" title="Audio layer playback volume" />
+            <input type="range" id="stemVolume" min="0" max="100" step="1" value="100" />
             <span id="stemVolumeValue" class="ro">100%</span>
           </label>
           <div class="field-group block">
@@ -1021,7 +1021,7 @@ if(dirty.size)later();}catch(e){}})();</script>
             <label class="sound-form-label" for="soundName">Name</label>
             <div class="sound-form-field">
               <input id="soundName" type="text" maxlength="80" />
-              <div class="field-slider sound-volume"><span class="sound-form-label">Volume</span><input id="soundVolume" type="range" min="-12" max="36" step="0.1" /><input id="soundVolumeNumber" type="number" min="-12" max="36" step="any" aria-label="Tone volume value" title="DLC Builder volume scale. Higher values are louder; negative values retain older prototype presets." /><span class="sound-unit">dB</span></div>
+              <div class="field-slider sound-volume"><span class="sound-form-label">Volume</span><input id="soundVolume" type="range" min="-12" max="36" step="0.1" /><input id="soundVolumeNumber" type="number" min="-12" max="36" step="any" aria-label="Tone volume value" /><span class="sound-unit">dB</span></div>
             </div>
             <span class="sound-form-label">Description</span>
             <div class="sound-form-field">
@@ -1094,7 +1094,7 @@ if(dirty.size)later();}catch(e){}})();</script>
           <label class="field-group block" id="subdivCustomWrap" hidden style="display:none">Custom (per beat)
             <input type="number" id="subdivCustom" min="1" max="64" step="1" value="2" />
           </label>
-          <label class="field-group block" title="Where beat 1 starts (trims leading silence, in seconds)" hidden>Offset (s)
+          <label class="field-group block" title="Time of the first beat, in seconds" hidden>Offset (s)
             <input type="number" id="offset" step="0.001" value="0" />
           </label>
         </div>
@@ -1121,22 +1121,22 @@ if(dirty.size)later();}catch(e){}})();</script>
               <div class="preview-choices">
                 <label class="preview-choice">
                   <span><input type="radio" name="playbackScrollMode" value="page" checked /> Page</span>
-                  <canvas id="timelineScrollPreview" data-scroll-preview="page" role="img" aria-label="Page scrolling: the view jumps when the playhead reaches the edge"></canvas>
+                  <canvas id="timelineScrollPreview" data-scroll-preview="page" role="img" aria-label="The view moves one page at a time"></canvas>
                 </label>
                 <label class="preview-choice">
                   <span><input type="radio" name="playbackScrollMode" value="follow" /> Follow</span>
-                  <canvas id="timelineScrollPreviewFollow" data-scroll-preview="follow" role="img" aria-label="Follow scrolling: the playhead stays near the left edge"></canvas>
+                  <canvas id="timelineScrollPreviewFollow" data-scroll-preview="follow" role="img" aria-label="The view follows the playhead"></canvas>
                 </label>
               </div>
             </fieldset>
             <fieldset class="editor-subsection">
               <legend>Note appearance</legend>
-              <canvas id="noteAppearancePreview" class="editor-preview note-appearance-preview" tabindex="0" role="img" aria-label="Note appearance preview. Hover a note to see hover-only labels."></canvas>
+              <canvas id="noteAppearancePreview" class="editor-preview note-appearance-preview" tabindex="0" role="img" aria-label="Note appearance preview"></canvas>
               <div class="note-appearance-options">
               <label class="field-group"><span class="label">Note name</span><select id="spectrogramNoteNames"><option value="off">Off</option><option value="always" selected>Always</option><option value="hover">On hover</option></select></label>
               <label class="field-group"><span class="label">Finger position</span><select id="spectrogramPositions"><option value="off">Off</option><option value="always" selected>Always</option><option value="hover">On hover</option></select></label>
               <label class="field-group"><span class="label">Effects</span><select id="spectrogramEffects"><option value="off">Off</option><option value="always" selected>Always</option><option value="hover">On hover</option></select></label>
-              <label class="field-group"><span class="label">Sustain tails</span><select id="spectrogramTails"><option value="off">Off</option><option value="on" selected>On</option><option value="always">With lengths (debug)</option></select></label>
+              <label class="field-group"><span class="label">Sustain tails</span><select id="spectrogramTails"><option value="off">Off</option><option value="on" selected>On</option></select></label>
               </div>
               <label class="field-slider"><span class="label">Font size</span><input id="noteLabelSize" type="range" min="10" max="16" step="1" value="12" aria-label="Note label font size" /><output class="ro" id="noteLabelSizeValue" for="noteLabelSize">12 px</output></label>
             </fieldset>
@@ -1145,8 +1145,8 @@ if(dirty.size)later();}catch(e){}})();</script>
             <!-- Rule 27: Range only qualifies Snap to pitch, so it rides on that
                  line rather than pretending to be a peer. -->
             <div class="field-inline">
-              <label class="chk"><input type="checkbox" id="traceSnapM" checked /> Snap to pitch <span class="info" role="img" tabindex="0" title="On: snap traced notes to the brightest nearby spectrogram pitch. Off: draw notes exactly where you trace, ignoring the spectrogram." aria-label="On: snap traced notes to the brightest nearby spectrogram pitch. Off: draw notes exactly where you trace, ignoring the spectrogram.">i</span></label>
-              <label class="field-group"><span class="label">Range <span class="info" role="img" tabindex="0" title="How many semitones above/below the drawn line to search" aria-label="How many semitones above/below the drawn line to search">i</span></span>
+              <label class="chk"><input type="checkbox" id="traceSnapM" checked /> Snap to pitch <span class="info" role="img" tabindex="0" title="Snaps drawn notes to the brightest pitch" aria-label="Snaps drawn notes to the brightest pitch">i</span></label>
+              <label class="field-group"><span class="label">Range <span class="info" role="img" tabindex="0" title="Search range in semitones" aria-label="Search range in semitones">i</span></span>
                 <select id="traceRangeM" class="trace-range-ctl">
                   <option value="1">±1</option>
                   <option value="2" selected>±2</option>
@@ -1160,7 +1160,7 @@ if(dirty.size)later();}catch(e){}})();</script>
           <section class="sound-section" id="fretboardSettings" data-section="fretboard">
             <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="editorSectionFretboard"><span class="sound-section-title">Fretboard</span></button>
             <div class="sound-section-body" id="editorSectionFretboard"><div class="sound-section-inner">
-            <canvas id="fretboardSettingsPreview" class="editor-preview fretboard-settings-preview" tabindex="0" role="img" aria-label="Fretboard preview with the current label, string order, capo and onion skin settings."></canvas>
+            <canvas id="fretboardSettingsPreview" class="editor-preview fretboard-settings-preview" tabindex="0" role="img" aria-label="Fretboard preview"></canvas>
             <div class="fretboard-settings-groups">
             <fieldset class="fretboard-label-setting">
               <legend>Note labels</legend>
@@ -1177,7 +1177,7 @@ if(dirty.size)later();}catch(e){}})();</script>
                 <option value="low-top">Lowest string at the top</option>
               </select>
             </label>
-            <label class="field-group block"><span class="label">Fret numbers <span class="info" role="img" tabindex="0" title="Which fret numbers the fretboard shows on a layer with a capo. The tab always counts from the capo." aria-label="Which fret numbers the fretboard shows on a layer with a capo. The tab always counts from the capo.">i</span></span>
+            <label class="field-group block"><span class="label">Fret numbers</span>
               <select id="fretNumbering">
                 <option value="capo">Count from the capo</option>
                 <option value="nut">Count from the nut</option>
@@ -1190,11 +1190,11 @@ if(dirty.size)later();}catch(e){}})();</script>
             <fieldset class="editor-subsection fretboard-onion-setting">
               <legend>Onion skin</legend>
             <label class="chk"><input type="checkbox" id="fretboardOnionEnabled" /> Enable onion skinning</label>
-            <label class="field-slider"><span class="label">Previous chord <span class="info" role="img" tabindex="0" title="How strongly the fretboard ghosts the chord before the one being played. 0 turns it off." aria-label="How strongly the fretboard ghosts the chord before the one being played. 0 turns it off.">i</span></span>
+            <label class="field-slider"><span class="label">Previous chord <span class="info" role="img" tabindex="0" title="Opacity of the previous chord" aria-label="Opacity of the previous chord">i</span></span>
               <input type="range" id="onionAlphaPrev" min="0" max="100" step="1" value="35" />
               <span id="onionAlphaPrevValue" class="ro">35%</span>
             </label>
-            <label class="field-slider"><span class="label">Next chord <span class="info" role="img" tabindex="0" title="How strongly the fretboard ghosts the chord after the one being played. 0 turns it off." aria-label="How strongly the fretboard ghosts the chord after the one being played. 0 turns it off.">i</span></span>
+            <label class="field-slider"><span class="label">Next chord <span class="info" role="img" tabindex="0" title="Opacity of the next chord" aria-label="Opacity of the next chord">i</span></span>
               <input type="range" id="onionAlphaNext" min="0" max="100" step="1" value="35" />
               <span id="onionAlphaNextValue" class="ro">35%</span>
             </label>
@@ -1206,7 +1206,7 @@ if(dirty.size)later();}catch(e){}})();</script>
         <!-- Appearance: system / dark / light theme selector (persisted across runs). -->
         <div class="sp-pane" id="spAppearance" hidden><div class="pane-intro"><h2>Appearance</h2></div>
           <fieldset class="preview-setting">
-            <legend>Theme <span class="info" role="img" tabindex="0" title="The spectrogram stays dark in every theme — its colours are analysis data, not decoration." aria-label="The spectrogram stays dark in every theme — its colours are analysis data, not decoration.">i</span></legend>
+            <legend>Theme</legend>
           <div class="preview-choices theme-choices">
             <label class="preview-choice">
               <span><input type="radio" name="theme" value="system" checked /> System</span>
@@ -1222,7 +1222,7 @@ if(dirty.size)later();}catch(e){}})();</script>
             </label>
           </div>
           </fieldset>
-          <label class="field-slider"><span class="label">Interface scale <span class="info" role="img" tabindex="0" title="Scales the whole interface. 1x is the default size; larger values need a larger window." aria-label="Scales the whole interface. 1x is the default size; larger values need a larger window.">i</span></span><input id="uiScale" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Interface scale" /><output class="ro" id="uiScaleValue" for="uiScale">1x</output></label>
+          <label class="field-slider"><span class="label">Interface scale</span><input id="uiScale" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Interface scale" /><output class="ro" id="uiScaleValue" for="uiScale">1x</output></label>
         </div>
         <!-- Models: what the separators and detectors actually run on. Rule 21's
              form sub-list — each row carries its own controls and the group
@@ -1310,7 +1310,7 @@ if(dirty.size)later();}catch(e){}})();</script>
         <!-- The Rocksmith export window starts from these, for every project, and
              saves what it exported with back here. -->
         <div class="sp-pane" id="spExport" hidden><div class="pane-intro"><h2>Rocksmith export</h2></div>
-          <label class="field-group block" title="Your name as the package's author, shown by CustomsForge Song Manager.">Author
+          <label class="field-group block">Author
             <input type="text" id="setRsAuthor" maxlength="100" autocomplete="name" />
           </label>
           <label class="chk"><input type="checkbox" id="setRsMac" /> Include Mac</label>
@@ -1475,7 +1475,7 @@ if(dirty.size)later();}catch(e){}})();</script>
       <div class="dialog-body"><p id="confirmMsg" class="confirm-msg"></p></div>
       <div class="dialog-footer">
         <div class="dialog-actions">
-          <button type="button" id="confirmAppend" title="Add new attacks without duplicating existing notes">Add new notes</button>
+          <button type="button" id="confirmAppend" title="Keeps the existing notes">Add new notes</button>
           <button type="button" id="confirmReplace" class="primary">Replace</button>
         </div>
       </div>
@@ -1557,7 +1557,7 @@ if(dirty.size)later();}catch(e){}})();</script>
                are selected for Windows or Linux when this dialog opens. -->
           <div id="rsWwiseWarn" class="rs-wwise rs-wide" hidden>
             <span class="dot dot--warn"></span>
-            <span class="rs-wwise-text">Wwise isn't installed. Rocksmith audio can't be converted without it.</span>
+            <span class="rs-wwise-text">Install Wwise to export audio.</span>
             <a class="rs-wwise-get" id="rsWwiseGet" href="https://www.audiokinetic.com/download/" target="_blank" rel="noopener noreferrer">Get Wwise</a>
           </div>
           <div class="section">
@@ -1592,7 +1592,7 @@ if(dirty.size)later();}catch(e){}})();</script>
               <input type="number" id="rsYear" class="num-4" min="1000" max="9999" step="1" placeholder="YYYY" />
             </label>
           </div>
-          <label class="chk"><input type="checkbox" id="rsJapanese" /> Japanese title and artist <span class="info" role="img" tabindex="0" title="Names Rocksmith shows instead when the game language is Japanese, as DLC Builder's Japanese fields. Song title and artist stay what every other language shows." aria-label="Names Rocksmith shows instead when the game language is Japanese, as DLC Builder's Japanese fields. Song title and artist stay what every other language shows.">i</span></label>
+          <label class="chk"><input type="checkbox" id="rsJapanese" /> Japanese title and artist <span class="info" role="img" tabindex="0" title="Shown when the game language is Japanese" aria-label="Shown when the game language is Japanese">i</span></label>
           <div class="field-pair" id="rsJapaneseFields" hidden>
             <label class="field-group block">Japanese title
               <input type="text" id="rsJapaneseTitle" maxlength="180" lang="ja" />
@@ -1606,46 +1606,46 @@ if(dirty.size)later();}catch(e){}})();</script>
           </div>
           <div class="section">
           <div class="section-head"><span>Package</span></div>
-          <label class="field-group block" title="Your name as the package's author, shown by CustomsForge Song Manager. Remembered for every export.">Author
+          <label class="field-group block">Author
             <input type="text" id="rsAuthor" maxlength="100" autocomplete="name" />
           </label>
           <div class="field-pair">
           <!-- A div and a label[for], not a wrapping label: the stepper's buttons sit
                beside the field, and a click on them must not land on the field. -->
-          <div class="field-group block is-narrow" title="Goes into the file name (…_v2_p.psarc) and the package info">
+          <div class="field-group block is-narrow">
             <label class="label" for="rsVersion">Version</label>
             <span class="stepper"><input type="number" id="rsVersion" class="num-4" min="1" step="1" value="1" data-stepper /></span>
           </div>
           </div>
-          <label class="chk"><input type="checkbox" id="rsMac" /> Include Mac <span class="info" role="img" tabindex="0" title="A Mac package (…_m.psarc) beside the PC one, as DLC Builder builds it. Not tested on a Mac. More than one file makes the export a zip. Remembered for every export." aria-label="A Mac package (…_m.psarc) beside the PC one, as DLC Builder builds it. Not tested on a Mac. More than one file makes the export a zip. Remembered for every export.">i</span></label>
-          <label class="chk"><input type="checkbox" id="rsPsarcOnly" /> Only the CDLC file (.psarc) <span class="info" role="img" tabindex="0" title="Only the package Rocksmith loads (with Include Mac, a zip of the PC and Mac packages). Without it, the export is a zip with the package and DLC Builder&#39;s project files beside it: the arrangement XML, showlights, cover, audio and the .rs2dlc project, as DLC Builder&#39;s own import of the package makes them. Remembered for every export." aria-label="Only the package Rocksmith loads (with Include Mac, a zip of the PC and Mac packages). Without it, the export is a zip with the package and DLC Builder&#39;s project files beside it: the arrangement XML, showlights, cover, audio and the .rs2dlc project, as DLC Builder&#39;s own import of the package makes them. Remembered for every export.">i</span></label>
+          <label class="chk"><input type="checkbox" id="rsMac" /> Include Mac <span class="info" role="img" tabindex="0" title="Includes psarc for Mac" aria-label="Includes psarc for Mac">i</span></label>
+          <label class="chk"><input type="checkbox" id="rsPsarcOnly" /> Only the CDLC file (.psarc) <span class="info" role="img" tabindex="0" title="Exports only the .psarc, without project files" aria-label="Exports only the .psarc, without project files">i</span></label>
           </div>
           <!-- The clip Rocksmith plays while the song is highlighted in the list.
                The editor's own overview (web/overview.js); its window is the clip. -->
           <div class="section">
           <div class="section-head"><span>Preview clip</span></div>
           <div id="rsPreviewOverview" class="overview rs-preview-overview">
-            <canvas id="rsPreviewRuler" class="overview-ruler" tabindex="0" role="slider" aria-label="Preview playhead, seconds" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" title="Click or drag to set the playhead; arrow keys adjust by 0.1 seconds"></canvas>
+            <canvas id="rsPreviewRuler" class="overview-ruler" tabindex="0" role="slider" aria-label="Preview playhead, seconds" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
             <div id="rsPreviewTime" class="overview-time" hidden>
-              <button type="button" id="rsPreviewTimeLabel" class="overview-time-label" title="Double-click to enter a time (mm:ss.sss or h:mm:ss.sss)">00:00.000</button>
-              <input id="rsPreviewTimeInput" class="overview-time-input" type="text" aria-label="Seek to time: mm:ss or h:mm:ss, optional .sss milliseconds" placeholder="mm:ss or h:mm:ss" spellcheck="false" autocomplete="off" hidden />
+              <button type="button" id="rsPreviewTimeLabel" class="overview-time-label" title="Double-click to enter a time">00:00.000</button>
+              <input id="rsPreviewTimeInput" class="overview-time-input" type="text" aria-label="Seek to time" placeholder="mm:ss or h:mm:ss" spellcheck="false" autocomplete="off" hidden />
             </div>
-            <canvas id="rsPreviewMap" class="overview-map" title="Drag the clip to move it; click elsewhere to move the playhead"></canvas>
+            <canvas id="rsPreviewMap" class="overview-map" title="Drag to move the clip"></canvas>
           </div>
           <div class="rs-preview-fields">
             <div class="rs-preview-transport">
-              <button type="button" id="rsPreviewPrev" class="icon-btn" aria-label="Start at previous marker" title="Start at the previous section, phrase, tone or tempo marker"><span data-ui-icon="previousMarker" data-icon-size="16" aria-hidden="true"></span></button>
-              <button type="button" id="rsPreviewPlay" class="icon-btn" aria-label="Play preview clip" title="Play the preview clip with its fades">
+              <button type="button" id="rsPreviewPrev" class="icon-btn" aria-label="Start at previous marker" title="Start at previous marker"><span data-ui-icon="previousMarker" data-icon-size="16" aria-hidden="true"></span></button>
+              <button type="button" id="rsPreviewPlay" class="icon-btn" aria-label="Play preview clip" title="Play preview">
                 <span data-ui-icon="play" aria-hidden="true"></span>
               </button>
-              <button type="button" id="rsPreviewNext" class="icon-btn" aria-label="Start at next marker" title="Start at the next section, phrase, tone or tempo marker"><span data-ui-icon="nextMarker" data-icon-size="16" aria-hidden="true"></span></button>
+              <button type="button" id="rsPreviewNext" class="icon-btn" aria-label="Start at next marker" title="Start at next marker"><span data-ui-icon="nextMarker" data-icon-size="16" aria-hidden="true"></span></button>
             </div>
             <div class="rs-preview-inputs">
               <div class="field-group block is-narrow">
                 <span class="label">Start</span>
                 <input type="number" id="rsPreviewStart" min="0" step="0.1" />
               </div>
-              <div class="field-group block is-narrow" title="5 to 30 seconds; DLC Builder uses 28">
+              <div class="field-group block is-narrow" title="5 to 30 seconds">
                 <label class="label" for="rsPreviewLength">Length</label>
                 <span class="stepper"><span class="pop-field"><input type="number" id="rsPreviewLength" class="num-4" min="5" max="30" step="1" value="28" data-stepper /><span class="pop-unit">s</span></span></span>
               </div>
@@ -1677,7 +1677,7 @@ if(dirty.size)later();}catch(e){}})();</script>
   <div id="pasteBackdrop" hidden>
     <div id="pasteModal" role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
       <div class="dialog-header"><h2 class="dialog-title" id="pasteTitle">Paste reference</h2><button type="button" id="pasteCancel" class="sp-x" aria-label="Close" title="Close (Esc)"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button></div>
-      <div class="dialog-body"><p id="pasteMsg" class="confirm-msg">Editing a linked reference mirrors to every copy.</p></div>
+      <div class="dialog-body"><p id="pasteMsg" class="confirm-msg">A change applies to all copies.</p></div>
       <div class="dialog-footer">
         <div class="dialog-actions">
           <button type="button" id="pasteCopy">Paste as copy</button>

@@ -531,7 +531,7 @@ async function requestCloseWalkthrough() {
   try {
     const confirmed = await confirmAction({
       title: "Leave walkthrough?",
-      message: "Return to the main menu? The tutorial song will be discarded.",
+      message: "Return to the main menu? The tutorial song is deleted.",
       confirmLabel: "Return to main menu",
       cancelLabel: "Stay here",
     });
@@ -561,7 +561,7 @@ function build() {
   });
   card.innerHTML = `
     <div class="tour-head">
-      <button type="button" class="tour-drag" aria-label="Move walkthrough card" title="Move walkthrough card">${icon('grip', 20)}</button>
+      <button type="button" class="tour-drag" aria-label="Move walkthrough card" title="Hold to drag">${icon('grip', 20)}</button>
       <span class="tour-heading"><span class="tour-section"></span><span class="tour-title"></span><span class="tour-tasks" role="list" aria-label="Step tasks" aria-live="polite" hidden></span></span>
       <span class="tour-count"></span>
     </div>

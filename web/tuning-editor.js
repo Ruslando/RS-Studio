@@ -169,7 +169,7 @@ export async function saveTuningDraft({ keepOpen = false } = {}) {
 
 const confirmDiscard = () => confirmAction({
   title: "Discard changes?",
-  message: `Your changes to “${base().name}” are not saved. Built-in tunings stay as they are; use “Save as my tuning” to keep the changes.`,
+  message: `You will lose your changes to “${base().name}”. Use “Save as my tuning” to keep them.`,
   confirmLabel: "Discard", danger: true,
 });
 
@@ -397,12 +397,12 @@ function renderEditor() {
     action = textButton("Delete", remove, "danger");
     action.disabled = users.length > 0;
     action.title = users.length
-      ? `In use by ${users.map((l) => `“${l.name}”`).join(", ")}. Give ${users.length === 1 ? "that layer" : "those layers"} another tuning first.`
+      ? `Used by ${users.map((l) => `“${l.name}”`).join(", ")}. Change the tuning there first.`
       : "Delete this tuning";
   } else {
     action = textButton("Save as my tuning", save, "tuning-save");
     action.disabled = !!twin;
-    action.title = twin ? `“${twin}” already has these strings. Change them to save a tuning of your own.` : "";
+    action.title = twin ? `“${twin}” already has these strings.` : "";
   }
   top.append(title, spacer, reset, action);
 

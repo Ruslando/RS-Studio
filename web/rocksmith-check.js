@@ -159,7 +159,7 @@ function referenceGridRows(lane) {
       if (miss == null) return;
       rows.push({ id: 'editor.reference.offGrid', key: 'editor.reference.offGrid',
         title: `${group.name || `Reference #${ref}`} is off the grid`,
-        help: `Occurrence ${i + 1} ${miss === box.t0 ? 'starts' : 'ends'} ${+Math.abs((gridLine(miss, grid) - miss) * 1000).toFixed(3)} ms off the grid.`,
+        help: `Copy ${i + 1} ${miss === box.t0 ? 'starts' : 'ends'} ${+Math.abs((gridLine(miss, grid) - miss) * 1000).toFixed(3)} ms off the grid.`,
         tone: 'warning', time: box.t0, target: `reference:${lane.id}:${ref}:${i}`,
         ...(canEditLane(lane) && !group.locked ? { fix: { label: 'Snap to grid', run: () => fitRefToGrid(lane, ref, i) } } : {}) });
     });
@@ -177,8 +177,8 @@ export function rowsFor(lane) {
   for (const hold of lane?._handAnchors || lane?.handHolds || []) {
     const notes = [...conflicts].filter(([, id]) => id === hold.id).map(([note]) => note);
     if (notes.length) rows.push({ id: 'marker.anchor-out-of-reach', key: 'marker.anchor-out-of-reach',
-      title: `Hand position ${hold.fret} conflicts with notes or chosen fingers`,
-      help: 'Change the hand position, explicit fingers or note positions in this range.',
+      title: `Hand position ${hold.fret} does not fit these notes or fingers`,
+      help: 'Change the hand position, fingers or notes.',
       tone: 'warning', time: hold.t, notes, ...(hold.implicit ? {} : { target: `hand-anchor:${lane.id}:${hold.id}` }) });
   }
   rows.push(...referenceGridRows(lane));

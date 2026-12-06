@@ -90,7 +90,7 @@ export function addToneMarkerAtTime(time, clientX, clientY) {
   };
   const preset = readAvailableSoundPresets().find(entry => entry.id === marker.tone);
   if (!preset) {
-    toast("No tone presets are available. Add a preset in Settings > Tone presets.", 6000, "warn");
+    toast("Add a preset in Settings > Tone presets.", 6000, "warn");
     return;
   }
   markers(lane).push(marker);

@@ -62,7 +62,7 @@ export function modernGpProjectionStatus() {
   if (Number.isFinite(scoreDuration) && scoreDuration > 0
     && fromSource.some((lane) => lane.notes.some((note) => note.start < 0 || note.end > scoreDuration + 1e-6)))
     return { available: true, pristine: false, exportable: false,
-      reason: "Notes lie before the first or beyond the last bar of the imported score." };
+      reason: "Some notes are outside the score bars." };
   try {
     validateImportedProjection(fromSource);
   } catch (error) {
@@ -112,7 +112,7 @@ function blankProjectScore(alphaTabRuntime) {
     if (structure.length && guard >= structure.length) break;
   }
   if (guard >= MAX_BARS_SCANNED)
-    throw new Error(`Score is longer than ${MAX_BARS_SCANNED} bars; the export would be truncated.`);
+    throw new Error(`The score has more than ${MAX_BARS_SCANNED} bars. The export is cut.`);
   score.cwBarSeconds = barStarts;
   return score;
 }
@@ -190,7 +190,7 @@ async function projectedGpScore(alphaTabRuntime, signal) {
 // projectedGpScore() and therefore retains every enabled tablature layer.
 export async function projectedGpLaneScore(alphaTabRuntime, lane, signal) {
   if (!isTablatureLane(lane) || !lane?.notes?.length)
-    throw new Error("The selected layer has no enabled tablature to preview");
+    throw new Error("This layer has no tablature to show");
   return layersScore(alphaTabRuntime, [lane], signal);
 }
 
@@ -206,7 +206,7 @@ async function layersScore(alphaTabRuntime, lanes, signal) {
     const own = await sourcedLaneScore(alphaTabRuntime, lane, played[i]);
     if (score && own.masterBars.length !== score.masterBars.length) {
       // ponytail: layers from files with different bars cannot share one score; written from notes instead
-      score.cwWarnings = [...(score.cwWarnings || []), `${lane.name}: its file's bars differ from the other imported layers; written from its notes`];
+      score.cwWarnings = [...(score.cwWarnings || []), `${lane.name}: its bars differ from the other layers. The export uses its notes.`];
       continue;
     }
     if (!score) score = own;

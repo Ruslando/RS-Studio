@@ -11,13 +11,13 @@ async function requestJSON(path, options = {}) {
   const response = await fetch(path, options);
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.detail || "Could not check for updates");
+    throw new Error(data.detail || "Cannot check for updates");
   }
   return response.json();
 }
 
 const fetchUpdate = (signal) => requestJSON("/api/update", { signal });
-const MANUAL = "This copy runs from source. Update it with:\ngit pull";
+const MANUAL = "This copy runs from source. Update it with git pull.";
 
 function showUpdate(data) {
   const latest = data.available ? data : null;
@@ -41,14 +41,14 @@ function followUpdate(state) {
   following.finish();
   following = null;
   if (state.state === "ready") window.cwQuitRequested?.(() => shell().restart());   // asks about unsaved work first
-  else if (state.state === "failed") toast("Could not update RS Studio: " + state.message, 8000, "error");
+  else if (state.state === "failed") toast("Cannot update RS Studio: " + state.message, 8000, "error");
   else if (state.message) toast(state.message, 8000, "error");   // why it does not update
   else toast("You are up to date.", 3000);
 }
 
 async function installUpdate(data) {
   if (!shell()?.update_now) {
-    toast("Updates are installed from the RS Studio window.", 6000, "error");
+    toast("Install updates in the RS Studio window.", 6000, "error");
     return;
   }
   following ??= progressToast("Updating RS Studio", `Version ${data.latest}`);

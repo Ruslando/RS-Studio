@@ -270,9 +270,9 @@ function showReady() {
   else if (page === 'Folder') heading(kind === 'continue' ? 'Continue installation' : 'Install RS Studio');
   else heading(page);
 
-  if (kind === 'occupied') status('This folder holds other files. Choose another one.', 'warn');
-  else if (kind === 'update') status('Version ' + data.installed_version + ' is installed here. Your projects, models and settings stay.');
-  else status(page === 'Models' ? 'Optional. You can add them later in Settings > Components.' : '', 'hint');
+  if (kind === 'occupied') status('The folder is not empty. Choose another folder.', 'warn');
+  else if (kind === 'update') status('Version ' + data.installed_version + ' is installed. Your data stays.');
+  else status(page === 'Models' ? 'You can add them later in Settings.' : '', 'hint');
 
   $('choose').hidden = !data.core || !(kind === 'update' || kind === 'installed' || page === 'Components');
   $('models').hidden = page !== 'Models';
@@ -322,7 +322,7 @@ function render(next) {
     const ok = data.message === 'RS Studio is repaired.' || data.message === 'RS Studio is installed.';
     heading(repaired ? 'Repair complete' : HEADINGS.done, ok || state === 'finishing' ? DONE : '');
     const missed = (data.models_failed || []).join(', ');
-    status(ok && missed ? 'Not downloaded: ' + missed + '. Get them in Settings > Components.' : '', 'warn');
+    status(ok && missed ? 'Not downloaded: ' + missed + '. Get them in Settings.' : '', 'warn');
     $('open').disabled = state === 'finishing';
     $('install').textContent = 'Finish';
     $('install').disabled = state === 'finishing';
@@ -361,7 +361,7 @@ async function poll() {
     const next = await api.status();
     $('install').hidden = false;
     render(next);
-  } catch (error) { status('Could not communicate with setup. Close this window and start it again.', 'error'); }
+  } catch (error) { status('Setup does not respond. Start it again.', 'error'); }
   setTimeout(poll, 250);
 }
 {

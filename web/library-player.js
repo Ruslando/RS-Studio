@@ -68,7 +68,7 @@ async function toggle() {
   if (loaded() && !audio.paused) { audio.pause(); return; }
   load();
   try { await audio.play(); }
-  catch (error) { if (error.name !== "AbortError") toast("Couldn't play the song", 2200, "error"); }
+  catch (error) { if (error.name !== "AbortError") toast("Cannot play the song", 2200, "error"); }
 }
 
 // Silence, and let go of the file: a project cannot be deleted while it is being read.

@@ -324,12 +324,12 @@ class RocksmithPackageTests(unittest.TestCase):
         guitar, bass = _track("Gtr", GUITAR, [0]), _track("Bass", BASS, [0])
         lead = {"track": 0, "kind": "lead", "tuning": GUITAR}
         for tracks, arrangements, reason in (
-            ([guitar, guitar], [lead, {**lead, "track": 1}], "unique"),
+            ([guitar, guitar], [lead, {**lead, "track": 1}], "only once"),
             ([guitar], [{"track": 0, "kind": "bass", "tuning": GUITAR}], "4-string bass"),
             ([bass], [{"track": 0, "kind": "lead", "tuning": BASS}], "6-string guitar"),
-            ([guitar], [{**lead, "track": 5}], "unknown lane"),
+            ([guitar], [{**lead, "track": 5}], "layer that does not exist"),
             ([guitar], [{**lead, "kind": "banjo"}], "Unknown Rocksmith arrangement"),
-            ([], [lead], "No lanes"),
+            ([], [lead], "No layers"),
         ):
             with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
                 _build(_spec(tracks, arrangements))

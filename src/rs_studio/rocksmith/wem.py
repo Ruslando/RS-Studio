@@ -60,8 +60,7 @@ def _wwise_wem():
         import wwise_wem
     except ImportError as exc:
         raise AudioConverterNotFoundError(
-            "Linux Rocksmith export needs the wwise-wem encoder. Install Rust, then "
-            "run: uv sync"
+            "Install Rust, then run: uv sync"
         ) from exc
     return wwise_wem
 
@@ -169,9 +168,7 @@ def find_wwise_console() -> tuple[str, str]:
         if exe.is_file():
             return str(exe), m.group(0)
     raise WwiseNotFoundError(
-        "Wwise 2019 or newer not found (checked WWISEROOT, Program Files\\Audiokinetic "
-        "and C:\\Audiokinetic). Install it free via the Audiokinetic Launcher to enable "
-        ".wem audio conversion."
+        "Wwise 2019 or newer not found. Install it with the Audiokinetic Launcher."
     )
 
 

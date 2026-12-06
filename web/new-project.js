@@ -143,7 +143,7 @@ async function applyDraftPitchShift() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(currentDraftTuning()),
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Could not update pitch settings");
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Cannot change the pitch settings");
     const data = await res.json();
     draftTuning = data.tuning;
     npPitchStatus.textContent = "";
@@ -256,7 +256,7 @@ async function changeNewProjectCover(run) {
   setFormBusy(true);
   try {
     const meta = await applyCoverChange(before, async () => run(await ensureDraftJob()),
-      coverStatus(npCoverDrop, (message) => { npCoverSub.textContent = message; }), "Uploading...", "Uploaded");
+      coverStatus(npCoverDrop, (message) => { npCoverSub.textContent = message; }), "Uploading…", "Uploaded");
     draftMetadata = meta || before;
     if (meta) autoCoverArt = "";
     renderNewProjectCover();
@@ -332,7 +332,7 @@ export async function setMainFile(file) {
     uploadSucceeded = true;
   } catch (err) {
     npDrop.classList.remove("has-file"); npDrop.classList.add("error");
-    npDropTitle.textContent = "Upload failed — click to try again";
+    npDropTitle.textContent = "Upload failed. Click to try again.";
     npDropSub.textContent = err.message;
     fileInput.value = "";
   }
@@ -437,7 +437,7 @@ async function createProject() {
       closeNewProject();
       await onProjectCreated(data);
       if (gp) await gp.afterCreate(tracks);
-    }, { title: "Creating project", failureTitle: "Could not create the project" });
+    }, { title: "Creating project", failureTitle: "Cannot create the project" });
   } finally {
     setFormBusy(false);
   }

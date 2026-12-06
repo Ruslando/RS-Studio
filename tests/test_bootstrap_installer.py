@@ -358,7 +358,7 @@ class InstallerTests(unittest.TestCase):
         content = bytearray(archive.read_bytes())
         content[5] ^= 1
         archive.write_bytes(content)
-        with self.assertRaisesRegex(installer.InstallError, "checksum"):
+        with self.assertRaisesRegex(installer.InstallError, "damaged"):
             self.install()
         self.assertFalse((self.destination / "current.json").exists())
         self.cancel.set()
@@ -749,7 +749,7 @@ sys.exit(installer.main())
         (self.destination / "data/song.chart").write_text("my song")
         page = self.setup_window(self.stub_release(installer.FIRST_VERSION))
         self.assertEqual((page.text_content("#heading"), page.text_content("#install")), ("Update RS Studio", "Update"))
-        self.assertIn("0.5.0-rc.4 is installed here", page.text_content("#status"))
+        self.assertIn("0.5.0-rc.4 is installed", page.text_content("#status"))
         self.finish_setup_and_open(page)
         self.assertEqual((self.destination / "data/song.chart").read_text(), "my song")
         self.assertFalse((self.destination / "envs/core").exists())

@@ -187,7 +187,7 @@ function renderStemEditCard() {
             <button type="button" class="primary sc-go" ${avail.length ? "" : "disabled"}>Separate</button>
             <input type="file" class="sc-file" accept="audio/*" hidden />
           </div>
-          ${avail.length ? "" : `<p class="sc-error">No separation backend is available.</p>`}
+          ${avail.length ? "" : `<p class="sc-error">No separation model is installed.</p>`}
         ` : `
           <div class="sc-drop" tabindex="0" role="button" aria-label="Choose or drop a replacement audio file">
             ${icon('upload', 18)}
@@ -265,7 +265,7 @@ async function requestStemRemoval() {
 export async function confirmStemRemoval(stem, still = () => !!S.state?.stems.includes(stem)) {
   const confirmed = await confirmAction({
     title: "Remove audio",
-    message: `The audio and spectrogram for “${stem.name}” are deleted.`,
+    message: `This deletes the audio and spectrogram of “${stem.name}”.`,
     confirmLabel: "Remove",
     danger: true,
   });

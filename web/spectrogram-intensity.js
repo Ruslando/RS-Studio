@@ -45,7 +45,7 @@ function pump() {
     if (tile.epoch !== epoch || !cache.has(tile.key)) continue;
     active++;
     fetch(tile.url).then(async response => {
-      if (!response.ok) throw new Error('Intensity data unavailable');
+      if (!response.ok) throw new Error('Cannot load the intensity data');
       const buffer = await response.arrayBuffer(), header = new DataView(buffer);
       const width = header.getUint32(0, true), height = header.getUint32(4, true);
       if (!width || width > SIZE || height !== tile.height || buffer.byteLength !== 8 + width * height * 2)
@@ -83,7 +83,7 @@ export function intensityStatus(image) {
     if (url.pathname.replace('/api/intensity/', '/api/spectrogram/') + '.png' !== prefix.pathname
         || url.searchParams.get('channel') !== prefix.searchParams.get('channel')
         || url.searchParams.get('view') !== prefix.searchParams.get('view')) continue;
-    if (tile.error) return 'Intensity data unavailable';
+    if (tile.error) return 'Cannot load the intensity data';
     if (!tile.values) loading = true;
   }
   return loading ? 'Loading intensity…' : '';

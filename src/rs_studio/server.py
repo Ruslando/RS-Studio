@@ -225,8 +225,7 @@ def _read_manifest(job: str) -> dict:
 # saving over what they don't understand, and save only once the user agrees.
 # Missing means a project from before the number existed (0).
 PROJECT_FORMAT = 2   # 2: comments belong to layers; an older app would drop them
-NEWER_FORMAT_DETAIL = ("This project was saved by a newer version of RS Studio. "
-                       "Saving it here may lose what this version doesn't support.")
+NEWER_FORMAT_DETAIL = ("A newer version saved this project. If you save it here, you can lose data.")
 
 
 def _newer_format(m: dict) -> bool:
@@ -721,7 +720,7 @@ def _ingest_full_song(job: str, m: dict, audio: UploadFile, extracted_tags: dict
         try:
             view = pipeline.ingest_stem(staged, staging, "mix", "Full song", with_tempo=True)
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Could not process the full song: {exc}") from exc
+            raise HTTPException(status_code=500, detail=f"Cannot process the full song: {exc}") from exc
         view = _publish_stem(view, staging, job_dir)
     in_path = job_dir / staged.name
     for stale in job_dir.glob("input.*"):
@@ -955,7 +954,7 @@ def api_project_attach_audio(job: str, audio: UploadFile) -> JSONResponse:
     """Attach a full-song recording to an existing score-only project."""
     m = _read_manifest(job)
     if m.get("draft"):
-        raise HTTPException(status_code=400, detail="Create the project before attaching audio")
+        raise HTTPException(status_code=400, detail="Create the project first.")
     if m.get("stems"):
         raise HTTPException(status_code=400, detail="This project already has audio")
     _require_writable(m)
@@ -1027,7 +1026,7 @@ def api_project_stem_upload(job: str, file: UploadFile, name: str = Form("")) ->
     try:
         view = processing.run(None, pipeline.ingest_stem, src_path, job_dir, out_id, stem_name)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not process '{file.filename}': {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Cannot process '{file.filename}': {exc}") from exc
 
     _append_processed_stem(job, job_dir, view)
 
@@ -1144,7 +1143,7 @@ def api_project_tuning(job: str, payload: dict = Body(...)) -> JSONResponse:
         try:
             tuning["estimate"] = pipeline.estimate_tuning(source)
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Could not measure the tuning: {exc}") from exc
+            raise HTTPException(status_code=500, detail=f"Cannot measure the tuning: {exc}") from exc
     for key in ("reference", "shift"):
         if key in payload:
             value = payload[key]
@@ -1164,7 +1163,7 @@ def api_project_tuning(job: str, payload: dict = Body(...)) -> JSONResponse:
                 if source and source.exists():
                     shifted_audio(source, tuning["shift"])
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Could not shift the audio: {exc}") from exc
+            raise HTTPException(status_code=500, detail=f"Cannot shift the audio: {exc}") from exc
     with _updating_manifest(job) as m:   # rendering takes a while
         m["tuning"] = {**_tuning(m), **{key: tuning[key] for key in changed}}
         m["saved_at"] = _now()
@@ -1232,7 +1231,7 @@ def _store_cover_art(job: str, m: dict, source, source_name: str, draft: bool = 
         out_path = job_dir / out_rel
         img.save(out_path, "PNG", optimize=True)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Could not read cover art: {exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Cannot read the cover art: {exc}") from exc
 
     meta = _normalize_metadata(m.get("metadata"))
     meta["coverArt"] = out_rel
@@ -1282,7 +1281,7 @@ def _require_public_url(url: str) -> None:
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
     except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=f"Could not resolve {host}") from exc
+        raise HTTPException(status_code=400, detail=f"Cannot find {host}") from exc
     for info in infos:
         address = ipaddress.ip_address(info[4][0])
         if not address.is_global or address.is_multicast:
@@ -1327,7 +1326,7 @@ def _download_cover_url(url: str) -> bytes:
     except HTTPException:
         raise
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise HTTPException(status_code=400, detail=f"Could not fetch cover art: {exc}") from exc
+        raise HTTPException(status_code=400, detail=f"Cannot get the cover art: {exc}") from exc
     if len(data) > _COVER_MAX_BYTES:
         raise HTTPException(status_code=413, detail="Cover art is larger than 20 MB")
     return data
@@ -1406,7 +1405,7 @@ def api_sound_presets_get() -> dict:
     try:
         return read_preset_folder(_DATA_ROOT / "presets" / "sounds", _RES_ROOT / "presets" / "sounds")
     except OSError as error:
-        raise HTTPException(status_code=400, detail=f"Preset folder could not be read: {error}") from error
+        raise HTTPException(status_code=400, detail=f"Cannot read the preset folder: {error}") from error
 
 
 @app.get("/api/tunings")
@@ -1477,7 +1476,7 @@ def api_project_tutorial(progress_id: str = "") -> JSONResponse:
     except Exception as exc:
         progress("error")
         shutil.rmtree(job_dir, ignore_errors=True)
-        raise HTTPException(status_code=500, detail=f"Could not build the tutorial project: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Cannot build the tutorial project: {exc}") from exc
 
     progress("finalize")
     m["inputRel"] = parts["mix"].name
@@ -1553,7 +1552,7 @@ def api_update_check() -> JSONResponse:
     try:
         return JSONResponse(updates.check())
     except Exception as exc:  # offline, GitHub unreachable or a bad signature
-        raise HTTPException(status_code=502, detail=f"Could not check for updates: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Cannot check for updates: {exc}") from exc
 
 
 @app.get("/api/update/channel")
@@ -1814,7 +1813,7 @@ def api_detect(payload: dict = Body(...)) -> JSONResponse:
     if not detector.get("available", True):
         raise HTTPException(
             status_code=400,
-            detail=f"{detector.get('reason', 'Missing model files')}; download it in Settings > Components",
+            detail=f"{detector.get('reason', 'Missing model files')}. Download it in Settings.",
         )
     label = detector["label"]
 
@@ -1875,7 +1874,7 @@ def api_stem_add(payload: dict = Body(...)) -> JSONResponse:
     if m.get("tutorial"):
         ready = (m.get("tutorialStems") or {}).get(stem_id)
         if not ready:
-            raise HTTPException(status_code=400, detail="Only the bass stem is available in the tutorial song")
+            raise HTTPException(status_code=400, detail="The tutorial has only the bass audio layer.")
         if not any(s["id"] == stem_id for s in m.get("stems", [])):
             m.setdefault("stems", []).append(ready)
             m["saved_at"] = _now()
@@ -1891,7 +1890,7 @@ def api_stem_add(payload: dict = Body(...)) -> JSONResponse:
     sep = next((item for item in pipeline.list_separators() if item["id"] == separator), None)
     if not sep or not sep.get("available"):
         reason = sep.get("reason", "Missing model files") if sep else "Unknown separation model"
-        raise HTTPException(status_code=400, detail=f"{reason}; download it in Settings > Components")
+        raise HTTPException(status_code=400, detail=f"{reason}. Download it in Settings.")
 
     job_dir = _job_dir(job)
     source = _project_input(job_dir, m)
@@ -1901,7 +1900,7 @@ def api_stem_add(payload: dict = Body(...)) -> JSONResponse:
     except processing.OperationCancelled:
         return JSONResponse(status_code=409, content={"detail": "Operation cancelled", "cancelled": True})
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not add stem: {exc}") from exc
+        raise HTTPException(status_code=500, detail=f"Cannot add the audio layer: {exc}") from exc
 
     _append_processed_stem(job, job_dir, view, separator, stem_id)
 
@@ -1942,7 +1941,7 @@ def api_stem_rename(job: str, stem_id: str, payload: dict = Body(...)) -> JSONRe
     st = _find_stem(m, stem_id)
     name = (payload.get("name") or "").strip()
     if not name:
-        raise HTTPException(status_code=400, detail="Name can't be empty")
+        raise HTTPException(status_code=400, detail="Enter a name.")
     st["name"] = name
     _write_manifest(job, m)
     return JSONResponse({"ok": True, "name": name})
@@ -1965,7 +1964,7 @@ def api_stem_replace(job: str, stem_id: str, file: UploadFile) -> JSONResponse:
         try:
             view = pipeline.ingest_stem(staged, staging, stem_id, st["name"])
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Could not process '{file.filename}': {exc}") from exc
+            raise HTTPException(status_code=500, detail=f"Cannot process '{file.filename}': {exc}") from exc
         tuning = _new_recording_tuning(staged) if is_master else None
 
         with _updating_manifest(job) as m:
@@ -2029,7 +2028,7 @@ def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSON
     _require_writable(m)
     st = _find_stem(m, stem_id)
     if m["stems"] and m["stems"][0]["id"] == stem_id:
-        raise HTTPException(status_code=400, detail="Can't recreate the full song — replace it with a file instead")
+        raise HTTPException(status_code=400, detail="Replace the full song with a file.")
     if backend not in {s["id"] for s in pipeline.list_separators()}:
         raise HTTPException(status_code=400, detail="Unknown separator")
 
@@ -2043,7 +2042,7 @@ def api_stem_recreate(job: str, stem_id: str, payload: dict = Body(...)) -> JSON
                                         held or _layer_audio(job_dir, st), backend, part, stem_id, st["name"],
                                         output_dir=job_dir)
         else:
-            source = _project_input(job_dir, m, "Full song audio isn't available to separate from")
+            source = _project_input(job_dir, m, "No full song audio to separate.")
             view, warn = processing.run(payload.get("progress_id"), pipeline.add_stem, job_dir, source, backend, part, stem_id, output_dir=job_dir)
             # Its own audio is the full song's separation now, not an old upload.
             for old in job_dir.glob(f"upload_{stem_id}.*"):
@@ -2253,7 +2252,7 @@ def api_rocksmith(job: str, payload: dict = Body(...)) -> Response:
     m = _read_manifest(job)
     _require_writable(m)
     source_audio = _project_input(
-        job_dir, m, "Full song audio is unavailable. Upload or replace the Full song audio, then export again.")
+        job_dir, m, "Add the full song audio, then export again.")
     from .rocksmith import builder as rs_builder  # lazy: pulls in cryptography/PIL
 
     cover_path = _safe_project_file(job_dir, (m.get("metadata") or {}).get("coverArt"))
@@ -2343,7 +2342,7 @@ def api_audio(job: str, stem: str) -> FileResponse:
         try:
             path = shifted_audio(path, shift)
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Could not shift the audio: {exc}") from exc
+            raise HTTPException(status_code=500, detail=f"Cannot shift the audio: {exc}") from exc
     # mimetypes doesn't know .flac on every OS; map the formats we emit explicitly
     # so the browser gets a real audio content-type (some refuse octet-stream).
     media_type = (
@@ -2383,7 +2382,7 @@ def _copy_bounded(src, dst, remaining: int) -> int:
             return remaining
         remaining -= len(chunk)
         if remaining < 0:
-            raise HTTPException(status_code=413, detail="Project file expands too far on disk")
+            raise HTTPException(status_code=413, detail="The project file is too large.")
         dst.write(chunk)
 
 
@@ -2396,7 +2395,7 @@ if WEB_DIR.exists():
 def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False, sock=None) -> None:
     """Serve on host:port, or on `sock`, a loopback socket the caller already bound."""
     if host not in {"localhost", "127.0.0.1", "::1"}:
-        raise ValueError("RS Studio is a local desktop app; bind to localhost, 127.0.0.1 or ::1")
+        raise ValueError("Use localhost, 127.0.0.1 or ::1.")
     import uvicorn
 
     RUNS_DIR.mkdir(parents=True, exist_ok=True)

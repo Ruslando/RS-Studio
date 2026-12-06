@@ -77,7 +77,7 @@ export function markerArtifacts(requestedLane = null) {
         key: `tone:${lane.id}:${marker.id}`, kind: 'tone', lane, owner: lane.name,
         marker, t: marker.t, name: `${missing ? '⚠ ' : ''}${label}`,
         issue: missing ? { id: 'marker.tone-preset-missing', tone: 'warning', title: `Rocksmith: Tone preset is missing: ${label}`,
-          help: "The sound library does not contain this tone preset. Select another preset or import the missing preset." } : null,
+          help: "Select another preset, or import this one." } : null,
       });
     }
     for (const marker of lane.comments || []) entries.push({

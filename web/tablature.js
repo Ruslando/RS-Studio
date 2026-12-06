@@ -167,7 +167,7 @@ export function loadAlphaTab() {
     const s = document.createElement("script");
     s.src = "vendor/alphatab/alphaTab.min.js";
     s.onload = () => resolve();
-    s.onerror = () => { alphaTabLoading = null; reject(new Error("Failed to load alphaTab")); };
+    s.onerror = () => { alphaTabLoading = null; reject(new Error("Cannot load alphaTab")); };
     document.head.appendChild(s);
   });
   return alphaTabLoading;
@@ -365,10 +365,10 @@ async function refreshTab() {
     const score = await projectedGpLaneScore(alphaTab, lane, controller.signal);
     if (controller.signal.aborted) return;
     const api = ensureTabApi();
-    if (!api) throw new Error("alphaTab failed to load");
+    if (!api) throw new Error("Cannot load alphaTab");
     tabLoadGuard = { rendered: false, midi: false, settling: false };
     const ok = echo(() => api.load(score, score.tracks.map((track) => track.index)));
-    if (ok === false) throw new Error("alphaTab could not load the selected layer");
+    if (ok === false) throw new Error("alphaTab cannot load the selected layer");
     tabSpecJson = marker;
     const warnings = score.cwWarnings || [];
     tabWarnEl.textContent = warnings.join(" · ");   // the dot says "warning"

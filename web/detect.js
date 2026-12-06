@@ -248,7 +248,7 @@ async function runDetect() {
       try {
         gridChoice = await confirmChoice({
           title: "Detected notes use a finer grid",
-          message: "Note detection uses a finer 1/32 grid by default. Switch the affected grid sections to 1/32 to preserve the detected timing, or adjust the notes to the current grid.",
+          message: "Use a 1/32 grid to keep the detected timing.",
           confirmLabel: "Use 1/32 grid",
           alternativeLabel: "Adjust notes to current grid",
           cancelLabel: "Cancel detection",

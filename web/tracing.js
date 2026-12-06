@@ -591,10 +591,10 @@ export function runFindSimilar() {
   if (!S.state) return;
   const selNotes = [...S.selection].filter((n) => laneOf(n));
   const region = S.detectRegion;
-  if (!selNotes.length && !region) { toast("Select notes, or Alt-drag a range, first"); return; }
-  if (!S.spectPixels) { toast("Spectrogram not ready yet"); return; }
+  if (!selNotes.length && !region) { toast("Select notes or a range first."); return; }
+  if (!S.spectPixels) { toast("Wait for the spectrogram."); return; }
   const lane = targetLane();
-  if (!lane) { toast("Add an edit lane first"); return; }
+  if (!lane) { toast("Add a note layer first."); return; }
   // No notes selected: search with the range, over the pitches on screen.
   const range = selNotes.length ? null : {
     t0: Math.min(region.t0, region.t1), t1: Math.max(region.t0, region.t1),
@@ -618,7 +618,7 @@ function placeGhosts(matches, mode) {
   const lane = mode === "reference" ? source?.lane : targetLane();
   if (!lane) return null;
   if (!lane.visible || lane.locked) {
-    toast(`Layer “${lane.name}” is ${lane.locked ? "locked" : "hidden"} — ${lane.locked ? "unlock" : "show"} it to edit`);
+    toast(`Layer “${lane.name}” is ${lane.locked ? "locked" : "hidden"}. To edit it, ${lane.locked ? "unlock" : "show"} it.`);
     return null;
   }
   if (mode === "reference" && lane.refBoxes?.[source.ref] !== source.group) return null;

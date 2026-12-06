@@ -114,13 +114,13 @@ function warnMark(text) {
 // the sentence the button would need if it were allowed one.
 function modelTitle(model) {
   if (!ACTIONS[model.state]) {
-    return "This page and the running app are different versions. Restart the app.";
+    return "Restart the app.";
   }
-  if (model.state === "error") return `${model.detail}\nWhat arrived is kept — Retry continues from there.`;
-  if (model.state === "paused") return "Stopped part-way. Resume continues from what is on disk.";
-  if (model.state === "bundled") return "Bundled with the app.";
+  if (model.state === "error") return `${model.detail} Click Retry to continue.`;
+  if (model.state === "paused") return "Stopped. Resume to continue.";
+  if (model.state === "bundled") return "";
   if (model.state === "missing" && !model.downloadable) {
-    return `No download exists for this one. Put ${(model.files || []).join(" and ")} in ${model.dir}.`;
+    return `Put ${(model.files || []).join(" and ")} in ${model.dir}.`;
   }
   if (model.state === "ready") return (model.files || []).join("\n");
   return "";
@@ -255,7 +255,7 @@ async function renderComponents(list, shell) {
     }
   };
   if (!shell?.cuda) {
-    draw({ state: "unavailable", message: "Installed from the RS Studio window." });
+    draw({ state: "unavailable", message: "Install this in the RS Studio window." });
     return;
   }
   follow(await shell.cuda());
@@ -303,7 +303,7 @@ export function stopModelPolling() {
 async function remove(model, root) {
   const size = model.size ? ` (${mb(model.size)})` : "";
   if (!await confirmAction({ title: `Remove ${model.label}?`,
-    message: `Its files${size} are deleted from this computer. You can download it again later.`,
+    message: `This deletes the files${size}. You can download them again.`,
     confirmLabel: "Remove", danger: true })) return;
   setModelStatus(root, "");
   try {

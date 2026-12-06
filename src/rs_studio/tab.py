@@ -421,7 +421,7 @@ def _build_track_measures(track, q, bounds, tuning, figs, warnings, tempo_marks=
             chain.append(chain[-1] + 1)
         sidx = _common_string([q[j][2] for j in chain], tuning) if len(chain) > 1 else None
         if len(chain) > 1 and sidx is None:
-            warnings.add(f"{track.name}: a shift/legato slide spans more than one string — placed without same-string snapping")
+            warnings.add(f"{track.name}: a slide uses two strings.")
         for j in chain:
             s, e, pitch, slide, fx, pos = q[j]
             if sidx is not None:
@@ -431,7 +431,7 @@ def _build_track_measures(track, q, bounds, tuning, figs, warnings, tempo_marks=
             else:
                 fr = _assign_fret(pitch, tuning)           # fallback
             if fr is None:
-                warnings.add(f"{track.name}: note {pitch} out of range for this tuning (skipped)")
+                warnings.add(f"{track.name}: note {pitch} does not fit the tuning (skipped)")
                 continue
             placed.append((s, e, fr, slide, fx))
         i = chain[-1] + 1
@@ -588,7 +588,7 @@ def build_gp5(spec: dict) -> tuple[bytes, list[str]]:
 
     tracks_spec = [t for t in spec.get("tracks", []) if t.get("notes") and t.get("tuning")]
     if not tracks_spec:
-        raise ValueError("No notes to export — add some notes to an edit lane first.")
+        raise ValueError("No notes to export. Add notes first.")
 
     warnings: set[str] = set()
     figs = _figure_table(resolution)
@@ -604,8 +604,7 @@ def build_gp5(spec: dict) -> tuple[bytes, list[str]]:
     measures, to_slot = _plan_measures(segs, resolution)
     odd = sorted({s["bpm"] for s in segs if abs(s["bpm"] - round(s["bpm"])) > 1e-6})
     if odd:
-        warnings.add("Guitar Pro 5 stores whole-number tempos: "
-                     + ", ".join(f"{b:g} → {round(b)} BPM" for b in odd) + " — the tab drifts slightly from the audio")
+        warnings.add(".gp5 rounds the tempo: " + ", ".join(f"{b:g} → {round(b)} BPM" for b in odd))
 
     # Quantize every track first to learn how far the last segment must run.
     # Grip-only notes are Rocksmith's (a grip shown, not played): no Guitar Pro note.
@@ -654,8 +653,7 @@ def build_gp5(spec: dict) -> tuple[bytes, list[str]]:
             continue
         if measure_index in occupied_markers:
             warnings.add(
-                f"Multiple section markers resolved to bar {measure_index + 1}; "
-                "the first one was kept and the later marker was skipped")
+                f"Bar {measure_index + 1} has two section markers. The export uses the first one.")
             continue
         song.measureHeaders[measure_index].marker = M.Marker(title=title)
         occupied_markers.add(measure_index)

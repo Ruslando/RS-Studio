@@ -22,7 +22,7 @@ function showAudioStatus(status) {
   const ready = status.found === true;
   const missingText = linux
     ? `Rocksmith export is unavailable. ${status.detail || "Install wwise-wem."}`
-    : "Wwise is missing. Rocksmith export is unavailable.";
+    : "Wwise not found.";
 
   $("welcomeRocksmithWarning").hidden = ready;
   if (!ready) {
@@ -32,8 +32,8 @@ function showAudioStatus(status) {
   }
 
   $("setupAudioIntro").textContent = linux
-    ? "Rocksmith export on Linux needs the optional wwise-wem encoder."
-    : "Windows requires a local Wwise installation for Rocksmith export.";
+    ? "Install wwise-wem to export."
+    : "Rocksmith export needs Wwise.";
   $("setupAudioStatus").textContent = ready
     ? (linux ? "Linux audio tools found" : `Wwise ${status.version || ""} found`)
     : (linux ? "Linux audio tools missing" : "Wwise not found");
@@ -41,10 +41,10 @@ function showAudioStatus(status) {
   $("setupAudioDot").hidden = false;
   $("setupAudioRow").classList.remove("busy");
   $("setupAudioDetail").textContent = linux
-    ? (ready ? "This Linux export path is experimental. Check playback and seeking in Rocksmith 2014."
-      : "Install Rust, then run uv sync: it builds the encoder.")
+    ? (ready ? "Linux audio export is experimental."
+      : "Install Rust, then run: uv sync")
     : (ready ? "Rocksmith audio export is available."
-      : "Install Wwise, then return to RS Studio. You can continue setting up models now.");
+      : "Install Wwise, then click Check again.");
   $("setupAudioLink").hidden = ready;
   $("setupAudioLink").href = link.href;
   $("setupAudioLink").textContent = link.label;
@@ -58,10 +58,10 @@ export async function refreshRocksmithReadiness() {
   } catch {
     // An unreachable status route is not evidence that Wwise is missing.
     $("welcomeRocksmithWarning").hidden = true;
-    $("setupAudioStatus").textContent = "Could not check the audio converter";
+    $("setupAudioStatus").textContent = "Cannot check the audio converter";
     $("setupAudioDot").className = "dot dot--warn"; $("setupAudioDot").hidden = false;
     $("setupAudioRow").classList.remove("busy");
-    $("setupAudioDetail").textContent = "You can continue setup and check again later.";
+    $("setupAudioDetail").textContent = "";
     $("setupAudioLink").hidden = true;
   }
 }
@@ -89,7 +89,7 @@ function showStep(next) {
 async function finishSetup() {
   try {
     const response = await fetch("/api/setup/complete", { method: "POST" });
-    if (!response.ok) throw new Error(`Could not save setup (${response.status})`);
+    if (!response.ok) throw new Error(`Cannot save the setup (${response.status})`);
     stopModelPolling();
     $("setupBackdrop").hidden = true;
     $("welcomeNew").focus();

@@ -22,7 +22,7 @@
   window.addEventListener('cw-app-ready', () => { phase = 'runtime'; });
   window.addEventListener('error', event => {
     if (event.target instanceof HTMLScriptElement) {
-      report('script-load', `Could not load script: ${event.target.src}`);
+      report('script-load', `Cannot load the script: ${event.target.src}`);
     } else if (event instanceof ErrorEvent) {
       report('exception', `${describe(event.error || event.message)}\n${event.filename}:${event.lineno}:${event.colno}`);
     }

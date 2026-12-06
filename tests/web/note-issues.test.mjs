@@ -66,7 +66,7 @@ assert.deepEqual(kinds([note(0, 1, 33, { pos: { string: 2, fret: 0 }, slide: 'sh
 const shape = (more) => ({ shapeId: 's', shapeKind: 'arpeggio', ...more });
 const [grip] = laneIssues({ notes: [note(0, 1, 33, shape({ pos: { string: 2, fret: 0 } })), note(1, 2, 36, shape({ pos: { string: 2, fret: 3 } }))] }, BASS, 20);
 assert.equal(grip.kind, 'shapeGrip');
-assert.match(grip.help, /both on the A string/);
+assert.match(grip.help, /use the same string/);
 assert.deepEqual(kinds([note(0, 1, 33, shape({ pos: { string: 2, fret: 0 } })), note(1, 2, 38, shape({ pos: { string: 1, fret: 0 } }))]), [], 'one grip: fine');
 {
   // Issues are cached per layer: an in-place move (a drag never bumps the revision) must show at once.

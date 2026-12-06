@@ -56,8 +56,8 @@ export function createOverviewTime({ root, button, input, getProject, getTime, o
     if (!editing) return;
     if (getProject() !== project) { close(); return; }
     const time = parseTimelineTime(input.value);
-    const message = time === null ? 'Use mm:ss or h:mm:ss, optionally with .sss milliseconds.'
-      : time > currentDuration ? `Time must not exceed ${formatTimelineTime(currentDuration, true)}.` : '';
+    const message = time === null ? 'Use mm:ss or h:mm:ss.'
+      : time > currentDuration ? `The maximum time is ${formatTimelineTime(currentDuration, true)}.` : '';
     input.setCustomValidity(message);
     if (message) {
       if (report) input.reportValidity();

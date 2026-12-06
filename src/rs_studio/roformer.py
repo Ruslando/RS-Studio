@@ -166,8 +166,7 @@ def separate(
     """
     if not available():
         return {}, (
-            f"RoFormer model not found in {MODELS_DIR} "
-            f"({CONFIG_NAME} + {CHECKPOINT_NAME}). Download it in Settings > Components."
+            "RoFormer model not found. Download it in Settings."
         )
     try:
         import librosa
@@ -213,9 +212,9 @@ def separate(
                     pass
                 try:
                     result = _run("cpu")
-                    note = "GPU inference failed (busy/OOM); ran RoFormer on CPU instead."
+                    note = "The GPU failed. The CPU did the separation."
                 except Exception as exc2:
-                    return {}, f"RoFormer separation failed (GPU error, then CPU retry failed): {exc2}"
+                    return {}, f"Separation failed on the GPU and the CPU: {exc2}"
             else:
                 return {}, f"RoFormer separation failed: {exc}"
     finally:

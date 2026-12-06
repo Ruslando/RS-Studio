@@ -129,7 +129,7 @@ async function playPreview(preview) {
   } catch (error) {
     if (audition !== current) return;
     stopArtifactPreview();
-    toast('Could not play reference preview: ' + (error.message || error), 3000, 'error');
+    toast('Cannot play the reference preview: ' + (error.message || error), 3000, 'error');
   }
 }
 

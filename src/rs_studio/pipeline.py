@@ -221,9 +221,9 @@ def separate_stems(input_path: Path, out_dir: Path) -> tuple[dict[str, Path], st
         if exc.code:
             output = sink.getvalue().strip()
             detail = f":\n{output}" if output else ""
-            return {}, f"Demucs separation failed (exit code {exc.code}){detail}."
+            return {}, f"Demucs failed (code {exc.code}){detail}."
     except Exception as exc:
-        return {}, f"Demucs separation failed (model download or processing error): {exc}"
+        return {}, f"Demucs failed: {exc}"
     finally:
         # The remaining encoding and spectrogram work does not need the model.
         _release_torch_memory(device)
@@ -753,7 +753,7 @@ def detect_notes_piano(audio_path: Path) -> tuple[list[dict], str | None]:
     if not ckpt.exists() or ckpt.stat().st_size < 1.6e8:
         # No arrow: this string can reach a cp1252 Windows console, which is the
         # same encode error that used to abort the MT3 download mid-flight.
-        return [], "Piano transcription weights aren't installed - get them in Settings > Components."
+        return [], "Download the model in Settings > Components."
 
     try:
         import contextlib
@@ -970,7 +970,7 @@ def add_stem(
         produced, warn = _run_separator(separator, input_path, destination / "stems", [stem_id])
         src = produced.get(stem_id)
         if src is None:
-            raise ValueError(warn or f"Could not produce stem '{stem_id}'.")
+            raise ValueError(warn or f"Cannot create the audio layer '{stem_id}'.")
     processing.report("Encoding separated audio")
     playback = destination / f"playback_{out_id}.opus"
     audio_path = playback if _to_playback(src, playback) else src
@@ -1003,7 +1003,7 @@ def separate_into_stem(
         produced, warn = _run_separator(separator, input_path, Path(tmp), [part])
         src = produced.get(part)
         if src is None:
-            raise ValueError(warn or f"Could not produce stem '{part}'.")
+            raise ValueError(warn or f"Cannot create the audio layer '{part}'.")
         kept = destination / f"upload_{stem_id}{src.suffix or '.wav'}"
         shutil.move(src, kept)
     processing.report("Encoding separated audio")
@@ -1060,7 +1060,7 @@ def analyze(
             if warn:  # produced stems but with a note (e.g. RoFormer GPU->CPU fallback)
                 warnings.append(warn)
         elif warn:
-            warnings.append(warn + " Falling back to the full mix only.")
+            warnings.append(warn + " Only the full song is available.")
 
     views: list[StemView] = []
     tempo: float | None = None
@@ -1078,7 +1078,7 @@ def analyze(
         if _to_playback(src, playback):
             audio_path = playback
         elif sid == MIX_STEM[0]:
-            warnings.append("Could not render playback audio (ffmpeg missing?); seeking may be imprecise.")
+            warnings.append("Cannot create playback audio. Seeking can be inaccurate.")
 
         want_tempo = sid == MIX_STEM[0]  # beat-track once, on the full song
         spec = compute_spectrogram(src, job_dir / f"spectrogram_{sid}.png", with_tempo=want_tempo)

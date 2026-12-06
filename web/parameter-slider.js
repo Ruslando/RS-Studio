@@ -50,7 +50,7 @@ export function parameterSlider(slider, {
     const f = at(defaultValue);
     reset.textContent = format(defaultValue); reset.style.setProperty("--at", f);
     reset.dataset.edge = f < .1 ? "start" : f > .9 ? "end" : "";
-    reset.title = `Default ${format(defaultValue)}; click to reset`;
+    reset.title = "Click to reset";
     reset.setAttribute("aria-label", `${slider.getAttribute("aria-label")} default ${format(defaultValue)}`);
     reset.addEventListener("click", onDefault);
     scale.append(reset);

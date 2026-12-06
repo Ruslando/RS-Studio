@@ -109,7 +109,7 @@ function rejectLockedEdit(prev, translation = 0) {
   const ref = lockedReferenceFault(prev.lockedReferences, translation);
   if (ref == null) return false;
   restore(prev);
-  toast(`Reference #${ref} is locked. Unlock it before editing.`, 2500);
+  toast(`Reference #${ref} is locked.`, 2500);
   return true;
 }
 

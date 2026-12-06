@@ -26,16 +26,16 @@ export function prepareProjectSoundEdits(entries, state, presets = readAvailable
   for (const entry of entries) {
     if (JSON.stringify(entry.tone) === entry.source) continue;
     if (presets.some(preset => preset.id === entry.presetId)) {
-      throw new Error('This preset now exists in the app library. Reopen the designer');
+      throw new Error('This preset changed. Open the designer again.');
     }
     const tone = normalizeSound(entry.tone);
-    if (!tone) throw new Error('Correct the project preset values before applying');
+    if (!tone) throw new Error('Correct the marked values.');
     for (const target of entry.targets) {
       const lane = state?.editLanes?.find(lane => lane.id === target.lane);
       const marker = lane?.toneMarkers?.find(marker => marker.id === target.marker);
       const current = normalizeSound(marker?.toneData, { allowOutOfRange: true });
       if (!marker || marker.tone !== entry.presetId || JSON.stringify(current) !== entry.source) {
-        throw new Error('Project tone switches changed. Reopen the designer before applying');
+        throw new Error('The project changed. Open the designer again.');
       }
       changes.push({ marker, tone, entry });
     }

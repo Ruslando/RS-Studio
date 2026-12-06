@@ -77,7 +77,7 @@ def _torch_checkpoints() -> Path:
 # model performance; the labels describe what each model is intended to handle.
 _RUNS = {
     "demucs": {"modes": ["cpu", "cuda"], "needs": "GPU or CPU."},
-    "roformer": {"modes": ["cpu", "cuda"], "needs": "CUDA GPU or CPU. 174.7M parameters, 44.1 kHz."},
+    "roformer": {"modes": ["cpu", "cuda"], "needs": "CUDA GPU or CPU."},
     "piano": {"modes": ["cpu", "cuda"], "needs": "CUDA GPU or CPU."},
     "mt3": {"modes": ["cpu", "cuda"], "needs": "CUDA GPU or CPU."},
     "basic_pitch": {"modes": ["cpu"], "needs": "CPU. No GPU needed."},
@@ -261,7 +261,7 @@ def remove(model_id: str) -> None:
         raise KeyError(model_id)
     with _lock:
         if (_jobs.get(model_id) or {}).get("state") == "running":
-            raise RuntimeError("Pause the download before removing the model.")
+            raise RuntimeError("Pause the download first.")
         _jobs.pop(model_id, None)
     try:
         for file in m["files"]:
@@ -318,7 +318,7 @@ def _fetch(url: str, part: Path, job: dict, done_before: int) -> None:
                 got += len(chunk)
                 job["done"] = done_before + start + got
     if remaining and got != remaining:
-        raise OSError(f"transfer ended at {start + got:,} of {start + remaining:,} bytes")
+        raise OSError(f"Download ended at {start + got:,} of {start + remaining:,} bytes.")
 
 
 def _download(model_id: str, sources: list[tuple[Path, list[str], str | None]]) -> None:
@@ -344,7 +344,7 @@ def _download(model_id: str, sources: list[tuple[Path, list[str], str | None]]) 
                     # junk would carry the junk forever.
                     if digest and _sha256(part) != digest:
                         part.unlink(missing_ok=True)
-                        raise ValueError(f"{dest.name} does not match its expected checksum")
+                        raise ValueError(f"{dest.name} is damaged.")
                     break
                 except Paused:
                     raise

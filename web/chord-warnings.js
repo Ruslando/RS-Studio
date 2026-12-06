@@ -3,8 +3,8 @@ import { paintMemo } from './paint-memo.js';
 
 // What each kind says, on the fretboard and on the stage's warning mark.
 export const SHAPE_WARNINGS = {
-  stretch: ["Chord needs a large hand stretch", "The editor found a fingering that needs a large hand stretch. Change the string positions or notes if the stretch is too difficult."],
-  impossible: ["Chord has no valid fingering", "The editor found no fingering for these notes with the current tuning, fret range, and fixed positions. Change the notes or their string positions."],
+  stretch: ["Chord needs a large hand stretch", "Change the positions if the stretch is too large."],
+  impossible: ["Chord has no valid fingering", "Change the notes or their positions."],
 };
 
 const laneCache = new WeakMap();

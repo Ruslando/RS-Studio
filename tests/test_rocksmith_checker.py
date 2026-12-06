@@ -132,7 +132,7 @@ class ThroughTheExporter(unittest.TestCase):
         lead, rhythm = builder.check_spec(spec)
         self.assertIsNone(lead["error"])
         self.assertEqual(rhythm["errorId"], "export.no-voiced-notes")
-        self.assertIn("There are no playable notes to export", rhythm["error"])
+        self.assertIn("No playable notes to export", rhythm["error"])
 
     def test_the_check_marks_the_crowd_events_it_added(self):
         spec = _spec([_note(2.0, 2.5, 6, 3)], lead=5)
@@ -539,7 +539,7 @@ class StableIssueIds(unittest.TestCase):
                 self.assertAlmostEqual(snapped[0]["time"], 4.15)
                 self.assertAlmostEqual(snapped[1]["time"], 8.25)
                 self.assertEqual([i["target"] for i in snapped], ["marker:verse-a", "marker:verse-b"])
-                self.assertIn("Notes and audio stay in place", snapped[0]["help"])
+                self.assertIn("Moved to the nearest bar start", snapped[0]["help"])
                 # A layer's own timing and sections take precedence over the song's.
                 spec["tracks"][0]["sections"] = [
                     {"id": "own-verse", "t": 6.2, "text": "Verse", "sectionType": "verse"},

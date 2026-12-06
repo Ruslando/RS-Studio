@@ -62,7 +62,7 @@ function retimeSession(seg) {
   const spilled = retimeTempoSpan(t0, t1, seg.bpm, bpm);
   sectionMarkersChanged();   // the retime moved section flags in place
   draw(); refreshTabIfOpen();   // the notes moved; nothing else repaints until the next mouse move
-  if (spilled) toast(`${spilled} note${spilled === 1 ? "" : "s"} moved past the next tempo marker — check them`, 6000, "warn");
+  if (spilled) toast(`${spilled} note${spilled === 1 ? "" : "s"} moved past the next tempo marker.`, 6000, "warn");
 }
 
 const fmtBpm = (b) => String(+(+b).toFixed(2));   // label only; the popup shows the exact value

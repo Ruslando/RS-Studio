@@ -61,7 +61,7 @@ async function loadVersion() {
     if (data.version) {
       welcomeVersion.textContent = `v${data.version} · ${data.variant} version`;
       welcomeVersion.title = data.variant === "CUDA" && !data.cuda_available
-        ? "CUDA is installed, but no CUDA device is accessible. Models will use CPU where supported."
+        ? "No CUDA device found. Models use the CPU."
         : "";
       welcomeVersion.hidden = false;
     }
@@ -276,7 +276,7 @@ async function loadRecents() {
   try {
     // Server already sorts by saved_at desc, so the newest saves lead.
     const response = await fetch("/api/projects");
-    if (!response.ok) throw new Error('Project library unavailable');
+    if (!response.ok) throw new Error('Cannot load your projects.');
     recentItems = await response.json();
     recentPage = 0;
     welcomeRecent.hidden = false;
@@ -290,7 +290,7 @@ async function loadRecents() {
     const empty = document.createElement('div');
     empty.className = 'recent-empty';
     const message = document.createElement('span');
-    message.textContent = 'Could not load your projects.';
+    message.textContent = 'Cannot load your projects.';
     const retry = document.createElement('button');
     retry.textContent = 'Try again';
     retry.addEventListener('click', () => loadRecents());
@@ -341,7 +341,7 @@ function coverElement(info, className) {
 async function deleteProject(job, label) {
   const confirmed = await confirmAction({
     title: "Delete project",
-    message: `“${label}” and its stems are deleted. This cannot be undone.`,
+    message: `This deletes “${label}” and its audio. You cannot undo this.`,
     confirmLabel: "Delete",
     danger: true,
   });
@@ -351,7 +351,7 @@ async function deleteProject(job, label) {
     if (!r.ok) throw new Error("delete failed");
     for (const kind of ["view", "split"]) localStorage.removeItem(`cw.${kind}.${job}`);
     return true;
-  } catch { toast("Couldn't delete project", 2200, "error"); return false; }
+  } catch { toast("Cannot delete the project", 2200, "error"); return false; }
 }
 
 // One row of the Open-project picker. onPick(job) chooses it; onDeleted() re-renders the list.
@@ -423,7 +423,7 @@ async function openProjectPicker() {
   try {
     openProjItems = await (await fetch("/api/projects")).json();
   } catch {
-    openProjList.innerHTML = `<div class="recent-empty"><span>Couldn't load projects</span></div>`;
+    openProjList.innerHTML = `<div class="recent-empty"><span>Cannot load your projects</span></div>`;
     return;
   }
   openProjPage = 0;

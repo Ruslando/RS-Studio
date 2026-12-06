@@ -129,8 +129,8 @@ function menu(hit, event) {
         disabled: !canEditLane(lane),
         fn: () => change(fret),
       })) },
-    { label: 'Delete hand change', disabled: first || !canEditLane(lane),
-      tip: first ? 'The initial value stays at the first note. Change its value instead.' : '',
+    { label: 'Delete hand position', disabled: first || !canEditLane(lane),
+      tip: first ? 'You cannot move the start position.' : '',
       fn: () => change(null) },
   ]);
 }
@@ -203,9 +203,9 @@ export function init_hand_anchors() {
       if (!hit) return null;
       const problem = [...(hit.lane._handConflicts?.values() || [])].includes(hit.marker.id);
       return { title: `Hand position ${hit.marker.fret}`, tone: problem ? 'warning' : 'note',
-        body: problem ? 'Some notes or chosen fingers cannot use this hand. Change the hand, fingers or note positions.'
-          : hit.marker === hit.lane.handHolds[0] ? 'Initial value. Click to edit; it stays at the first note.'
-            : 'Applies until the next hand change. Drag to a note or chord start; click to edit or delete.' };
+        body: problem ? 'Some notes do not fit this hand position.'
+          : hit.marker === hit.lane.handHolds[0] ? 'Start position. Click to edit.'
+            : 'Click to edit. Drag to move.' };
     },
     contextMenu: event => {
       const hit = hitAt(...point(event));

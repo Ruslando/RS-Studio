@@ -91,7 +91,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(initial['anchors'], [[2.13,3],[5.49,5]])
         first = flag_point(2.13)
         page.mouse.click(first['x'],first['y'])
-        expect(page.get_by_role('button',name='Delete hand change',exact=True)).to_be_disabled()
+        expect(page.get_by_role('button',name='Delete hand position',exact=True)).to_be_disabled()
         page.get_by_role('button',name='Initial hand position',exact=True).hover()
         page.locator('.ctxmenu-child').get_by_role('button',name='4',exact=True).click()
         changed = page.evaluate(state)
@@ -116,7 +116,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(page.evaluate(state)['anchors'],moved['anchors'],'Escape cancels the draft')
         source = flag_point(3.77)
         page.mouse.click(source['x'],source['y'])
-        page.get_by_role('button',name='Delete hand change',exact=True).click()
+        page.get_by_role('button',name='Delete hand position',exact=True).click()
         self.assertEqual(page.evaluate(state)['seats'],[4,4,4])
         self.assertEqual(page.evaluate("async () => (await import('/marker-rails.js')).markerSelection().size"),0)
         page.evaluate("async () => (await import('/edit.js')).undo()")
@@ -997,7 +997,7 @@ class EndToEndTests(unittest.TestCase):
         page.click('#welcomeUpdateBtn')
         page.click('#actionConfirmAccept')
         page.evaluate("() => window.desktopUpdate({ state: 'failed', message: 'Not enough free disk space.' })")
-        expect(page.locator('.toast').filter(has_text='Could not update RS Studio: Not enough free disk space.')).to_be_visible()
+        expect(page.locator('.toast').filter(has_text='Cannot update RS Studio: Not enough free disk space.')).to_be_visible()
         self.assertEqual(self.desktop_calls(), ['update_now'])
 
     def test_update_dialog_shows_manual_update_for_source_copies(self):
@@ -1435,7 +1435,7 @@ class EndToEndTests(unittest.TestCase):
         group.locator(".artifact-issue-group-head .artifact-row-head").click()
         row = group.locator(".artifact-issue-row")
         expect(row).to_have_count(1)
-        self.assertIn("Occurrence 2 starts 2 ms off the grid.", row.get_attribute("data-tip"))
+        self.assertIn("Copy 2 starts 2 ms off the grid.", row.get_attribute("data-tip"))
         row.click()
         time_at = lambda: page.evaluate("async () => (await import('/playback.js')).playbackTime()")
         self.assertAlmostEqual(time_at(), 4.0, places=2)
@@ -2465,7 +2465,7 @@ class EndToEndTests(unittest.TestCase):
             page.click("#welcomeSettingsBtn"); self.open_tone_presets()
             expect(page.locator("#soundName")).to_have_value("Imported JSON")
             page.locator("#soundImportFiles").set_input_files({"name":"bad.json", "mimeType":"application/json", "buffer":b"{}"})
-            expect(page.locator("#soundFileStatus")).to_contain_text("invalid values")
+            expect(page.locator("#soundFileStatus")).to_contain_text("is invalid")
             page.locator("#soundImportFiles").set_input_files({"name":"tone.psarc", "mimeType":"application/octet-stream", "buffer":b"PSAR"})
             expect(page.locator("#soundFileStatus")).to_contain_text("Only JSON")
             expect(page.locator("#soundPreset option")).to_have_count(STARTING_PRESETS + 1)
@@ -4007,12 +4007,12 @@ class EndToEndTests(unittest.TestCase):
             }""")
 
         open_rocksmith_menu()
-        expect(page.locator(".ctxmenu-item", has_text="Tie / link to next note")).to_be_visible()
-        page.locator(".ctxmenu-item", has_text="Tie / link to next note").click()
+        expect(page.locator(".ctxmenu-item", has_text="Tie to next note")).to_be_visible()
+        page.locator(".ctxmenu-item", has_text="Tie to next note").click()
         self.assertTrue(linked())
         open_rocksmith_menu()
-        expect(page.locator(".ctxmenu-item", has_text="Tie / link to next note").locator(".chkmark")).to_be_visible()
-        page.locator(".ctxmenu-item", has_text="Tie / link to next note").click()
+        expect(page.locator(".ctxmenu-item", has_text="Tie to next note").locator(".chkmark")).to_be_visible()
+        page.locator(".ctxmenu-item", has_text="Tie to next note").click()
         self.assertIsNone(linked())
         page.evaluate("async () => (await import('/edit.js')).undo()")
         self.assertTrue(linked())
@@ -4036,7 +4036,7 @@ class EndToEndTests(unittest.TestCase):
         expect(natural).to_contain_text("Not with a bend")
         expect(page.get_by_role("button", name="Pinch (P.H.)", exact=True)).to_be_enabled()
         natural.hover(force=True)
-        expect(page.locator(".app-tooltip")).to_contain_text("cannot be bent")
+        expect(page.locator(".app-tooltip")).to_contain_text("cannot bend")
 
     def test_unplayable_chord_warning_and_shape_exit_on_seek(self):
         page = self.page
@@ -4175,7 +4175,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#fretboardHandPositions [aria-checked="true"]')).not_to_have_text('\u2013')
         expect(page.locator('#fretboardBusy')).to_be_hidden()
         page.get_by_label('Show suggestion', exact=True).check()
-        expect(page.locator('#fretboardResetStatus')).to_contain_text('Suggested hand:')
+        expect(page.locator('#fretboardResetStatus')).to_contain_text('Suggested hand position:')
         self.assertFalse(self.faults, self.faults)
         pinned = page.evaluate("""async () => (await import('/store.js')).S.state.editLanes[0].notes
             .filter(n => n.start === 80).map(n => [n.pos.scope, n.pos.string, n.pos.fret]).sort()""")
@@ -4279,7 +4279,7 @@ class EndToEndTests(unittest.TestCase):
         expect(checkbox).to_be_visible()
         before = page.evaluate("async () => JSON.stringify((({notes, handHolds}) => ({notes, handHolds}))((await import('/store.js')).S.state.editLanes[0]))")
         checkbox.check()
-        expect(page.locator('#fretboardResetStatus')).to_contain_text('Suggested hand:')
+        expect(page.locator('#fretboardResetStatus')).to_contain_text('Suggested hand position:')
         expect(page.locator('#fretboardHandPositions .is-suggested')).to_have_count(1)
         page.locator('#fretboardPanel').screenshot(path=str(Path('.runs/fretboard-suggestion.png')))
         checkbox.uncheck()
@@ -4452,7 +4452,7 @@ class EndToEndTests(unittest.TestCase):
         cases = [
             ('throw new Error("injected startup failure");', 'exception', 'injected startup failure'),
             ('const broken = ;', 'exception', 'Unexpected token'),
-            ('import "./missing-diagnostic-module.js";', 'script-load', 'Could not load script'),
+            ('import "./missing-diagnostic-module.js";', 'script-load', 'Cannot load the script'),
         ]
         for source, kind, message in cases:
             with self.subTest(kind=kind, message=message):
@@ -5396,7 +5396,7 @@ class EndToEndTests(unittest.TestCase):
         first.locator('.artifact-instance-next').click()
         preview.click(button='right')
         menu = page.locator('.ctxmenu')
-        for label in ('Copy', 'Cut', 'Delete this occurrence', 'Delete entire reference', 'Detach entire reference (keep notes)'):
+        for label in ('Copy', 'Cut', 'Delete this copy', 'Delete entire reference', 'Detach entire reference (keep notes)'):
             expect(menu.get_by_text(label, exact=True)).to_be_visible()
         menu.get_by_text('Copy', exact=True).click()
         copied = page.evaluate("async () => (await import('/store.js')).S.clipboard.map(n => n.start)")
@@ -5866,12 +5866,12 @@ class EndToEndTests(unittest.TestCase):
         row = page.locator('.artifact-row[data-reference="1"]')
         toggle = row.get_by_role('button', name='Transposable', exact=True)
         expect(toggle).to_have_attribute('aria-pressed', 'false')
-        expect(toggle).to_have_attribute('title', re.compile('Same pitch for all instances'))
+        expect(toggle).to_have_attribute('title', re.compile('All copies have the same pitch'))
         expect(toggle.locator('svg ellipse')).to_have_count(1)
         expect(toggle.locator('svg rect')).to_have_count(0)
         toggle.click()
         expect(toggle).to_have_attribute('aria-pressed', 'true')
-        expect(toggle).to_have_attribute('title', re.compile('transposed independently'))
+        expect(toggle).to_have_attribute('title', re.compile('own pitch'))
         page.evaluate('document.activeElement.blur()')
         page.keyboard.press('Control+z')
         expect(toggle).to_have_attribute('aria-pressed', 'false')
@@ -6252,7 +6252,7 @@ class EndToEndTests(unittest.TestCase):
         page.route('**/api/sound-presets', lambda route: route.fulfill(json={'presets': [], 'errors': [], 'folder': 'Empty'}))
         self.open_reference_project()
         page.evaluate('''async () => (await import('/tone-markers.js')).addToneMarkerAtTime(3, 600, 200)''')
-        expect(page.locator('.toast').filter(has_text='No tone presets are available')).to_be_visible()
+        expect(page.locator('.toast').filter(has_text="Add a preset in Settings")).to_be_visible()
         self.assertEqual(page.evaluate('''async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers'''), [])
 
     def test_tone_switch_missing_presets_keep_marker_warnings_without_a_load_toast(self):

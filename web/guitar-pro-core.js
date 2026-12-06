@@ -123,11 +123,11 @@ function classifyGpTrack(track) {
   const supported = !percussion && (family === "guitar" || family === "bass")
     && staves.some((s) => (s.stringTuning?.tunings || []).length >= 4);
   const reason = supported ? "" : percussion
-    ? "Percussion tracks are not supported yet"
-    : family === "voice" ? "Vocal tracks are not supported yet"
-    : family === "keyboard" ? "Keyboard tracks are not supported yet"
-    : family === "wind" ? "Wind and recorder tracks are not supported yet"
-    : "Only guitar and bass tracks are supported currently";
+    ? "Percussion tracks are not supported"
+    : family === "voice" ? "Vocal tracks are not supported"
+    : family === "keyboard" ? "Keyboard tracks are not supported"
+    : family === "wind" ? "Wind tracks are not supported"
+    : "Only guitar and bass are supported";
   return { family, supported, reason };
 }
 
@@ -726,7 +726,7 @@ export function convertGpScore(score, selectedTrackIndexes, alphaTabVersion = ""
       lanes.push(staffLane(track, staff, classification, timeline, lanes.length, beatRecords));
     }
   }
-  if (!lanes.length) throw new Error("Select at least one supported guitar or bass track");
+  if (!lanes.length) throw new Error("Select a guitar or bass track.");
   const masterBars = compactMasterBars(score, timeline);
   const last = masterBars[masterBars.length - 1];
   const duration = last ? tickToSeconds(last.startTick + last.durationTicks, timeline)

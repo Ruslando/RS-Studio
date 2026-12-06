@@ -84,5 +84,5 @@ export async function detectTempoMap() {
   applyTempoMap(grid);
   const markers = grid.tempoMap.length;
   toast(`Tempo map: ${grid.bpm.toFixed(1)} BPM, ${grid.tsNum}/${grid.tsDen}`
-    + (markers ? `, ${markers} marker${markers === 1 ? "" : "s"}` : "") + ". Ctrl+Z undoes it.", 5000);
+    + (markers ? `, ${markers} marker${markers === 1 ? "" : "s"}` : "") + ". Press Ctrl+Z to undo.", 5000);
 }

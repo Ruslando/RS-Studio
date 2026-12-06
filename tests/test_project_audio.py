@@ -139,7 +139,7 @@ class ProjectAudioTests(unittest.TestCase):
             job = client.post("/api/projects/new").json()["job"]
             response = client.post(f"/api/projects/{job}/rocksmith", json={})
             self.assertEqual(response.status_code, 404)
-            self.assertIn("Upload or replace the Full song audio", response.json()["detail"])
+            self.assertIn("Add the full song audio", response.json()["detail"])
 
 
 if __name__ == "__main__":

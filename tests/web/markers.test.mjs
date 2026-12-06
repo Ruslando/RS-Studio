@@ -53,7 +53,7 @@ assert.ok(SECTION_HELP.end);
   assert.deepEqual(names(crowded.bars), [null, null, "A", "B"]);
   assert.equal(crowded.warnings.length, 3);
   assert.match(crowded.warnings[0], /B.* moved to bar 4/);
-  assert.match(crowded.warnings[2], /D.* could not be placed/);
+  assert.match(crowded.warnings[2], /No free bar for section .D/);
   assert.deepEqual(assignSectionsToBars([], [{ t: 0, text: "A" }]), { bars: [], warnings: [] });
 
   // And back: sections embedded in a score's bars become markers at the bar starts.

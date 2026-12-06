@@ -49,7 +49,7 @@ const plan = (lane, selection, source, shape, maxFret = 22) => {
   const lane = { notes: [a, untouched, b], handHolds: [{ t: 0, fret: 2 }] };
   const selection = new Set([a, b]), original = JSON.stringify(lane);
   const rejected = plan(lane, selection, [a], new Map([[a, { string: 0, fret: 0 }]]));
-  assert.match(rejected.error, /technique.*open string/);
+  assert.match(rejected.error, /open string.*technique/);
   assert.equal(applySharedPositionPlan(rejected), false);
   assert.equal(JSON.stringify(lane), original, 'failed validation never partially edits the selection');
   const effects = [JSON.stringify(a.fx), JSON.stringify(b.fx), b.bend];
@@ -134,7 +134,7 @@ const plan = (lane, selection, source, shape, maxFret = 22) => {
   const target = note(1, 59), other = note(3, 59);
   const conflict = plan({ notes: [source, target, other] }, new Set([target, other]),
     [target], new Map([[target, { string: 3, fret: 9 }]]));
-  assert.match(conflict.error, /slid or hammered onto|cannot follow/);
+  assert.match(conflict.error, /must stay on the same string|No next note/);
 }
 
 // A pinned legato destination must be fretted, even on the matching string.
@@ -142,14 +142,14 @@ const plan = (lane, selection, source, shape, maxFret = 22) => {
   const a = note(0, 76, { slide: 'legato' });
   const b = note(1, 64, { pos: { string: 0, fret: 0 } });
   const limits = placementLimits(chordColumns([a, b]), 0, tuning, () => null);
-  assert.match(placementFault(limits.get(a), a.pitch, 0, tuning), /cannot follow/);
+  assert.match(placementFault(limits.get(a), a.pitch, 0, tuning), /No next note/);
 }
 
 // A trill at the end of the neck can reject an otherwise identical placement.
 {
   const a = note(0, 85), b = note(2, 85, { trill: 'whole' });
   const rejected = plan({ notes: [a, b] }, new Set([a, b]), [a], new Map([[a, { string: 0, fret: 21 }]]));
-  assert.match(rejected.error, /trills past/);
+  assert.match(rejected.error, /trill goes past/);
 }
 
 console.log('shared positions: exact pitches, effects, atomicity, Guided defaults, links and reset passed');

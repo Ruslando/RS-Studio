@@ -214,7 +214,7 @@ def _tuning_offsets(tuning_hi_lo: list[int], warnings: list[str]) -> tuple[list[
     elif n == 4:
         ref, is_bass = _STANDARD_BASS, True
     else:
-        raise ExportError("string-count", f"Rocksmith needs a 6-string guitar or 4-string bass. This layer has {n} strings.")
+        raise ExportError("string-count", f"Use 4 strings for bass, 6 for guitar. This layer has {n}.")
     low_high = list(reversed([int(p) for p in tuning_hi_lo]))
     offsets = []
     for midi, std in zip(low_high, ref):
@@ -645,13 +645,13 @@ def _arrangement_specs(spec: dict, tracks: list[dict], warnings: list[str]) -> l
     for item in requested:
         idx = int(item.get("track") or 0)
         if idx < 0 or idx >= len(tracks):
-            raise ValueError("Rocksmith arrangement refers to an unknown lane")
+            raise ValueError("The arrangement uses a layer that does not exist.")
         kind = item.get("kind") or "lead"
         arr = ARRANGEMENTS.get(kind)
         if arr is None:
             raise ValueError(f"Unknown Rocksmith arrangement type: {kind}")
         if arr["tag"] in used_tags:
-            raise ValueError("Rocksmith arrangement types must be unique in one package")
+            raise ValueError("Use each arrangement type only once.")
         used_tags.add(arr["tag"])
         out.append({"track": idx, "kind": kind, "tuning": item.get("tuning"), "capo": item.get("capo"),
                     "scrollSpeed": item.get("scrollSpeed"), "bassPicked": item.get("bassPicked") is True})
@@ -732,7 +732,7 @@ def _arrangement_tones(track: dict, is_bass: bool, key: str, tag: str,
                     used_slots.append(name)
         current = tone
     if len(used_slots) > 4:  # RS2014 hard limit: Tone_A..D, the base tone among them.
-        raise ExportError("tone-limit", "Use four or fewer tones per arrangement, including the base tone.")
+        raise ExportError("tone-limit", "Use 4 tones or fewer per arrangement.")
 
     def load(name: str) -> dict:
         if name in custom:
@@ -1022,7 +1022,7 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
     version = _package_version(spec)
     source_tracks = spec.get("tracks") or []      # still in the audio's own time
     if not source_tracks:
-        raise ValueError("No lanes with notes to export")
+        raise ValueError("No layers with notes to export")
     arr_requests = _arrangement_specs(spec, source_tracks, warnings)
     track_indexes = [req["track"] for req in arr_requests]
     lead = _package_lead_in(spec, track_indexes)
@@ -1158,8 +1158,7 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
         if blocking:
             codes = Counter(i.code for i in blocking)
             listed = ", ".join(c + (f" ×{n}" if n > 1 else "") for c, n in sorted(codes.items()))
-            raise ValueError(f"Export stopped: {len(blocking)} issue(s) not fixed or ignored ({listed}). "
-                             "Fix them, or ignore them in the export window.")
+            raise ValueError(f"Export stopped. Fix or ignore {len(blocking)} issue(s) in the export window: {listed}")
         if project_files is not None:
             from .project_files import project_files as build_project
             project_files.update(build_project(

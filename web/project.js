@@ -206,9 +206,9 @@ export async function confirmLeave() {
   if (!isDirty()) return true;
   const choice = await confirmChoice({
     title: `Save changes to “${projectLabel()}”?`,
-    message: "Your edits since the last save will be lost.",
+    message: "You will lose your unsaved changes.",
     confirmLabel: "Save",
-    discardLabel: "Don't save",
+    discardLabel: "Do not save",
   });
   if (choice === "cancel") return false;
   return choice === "discard" || await saveProject();
@@ -227,8 +227,7 @@ export async function saveProject({ saveAs = false } = {}) {
   if (S.state.job === "tutorial") return false;
   if (S.state.newerFormat && !await confirmAction({
     title: "Save a project from a newer version?",
-    message: "This project was saved by a newer version of RS Studio. Saving it here may lose what this version "
-      + "doesn't support, also when you open it in the newer version again.",
+    message: "A newer version saved this project. If you save it here, you can lose data.",
     confirmLabel: "Save anyway", danger: true,
   })) return false;
   const overwrite = !!S.state.newerFormat;   // true only when the question above was answered
@@ -246,7 +245,7 @@ export async function saveProject({ saveAs = false } = {}) {
     if (S.state.newerFormat) { S.state.newerFormat = false; refreshSaveState(); }   // it is this version's project now
     return true;
   } catch (e) {
-    toast("Couldn't save: " + e.message, 2200, "error");
+    toast("Cannot save: " + e.message, 2200, "error");
     return false;
   }
 }
@@ -284,7 +283,7 @@ async function attachAudio(file) {
     acceptSavedAudio(projectBody().stemSettings);
     toast("Audio attached", 2200, "ok");
   } catch (error) {
-    toast("Couldn't attach the audio: " + error.message, 6000, "error");
+    toast("Cannot attach the audio: " + error.message, 6000, "error");
   }
 }
 
@@ -538,7 +537,7 @@ export async function applyProject(data, { preferSavedView = true, retainEdits =
   await prepareProjectHands();
 
   renderLoadedProjectWarnings(data, idsRepaired);
-  if (data.newerFormat) toast("Saved by a newer version of RS Studio. Saving it here may lose what this version doesn't support.", 8000, "warn");
+  if (data.newerFormat) toast("A newer version saved this project. If you save it here, you can lose data.", 8000, "warn");
 
   // 9. reveal the editor and paint
   hideWelcome();
@@ -622,7 +621,7 @@ export async function setTuning(change) {
   const res = await fetch(`/api/projects/${state.job}/tuning`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change),
   });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Could not change the tuning");
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Cannot change the tuning");
   const data = await res.json();
   if (S.state !== state) return data.tuning;
   const shiftChanged = data.tuning.shift !== state.tuning.shift;
@@ -686,7 +685,7 @@ export async function changeStemChannel(stem, channel) {
   const url = spectrogramUrl(stem, channel);
   const image = new Image(); image.src = url.href;
   try { await trackSpectLoad(image.decode()); }
-  catch { toast('Could not load audio channel'); return; }
+  catch { toast('Cannot load the audio channel'); return; }
   if (S.state !== state || channelRequests.get(stem) !== request || !state.stems.includes(stem)) return;
   stem.channel = channel;
   warmOtherStems();
@@ -753,7 +752,7 @@ function reorderStem(moving, target, before) {
 
 function wireStemDrag(row, stem) {
   row.draggable = true;
-  row.title = "Drag to reorder stem";
+  row.title = "Drag to reorder";
   row.addEventListener("dragstart", (event) => {
     stemDrag = { stem };
     row.classList.add("dragging");
@@ -844,7 +843,7 @@ function renderStemTabs() {
   if (pendingStem) {
     const row = document.createElement("div");
     row.className = "stem-row stem-pending busy";
-    row.setAttribute("aria-label", `${pendingStem.label} is being separated`);
+    row.setAttribute("aria-label", `Separating ${pendingStem.label}`);
 
     const name = document.createElement("span");
     name.className = "stem-name";
@@ -862,7 +861,6 @@ function renderStemTabs() {
     add.className = "icon-btn icon-btn--compact layer-add";
     add.innerHTML = icon('plus',16);
     add.setAttribute('aria-label', 'Add audio layer');
-    add.title = "Attach audio to this project";
     add.addEventListener("click", chooseAudioAttachment);
     actions.replaceChildren(add);
   // "+" row: create another stem (e.g. drums) from the full song on demand.
@@ -871,7 +869,6 @@ function renderStemTabs() {
     add.className = "icon-btn icon-btn--compact layer-add";
     add.innerHTML = icon('plus',16);
     add.setAttribute('aria-label', 'Add audio layer');
-    add.title = "Separate a part from the full song, or load a file";
     add.addEventListener("click", () => openAddStemMenu(add));
     actions.replaceChildren(add);
   }
@@ -1016,7 +1013,7 @@ async function openAddStemMenu(anchor) {
     sw.setAttribute("aria-label", "New audio source");
     sw.innerHTML = `
       <button type="button" class="mode ${mode === "separate" ? "active" : ""}" data-pick="separate"
-        ${available.length ? "" : "disabled title='No separation model is available'"}>Separate from full song</button>
+        ${available.length ? "" : "disabled title='No separation model is installed'"}>Separate from full song</button>
       <button type="button" class="mode ${mode === "upload" ? "active" : ""}" data-pick="upload">Upload my own</button>`;
     sw.querySelectorAll("[data-pick]").forEach((b) =>
       b.addEventListener("click", () => { mode = b.dataset.pick; render(); }));
@@ -1059,7 +1056,7 @@ async function uploadStem(file) {
     if (S.state === state) {
       stopPendingStem();
       renderStemTabs();
-      if (!e.cancelled) toast("Couldn't add stem: " + e.message, 2200, "error");
+      if (!e.cancelled) toast("Cannot add the audio layer: " + e.message, 2200, "error");
     }
   }
 }
@@ -1097,7 +1094,7 @@ export async function addStem(stemId, label, backend) {
     if (S.state === state) {
       stopPendingStem();
       renderStemTabs();
-      if (!e.cancelled) toast("Couldn't add stem: " + e.message, 2200, "error");
+      if (!e.cancelled) toast("Cannot add the audio layer: " + e.message, 2200, "error");
     }
     return false;
   }
@@ -1120,7 +1117,7 @@ async function renameStem(stem, name) {
     renderStemTabs();
     return true;
   } catch (e) {
-    toast("Couldn't rename stem: " + e.message, 2200, "error");
+    toast("Cannot rename the audio layer: " + e.message, 2200, "error");
     return false;
   }
 }
@@ -1168,10 +1165,10 @@ export async function removeStem(stem) {
       draw();
     }
     if (attachAudioBtn) attachAudioBtn.hidden = state.stems.length > 0;
-    toast("Stem removed");
+    toast("Audio layer removed");
     return true;
   } catch (err) {
-    toast("Couldn't remove stem: " + err.message, 2200, "error");
+    toast("Cannot remove the audio layer: " + err.message, 2200, "error");
     return false;
   }
 }
@@ -1249,7 +1246,7 @@ export function init_project() {
       catch (error) {
         // The project is not at stake here, so this may not hold the window open.
         if (!await confirmAction({ title: "Preferences not saved",
-          message: `${error.message}. Your project is not affected; recent view and app settings may be lost.`,
+          message: `${error.message}. Your project is safe. Recent view and app settings can be lost.`,
           confirmLabel: "Continue anyway" })) return;
       }
       then();

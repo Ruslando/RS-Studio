@@ -54,14 +54,14 @@ export function parsePresetJSON(text) {
   if (!Array.isArray(list) || !list.length || list.length > 100) throw new Error("Choose a tone or a library containing 1–100 presets");
   return list.map((entry, index) => {
     const tone = normalizeSound(entry?.tone ?? entry);
-    if (!tone) throw new Error(`Preset ${index + 1} has unsupported gear, missing parameters or invalid values`);
+    if (!tone) throw new Error(`Preset ${index + 1} is invalid`);
     return tone;
   });
 }
 export function presetJSON(tones, { library = false } = {}) {
   if (tones.length > 100) throw new Error("Export at most 100 presets per library file");
   const normalized = tones.map(tone => normalizeSound(tone));
-  if (!normalized.length || normalized.some(tone => !tone)) throw new Error("Correct the preset values before exporting");
+  if (!normalized.length || normalized.some(tone => !tone)) throw new Error("Correct the marked values.");
   const data = library ? { format: "rs-studio.sound-presets", version: 1, presets: normalized } : normalized[0];
   return JSON.stringify(data, null, 2) + "\n";
 }
@@ -77,7 +77,7 @@ export async function loadPresetFolderData() {
   const request = ++folderLoad;
   const response = await fetch("/api/sound-presets");
   const data = await response.json();
-  if (!response.ok) throw new Error(data.detail || "The preset folder could not be read");
+  if (!response.ok) throw new Error(data.detail || "Cannot read the preset folder");
   const presets = await Promise.all((data.presets || []).map(async entry => {
     const tone = normalizeSound(entry.tone);
     if (!tone || typeof entry.id !== "string") throw new Error("The folder contains an unsupported preset");
@@ -199,8 +199,8 @@ export function readSoundLibraryState(storage) {
 }
 export function readSoundLibrary(storage) { return readSoundLibraryState(storage).presets; }
 export function writeSoundLibrary(presets, snapshot, storage = globalThis.localStorage) {
-  if (snapshot.error) throw new Error("The saved preset library could not be read. Existing data has been kept.");
-  if (storage.getItem(SOUND_LIBRARY_KEY) !== snapshot.raw) throw new Error("Presets changed in another window. Reopen Settings before saving to avoid overwriting those changes.");
+  if (snapshot.error) throw new Error("Cannot read your presets. Your data is safe.");
+  if (storage.getItem(SOUND_LIBRARY_KEY) !== snapshot.raw) throw new Error("Presets changed. Open Settings again.");
   // Keep unsupported or damaged entries intact for recovery or a newer app.
   const originalIds = new Set(snapshot.presets.map(entry => entry.id));
   const savedIds = new Set(presets.map(entry => entry.id));

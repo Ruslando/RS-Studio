@@ -242,14 +242,14 @@ function createLaneRow(lane) {
 
   // An eye, struck through (via CSS) when the layer is hidden.
   const vis = laneBtn("lane-btn vis-btn" + (lane.visible ? "" : " off"), ICON.eye,
-    lane.visible ? "Hide note layer (also mutes it)" : "Show note layer in the editor",
+    lane.visible ? "Hide and mute layer" : "Show layer",
     () => setLaneVisible(lane, !lane.visible));
   vis.setAttribute("aria-pressed", String(lane.visible));
 
   // Lock = visible but read-only: you can still see (and hear) the layer, but
   // its notes can't be selected, moved, traced, or deleted.
   const lock = laneBtn("lane-btn lock-btn" + (lane.locked ? " on" : ""), lane.locked ? ICON.lock : ICON.unlock,
-    lane.locked ? "Locked — click to allow editing" : "Lock note layer (view-only)",
+    lane.locked ? "Unlock layer" : "Lock layer",
     () => toggleLaneLock(lane));
   lock.setAttribute("aria-pressed", String(lane.locked));
 
@@ -480,7 +480,7 @@ export async function confirmRemoveLane(lane, still = () => editLanes().includes
   if (!lane || editLanes().length <= 1) return false;   // a project keeps one note layer
   const ok = await confirmAction({
     title: "Delete note layer",
-    message: `“${lane.name}” and every note on it are removed. This cannot be undone.`,
+    message: `This deletes “${lane.name}” and its notes. You cannot undo this.`,
     confirmLabel: "Delete note layer", danger: true,
   });
   if (!ok || !still()) return false;

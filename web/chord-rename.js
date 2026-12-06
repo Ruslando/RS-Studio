@@ -29,7 +29,6 @@ export function beginChordRename(chord, rect) {
   const offered = [...new Set([chord.auto, ...chord.alternatives].filter(Boolean))];
   list.append(...offered.map((name) => new Option(name)));
   input.setAttribute("list", list.id);
-  input.title = chord.own && chord.auto ? `Pick ${chord.auto} for the automatic name` : "Pick a name or type your own";
   input.style.left = rect.left + "px"; input.style.top = rect.top + rect.height / 2 + "px";
   input.style.width = Math.max(160, rect.width) + "px";
   let done = false;

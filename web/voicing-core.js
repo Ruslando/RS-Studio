@@ -1580,17 +1580,17 @@ export function placementLimits(columns, index, tuning, positionOf, maxFret = MA
 export function placementFault(limit, pitch, string, tuning, maxFret = MAX_FRET) {
   if (!limit) return null;
   const fret = pitch - tuning[string], name = noteName(pitch);
-  if (limit.fretted && fret === 0) return `${name} carries a technique an open string cannot play`;
-  if (fret + limit.reach > maxFret) return `${name} trills past the last fret there`;
-  if (limit.edge?.(fret)) return `${name} slides in or out, and the slide does not fit on that string`;
+  if (limit.fretted && fret === 0) return `${name}: an open string cannot play this technique`;
+  if (fret + limit.reach > maxFret) return `${name}: the trill goes past the last fret`;
+  if (limit.edge?.(fret)) return `${name} cannot slide on that string`;
   if (limit.from != null && limit.from !== string)
-    return `${name} is slid or hammered onto, so it stays on the string it comes from`;
+    return `${name} must stay on the same string.`;
   const onto = limit.onto;
   if (onto && !(onto.positions ? onto.positions.some(p => p.string === string
     && p.fret >= (onto.fretted ? 1 : 0) && p.fret <= maxFret) : onto.pitches.some(p => {
     const fret = p - tuning[string];
     return fret >= (onto.fretted ? 1 : 0) && fret <= maxFret;
-  }))) return `${name} slides or hammers into a note that cannot follow on that string`;
+  }))) return `No next note after ${name} on that string`;
   return null;
 }
 
@@ -1675,14 +1675,14 @@ export function shapeGripFault(members, tuning, frets = MAX_FRET) {
   const open = (s) => noteName(tuning[s]).replace(/-?\d+$/, "");
   for (const a of placed) for (const b of placed) {
     if (a.pitch < b.pitch && a.pos.string === b.pos.string)
-      return `${noteName(a.pitch)} and ${noteName(b.pitch)} are both on the ${open(a.pos.string)} string, so one grip cannot hold both`;
+      return `${noteName(a.pitch)} and ${noteName(b.pitch)} use the same string.`;
   }
   const bad = placed.find((n) => n.pos.fret === 0 && needsFret(n));
-  if (bad) return `${noteName(bad.pitch)} is on an open string, but its technique needs a fret`;
+  if (bad) return `${noteName(bad.pitch)}: this technique needs a fret`;
   const fretsUsed = placed.map((n) => n.pos.fret).filter((f) => f > 0);
   return fretsUsed.length
-    ? `Its notes span frets ${Math.min(...fretsUsed)} to ${Math.max(...fretsUsed)}, too far apart for one hand`
-    : "Its notes cannot be held as one grip where they are";
+    ? `Frets ${Math.min(...fretsUsed)}–${Math.max(...fretsUsed)} are too far apart.`
+    : "These notes do not make one grip";
 }
 
 function shapeGrips(columns, tuning, options) {

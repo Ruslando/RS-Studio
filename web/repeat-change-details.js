@@ -103,7 +103,7 @@ export function instanceChangeRows(a, b, { beatAt = t => t, fingers = null } = {
   if (!a.note || !b.note) return rows;
   const anchor = fret => fret > 0 ? `F${fret}` : 'Not set';
   if ((a.handAnchor ?? null) !== (b.handAnchor ?? null))
-    rows.push({ key: 'handAnchor', label: 'Hand anchor', before: anchor(a.handAnchor), after: anchor(b.handAnchor) });
+    rows.push({ key: 'handAnchor', label: 'Hand position', before: anchor(a.handAnchor), after: anchor(b.handAnchor) });
   const slide = peer => peer.slideCurve ?? slideRibbon(peer.note, null)?.points ?? [];
   if ([a.note, b.note].some(note => note.slide || note.slideIn) && JSON.stringify(clean(slide(a))) !== JSON.stringify(clean(slide(b))))
     rows.push({ key: 'slideCurve', label: 'Slide curve', before: '', after: '', curves: { before: slide(a), after: slide(b) } });

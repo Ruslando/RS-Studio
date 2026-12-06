@@ -563,7 +563,7 @@ def _gen_beats(grid: dict, song_length: float) -> list[tuple[float, int, int]]:
     if len(beats) > 2 and song_length - beats[-2][0] <= beats[-1][0] - song_length:
         beats.pop()
     if len(beats) < 2 or beats[-2][0] >= song_length:
-        raise ExportError("beat-grid", "The song is too short for this beat grid. Check the tempo and grid start, or extend the song.")
+        raise ExportError("beat-grid", "The song is too short. Check the tempo and grid start.")
     beats[-1] = (song_length, *beats[-1][1:])
     return beats
 
@@ -760,7 +760,7 @@ def _voiced_entities(track: dict, n_str: int, tuning_low: list,
     grip_only = [v for v in voiced if v[3].get("gripOnly")]
     voiced = [v for v in voiced if not v[3].get("gripOnly")]
     if not voiced:
-        raise ExportError("no-voiced-notes", "There are no playable notes to export. Add notes with valid string and fret positions and turn off Grip only where needed.")
+        raise ExportError("no-voiced-notes", "No playable notes to export. Give each note a string and fret, or turn off Grip only.")
     voiced.sort(key=lambda v: (v[0], v[1]))
 
     chord_templates: list[S.ChordTemplate] = []
@@ -1929,7 +1929,7 @@ def _emit_notes(entities: list, chord_templates: list, arr: _Arrangement, is_bas
     # array, so beyond 32,767 a link silently wraps negative and the game reads
     # the wrong note. 32,000 leaves headroom. See the note record in sng.py.
     if len(notes) > 32000:
-        raise ExportError("note-limit", f"The export contains {len(notes)} notes. The export limit is 32,000 notes per arrangement. Remove notes or reduce the use of trills and ornaments.")
+        raise ExportError("note-limit", f"{len(notes)} notes. The maximum is 32,000 per arrangement.")
 
     # intra-phrase-iteration note linkage (int16 indices into the notes array)
     for k, note in enumerate(notes):
@@ -2046,7 +2046,7 @@ def compile_track(track: dict, grid: dict, song_length: float,
     tuning_hi_lo = [int(p) for p in track.get("tuning") or []]
     n_str = len(tuning_hi_lo)
     if n_str < 4 or n_str > 6:
-        raise ExportError("string-count", f"Rocksmith needs a layer with 4 to 6 strings. This layer has {n_str} strings.")
+        raise ExportError("string-count", f"Use 4 to 6 strings. This layer has {n_str}.")
     tuning_low = list(reversed(tuning_hi_lo))  # index 0 = lowest string
 
     capo = max(0, int(track.get("capo") or 0))

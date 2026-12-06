@@ -243,7 +243,7 @@ export function init_crowd_events() {
       if (!hit) return null;
       const issue = markerIssues(hit.lane, hit.event.id)[0];
       if (issue) return { title: issue.title, body: issue.help, tone: issue.tone, diagnostic: { lane: hit.lane, issue } };
-      return hit.event.auto ? { title: "Automatic crowd event", body: "Added by the export. Drag or click it to make it your own." } : null;
+      return hit.event.auto ? { title: "Automatic crowd event", body: "Added by the export. Drag or click to keep it." } : null;
     },
     mouseDown,
     menuLabel: "Add crowd event",

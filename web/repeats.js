@@ -297,7 +297,7 @@ export function runFindRepeats(lane = activeLane(), { mode } = {}) {
   worker.onerror = () => {
     if (worker !== pending) return;
     pending.terminate(); worker = null; scanLane = null; scanProject = null; scanMode = null;
-    toast('Could not scan repeats. Try again.', 3000, 'error'); draw();
+    toast('Scan failed. Try again.', 3000, 'error'); draw();
   };
   worker.postMessage({ notes: lane.notes.map(n => ({ id: n.id, start: beatAt(n.start), end: beatAt(n.end), pitch: n.pitch, gripOnly: n.gripOnly })), mode: chosenMode });
   draw();
@@ -351,7 +351,7 @@ export function renderRepeatNavigator(elements = null) {
     const done = !!state?.parent.done;
     doneButton.setAttribute('aria-pressed', String(done));
     doneButton.disabled = scanning || !state || !!state.group.unmatched || !canEditLane(lane);
-    doneButton.title = done ? 'Group marked done (click to reopen)' : 'Mark group as done';
+    doneButton.title = done ? 'Reopen group' : 'Mark group as done';
     doneButton.setAttribute('aria-label', done ? 'Reopen group' : 'Mark group as done');
   }
   const modeSelect = $('repeatMode');
