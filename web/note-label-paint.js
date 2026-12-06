@@ -44,23 +44,29 @@ export function paintSlideLabel(ctx, slide, x0, x1, y, height = Infinity) {
   if (mark) paintNoteLabel(ctx, mark.glyph, mark.side === 'left' ? x0 - 9 : x1 + 9, 0, y, height, Math.abs(x1 - x0));
 }
 
-// The string and fret, built into the note: a cap in the string's colour at its start, the
-// fret in it. Returns the width the cap takes, 0 when the note or its row has no room for it.
-// Text on the cap is ink or paper, whichever reads on the colour.
-const onColour = (colour) => {
-  const v = parseInt(/^#[0-9a-f]{6}$/i.test(colour) ? colour.slice(1) : '808080', 16);
-  return 0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255) > 140 ? PAINT.ink : PAINT.paper;
-};
-export function paintNoteCap(ctx, fret, colour, x, y, width, rowHeight) {
+// The string and fret, built into the note: a cap in the string's colour at its start, with the
+// string's name or number and the fret on it. A note too short for both gets the fret alone, then a
+// plain colour cap over the whole note (atEnd: against the end of the room, for a cap left of a point). Returns the width the cap takes, 0 when the row is too low.
+// The text is always ink: it reads on every string colour, where a white or black chosen by
+// brightness would change from string to string.
+export function paintNoteCap(ctx, stringName, fret, colour, x, y, width, rowHeight, atEnd = false) {
   if (rowHeight < noteLabelRowHeight() || fret == null) return 0;
   ctx.save();
   ctx.font = stageMono(STAGE_ANCHORED, 600);
-  const text = String(fret), cap = Math.max(12, Math.ceil(ctx.measureText(text).width) + 7), inset = Math.min(2, rowHeight * .12);
-  if (width < cap + 3) { ctx.restore(); return 0; }
+  const inset = Math.min(2, rowHeight * .12), wide = (text) => Math.max(12, Math.ceil(ctx.measureText(text).width) + 7);
+  // The string and fret if they fit; else the fret alone; else the cap is the whole note, with the fret if even that fits.
+  let text = stringName ? `${stringName} ${fret}` : String(fret), cap = wide(text);
+  if (cap + 3 > width && stringName) { text = String(fret); cap = wide(text); }
+  if (cap + 3 > width) {
+    cap = width - 2;
+    if (cap < 3) { ctx.restore(); return 0; }
+    if (ctx.measureText(text).width + 2 > cap) text = '';
+  }
+  if (atEnd) x += width - cap;   // the cap sits against the far end of the room it is given
   ctx.beginPath(); ctx.roundRect(x, y - rowHeight / 2 + inset, cap, rowHeight - 2 * inset, 2);
   ctx.fillStyle = colour; ctx.fill();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = onColour(colour);
-  ctx.fillText(text, x + cap / 2, y + .5);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = PAINT.ink;
+  if (text) ctx.fillText(text, x + cap / 2, y + .5);
   ctx.restore();
   return cap;
 }

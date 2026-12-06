@@ -5,6 +5,7 @@ export function spectrogramLabelOptions(root = document) {
   return {
     notes: root.getElementById('spectrogramNoteNames')?.value || 'always',
     positions: root.getElementById('spectrogramPositions')?.value || 'always',
+    stringLabel: root.getElementById('noteStringLabel')?.value || 'note',
     effects: root.getElementById('spectrogramEffects')?.value || 'always',
     fromNut: root.getElementById('fretNumbering')?.value === 'nut',
     tails: root.getElementById('spectrogramTails')?.value || 'on',
@@ -64,4 +65,15 @@ export function spectrogramLabel(note, position, mode = 'both', tags = [], capo 
       Number.isFinite(position.fret) && position.fret >= 0)
     parts.push(`S${position.string + 1}:F${position.fret + capo}`);
   return [...parts, ...tags].join(' ');
+}
+
+// What names the string on a note's cap, next to its colour: the open string's note
+// ("E", "A", "e" for a high string that shares the low one's letter), its number
+// (1 is the highest string), or nothing. `tuning` lists the open strings, highest first.
+export function stringLabel(kind, string, tuning) {
+  if (kind === 'number') return String(string + 1);
+  if (kind !== 'note' || !Number.isFinite(tuning?.[string])) return '';
+  const letter = (midi) => noteName(midi).replace(/-?\d+$/, '');
+  const name = letter(tuning[string]);
+  return string === 0 && tuning.length > 1 && name === letter(tuning.at(-1)) ? name.toLowerCase() : name;
 }

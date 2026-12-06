@@ -23,7 +23,7 @@ import { REGION_GRAB, REGION_HANDLE_H, STAGE_ANCHORED, stageMono } from "./const
 import { ruler, rulerRight, scroll, sctx } from "./dom.js";
 import { laneFingering, laneFingeringKey } from "./lane-fingering.js";
 import { draw } from "./repaint.js";
-import { edgeSlide, resolveNoteAppearance, sourceLabelPositions, spectrogramLabel, spectrogramLabelOptions } from "./spectrogram-labels.js";
+import { edgeSlide, resolveNoteAppearance, sourceLabelPositions, spectrogramLabel, spectrogramLabelOptions, stringLabel } from "./spectrogram-labels.js";
 import { paintNoteCap, paintNoteLabel, paintNoteLabelBeside, paintSlideLabel } from "./note-label-paint.js";
 import { rsStringKey } from "./string-colors.js";
 import { contentH, pitchAt, timeAt, xOf, yOf } from "./geometry.js";
@@ -415,7 +415,7 @@ function positionsForLabels(lane) {
 }
 
 // Label placement is separate from effect policy and preview geometry.
-function paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode, capo, shaping, label }) {
+function paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode, capo, shaping, label, lane, options }) {
   // The sliding part: after a late start, or before a slide-in lands (bend.js).
   const into = SLIDE_IN.has(n.slide), w = xOf(ribbon.end) - x;
   // The landing note of a slide-in is not picked again, so its name stands beside it.
@@ -425,9 +425,11 @@ function paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode,
   // A slide into or out of nowhere has no note at its far end, so name that pitch beside it.
   if (edgeSlide(n.slide) && !shaping) {
     const [t, semi] = into ? ribbon.points[0] : ribbon.points.at(-1), pos = positions?.get(source);
-    const far = spectrogramLabel({ pitch: n.pitch + semi }, pos && { ...pos, fret: pos.fret + semi }, mode, [], capo);
-    paintNoteLabelBeside(sctx, far, x + w * t, into ? "left" : "right", yOf(n.pitch + semi) + S.state.rowH / 2,
-      S.state.rowH, xOf(ribbon.end) - x);
+    // The pitch it slides to: its name beside the end, and the string and fret as a cap against the end.
+    const fx = x + w * t, fy = yOf(n.pitch + semi) + S.state.rowH / 2, at = into ? 'left' : 'right';
+    const farName = spectrogramLabel({ pitch: n.pitch + semi }, null, mode === 'notes' || mode === 'both' ? 'notes' : 'none', [], capo);
+    const cap = pos ? paintCap(lane, { ...pos, fret: pos.fret + semi }, { mode, capo, options }, into ? fx - 200 : fx, fy, 200, into) : 0;
+    paintNoteLabelBeside(sctx, farName, fx + (into ? -cap : cap), at, fy, S.state.rowH, xOf(ribbon.end) - x);
   }
   // How far it slides, in frets, on a chip at the far end, on the side away from the note.
   const [farT, farSemi] = into ? ribbon.points[0] : ribbon.points.at(-1);
@@ -452,12 +454,11 @@ function paintBendNoteLabels(n, { x, x1, curve, mode, shaping }) {
 
 // The string and fret, built into the start of the note (note-label-paint.js paintNoteCap):
 // the string's own colour, or the layer's where the string has none. Returns its width.
-function paintCap(n, source, lane, { positions, mode, capo }, x, x1) {
+function paintCap(lane, pos, { mode, capo, options }, x, yCentre, width, atEnd = false) {
   if (mode !== 'positions' && mode !== 'both') return 0;
-  const pos = positions?.get(source);
   if (!pos || !Number.isInteger(pos.string) || pos.string < 0 || !Number.isFinite(pos.fret) || pos.fret < 0) return 0;
-  const colour = PAINT[rsStringKey(pos.string, laneTuning(lane).length)] || lane.color;
-  return paintNoteCap(sctx, pos.fret + capo, colour, x, yOf(n.pitch) + S.state.rowH / 2, x1 - x, S.state.rowH);
+  const tuning = laneTuning(lane), colour = PAINT[rsStringKey(pos.string, tuning.length)] || lane.color;
+  return paintNoteCap(sctx, stringLabel(options.stringLabel, pos.string, tuning), pos.fret + capo, colour, x, yCentre, width, S.state.rowH, atEnd);
 }
 
 function paintFreeLengthMarker(n, x1) {
@@ -499,9 +500,9 @@ function paintNoteEffects(n, source, isPreview, context) {
   const shaping = !isPreview && S.selection.has(n) && !!(ribbon || pitchCurve(n));
   // The name is the label; the string and fret are the cap at the note's start.
   const label = shaping ? "" : spectrogramLabel(n, positions?.get(source), mode === 'notes' || mode === 'both' ? 'notes' : 'none', [], capo);
-  const cap = shaping || ((slurred.has(source) || tied.has(source)) && !ribbon) ? 0 : paintCap(n, source, lane, { positions, mode, capo }, x, x1);
+  const cap = shaping || ((slurred.has(source) || tied.has(source)) && !ribbon) ? 0 : paintCap(lane, positions?.get(source), { mode, capo, options }, x, yOf(n.pitch) + S.state.rowH / 2, x1 - x);
   if (ribbon && !curve) {
-    paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode, capo, shaping, label });
+    paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode, capo, shaping, label, lane, options });
   } else if (curve) {
     paintBendNoteLabels(n, { x, x1, curve, mode, shaping });
   } else if (label && slurred.has(source)) paintNoteLabelBeside(sctx, label, x1, "right", yOf(n.pitch) + S.state.rowH / 2, S.state.rowH, x1 - x);

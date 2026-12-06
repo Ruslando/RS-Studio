@@ -4625,7 +4625,7 @@ class EndToEndTests(unittest.TestCase):
         }""")
         self.assertEqual(sorted(text for text, _, _ in result["first"]), ["Accent", "Palm mute"],
                          "three palm mutes in a row share one chip, spelled out; the accent has its own")
-        self.assertEqual(sorted(text for text, _, _ in result["narrow"]), ["Acc.", "Palm mute"],
+        self.assertEqual(sorted(text for text, _, _ in result["narrow"]), ["Acc.", "PM"],
                          "where the words do not fit before the next note they shrink to their short forms")
         self.assertTrue(result["scrolled"], "the smaller view still shows a tag")
         for tag in result["scrolled"]:
@@ -4703,39 +4703,6 @@ class EndToEndTests(unittest.TestCase):
         page.click('#welcomeSettingsBtn')
         page.click('[data-settings-pane=trace]')
         expect(slider).to_have_value('16')
-
-    def test_note_style_setting_redraws_notes_and_is_kept(self):
-        self.open_reference_project()
-        page = self.page
-        page.click('#settingsMenuBtn')
-        page.click('[data-open-pane=trace]')
-        style = page.locator('#noteStyle')
-        expect(style).to_have_value('frame')   # Frame is the default
-        # The first note's body on the stage, as pixels, for each style.
-        look = lambda: page.evaluate("""async () => {
-            const {S} = await import('/store.js'), {PX_PER_SEC} = await import('/constants.js');
-            const geometry = await import('/geometry.js'), {draw} = await import('/repaint.js');
-            S.zoomX = 4; S.pxPerSec = PX_PER_SEC * S.zoomX; geometry.layout();
-            const lane = S.state.editLanes.find(l => l.active) || S.state.editLanes[0], note = lane.notes[0];
-            const scroll = document.querySelector('#scroll');
-            scroll.scrollLeft = geometry.xOf(note.start) - 20;
-            scroll.scrollTop = geometry.yOf(note.pitch) - scroll.clientHeight / 2;
-            S.selection = new Set(); draw();
-            const stage = document.querySelector('#stage'), dpr = stage.width / stage.clientWidth;
-            const x = (geometry.xOf(note.start) - scroll.scrollLeft) * dpr, y = (geometry.yOf(note.pitch) - scroll.scrollTop) * dpr;
-            return Array.from(stage.getContext('2d').getImageData(Math.max(0, x - 4), Math.max(0, y - 4), 60, 40 * dpr).data).join(',');
-        }""")
-        looks = {}
-        for value in ('frame', 'lens', 'solid'):
-            style.select_option(value)
-            looks[value] = look()
-        self.assertEqual(len(set(looks.values())), 3, 'each note style draws the note differently')
-        page.click('#settingsApply')
-        page.click('#settingsModalClose')
-        page.reload()
-        page.click('#welcomeSettingsBtn')
-        page.click('[data-settings-pane=trace]')
-        expect(page.locator('#noteStyle')).to_have_value('solid')
 
     def test_playback_and_fretboard_preferences(self):
         self.open_reference_project()

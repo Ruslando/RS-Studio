@@ -82,11 +82,8 @@ function drawAnchors() {
     if (!derived) rects.push(rect);
     if (x > scroll.scrollLeft + scroll.clientWidth || x + width < scroll.scrollLeft) return;
     paintMarkerFlag(sctx, rect, problem ? PAINT.warn : lane.color || PAINT.accent,
-      { dashed: derived, selected: !derived && isMarkerSelected(RAIL, marker.id) });
+      { dashed: derived, selected: !derived && isMarkerSelected(RAIL, marker.id), right: ends });
     if (held && dragging.landing != null) paintDragGhost(sctx, rect, xOf(dragging.landing) - xOf(t));
-    // The edge that sits on the time: left for a start, right for a landing.
-    sctx.fillStyle = problem ? PAINT.warn : lane.color || PAINT.accent;
-    sctx.fillRect(ends ? rect.x1 - 2 : rect.x0, rect.y0 + 3, 2, rect.y1 - rect.y0 - 6);
     sctx.fillStyle = PAINT.text; sctx.fillText(label, x + 7, top + HEIGHT / 2);
   };
   for (const marker of saved) drawFlag(marker);

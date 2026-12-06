@@ -2,7 +2,7 @@
 // Timing/pitch bounds, hit tests and musical meanings remain feature-owned.
 import { PAINT } from './stage-paint.js';
 import { hexA } from './util.js';
-import { noteStyle, paintFlatBody } from './note-style.js';
+import { paintFlatBody } from './note-style.js';
 
 const glowStyle = getComputedStyle(document.documentElement);
 const glowRadius = parseFloat(glowStyle.getPropertyValue('--note-glow-radius'));
@@ -75,36 +75,7 @@ export function paintNoteBar(ctx, x, y, width, height, color, selected = false, 
     ctx.restore();
     return;
   }
-  if (noteStyle() !== 'solid') { paintFlatBody(ctx, x, y, width, height, color, hovered, emphasis, attack); return; }
-  const radius = Math.min(2, width / 2, height / 2);
-  ctx.save();
-  rectangle(ctx, x, y, width, height, radius);
-  // Glass-like tint without sampling or blurring the stage behind every note.
-  // These flat layers are cheap enough to redraw during playback and dragging.
-  ctx.fillStyle = hexA(PAINT.chrome, .72); ctx.fill();
-  ctx.fillStyle = hexA(color, hovered ? .62 : .50); ctx.fill();
-  ctx.strokeStyle = hexA(PAINT.text, .20); ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(x + 1, y + 1); ctx.lineTo(x + Math.max(1, width - 1), y + 1); ctx.stroke();
-  rectangle(ctx, x + 0.5, y + 0.5, Math.max(1, width - 1), Math.max(1, height - 1), radius);
-  // A dark outer keyline survives bright spectral peaks; the inner edge keeps
-  // layer identity readable even when labels are too small to render.
-  ctx.lineWidth = 3.5; ctx.strokeStyle = hexA(PAINT.ink, 0.94); ctx.stroke();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = hovered ? PAINT.text : color; ctx.stroke();
-  if (hovered) {
-    rectangle(ctx, x - 1, y - 1, width + 2, height + 2, radius + 1);
-    ctx.lineWidth = 2; ctx.strokeStyle = PAINT.text; ctx.stroke();
-  }
-  if (emphasis > 0) {
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = hexA(PAINT.text, emphasis * .65); ctx.stroke();
-  }
-  // The attack edge preserves the layer identity at dense zoom levels.
-  if (attack) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x + 0.5, y + 1, Math.min(2, width - 0.5), Math.max(1, height - 2));
-  }
-  ctx.restore();
+  paintFlatBody(ctx, x, y, width, height, color, hovered, emphasis, attack);
 }
 
 export function paintWarningSymbol(ctx, x, y, size) {
@@ -117,10 +88,11 @@ export function paintWarningSymbol(ctx, x, y, size) {
   ctx.restore();
 }
 
-// A dark tag with the marker's colour as a 3px edge on its left: the colour says what kind of
+// A dark tag with the marker's colour as a 3px edge on the side that sits on its time: the colour says what kind of
 // marker it is, nothing else. Selected: a lighter body and a white border.
 // dashed: a flag that is only proposed (the export's, until you take it over).
-export function paintMarkerFlag(ctx, rect, color, { dashed = false, selected = false } = {}) {
+// right: the edge sits on the right, for a flag that ends at its time instead of starting there.
+export function paintMarkerFlag(ctx, rect, color, { dashed = false, selected = false, right = false } = {}) {
   const { x0: x, y0: y, x1, y1 } = rect;
   const width = x1 - x, height = y1 - y;
   ctx.save();
@@ -128,7 +100,7 @@ export function paintMarkerFlag(ctx, rect, color, { dashed = false, selected = f
   ctx.fillStyle = hexA(PAINT.chrome, 0.94); ctx.fill();
   if (selected) { ctx.fillStyle = hexA(PAINT.text, 0.14); ctx.fill(); }
   ctx.save(); ctx.clip();
-  ctx.fillStyle = color; ctx.fillRect(x, y, Math.min(3, width), height);
+  ctx.fillStyle = color; ctx.fillRect(right ? x1 - Math.min(3, width) : x, y, Math.min(3, width), height);
   ctx.restore();
   rectangle(ctx, x + 0.5, y + 0.5, width - 1, height - 1, 3);
   ctx.strokeStyle = hexA(PAINT.text, selected ? 0.9 : dashed ? 0.45 : 0.1); ctx.lineWidth = selected ? 1.5 : 1;

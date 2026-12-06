@@ -281,7 +281,7 @@ function drawSectionMarkers() {
       x0: leftEdge, x1: leftEdge + width, y0: top + 2, y1: top + SECTION_MARK_H - 2 };
     markerRects.push(rect);
     if (rect.x0 > right || rect.x1 < left) continue;
-    paintMarkerFlag(sctx, rect, PAINT.section, { selected: isMarkerSelected("section", marker.id) });
+    paintMarkerFlag(sctx, rect, PAINT.section, { selected: isMarkerSelected("section", marker.id), right: leftEdge !== x });
     const landing = dragGhostTime("section", marker.id);
     if (landing != null) paintDragGhost(sctx, rect, xOf(landing) - xOf(marker.t));
     if (warn) {

@@ -27,12 +27,21 @@ try {
     './dom.js': { $: id => controls[id] }, './timeline-paint.js': { paintNoteRow: noop, paintTimeGridLine: noop, paintBarNumber: noop }, './store.js': { S: { state: null } },
     './note-label-paint.js': painter, './stage-paint.js': { PAINT: {} }, './util.js': { dpr: () => 1 },
     './fretboard.js': { drawFretboardSettingsPreview: noop },
-  }, { './spectrogram-labels.js': true, './editor-preview-layout.js': true, './note-effects.js': true });
+    './effect-chip-paint.js': { TAG_H: 13, chipColour: () => '#fff', chipFont: () => '11px sans-serif', paintChip: (_ctx, _x, _y, _w, name) => text.push(name), paintDots: noop, paintLeader: noop },
+  }, { './spectrogram-labels.js': true, './editor-preview-layout.js': true, './string-colors.js': true });
+  // The cap shrinks with the note: string and fret, the fret alone, then a plain colour over the whole note.
+  const capText = (width) => { text.length = 0; const cap = painter.paintNoteCap(ctx, 'D', 13, '#4aa3ff', 0, 10, width, 20); return [cap, ...text]; };
+  assert.deepEqual(capText(200).slice(1), ['D 13']);
+  assert.deepEqual(capText(26).slice(1), ['13'], 'a short note shows the fret alone');
+  assert.deepEqual(capText(10), [8], 'a very short note is filled by the cap, without text');
+  text.length = 0;
   previews.initEditorPreviews();
   assert.equal(text.length, 0, 'preview obeys hidden and hover-only settings while idle');
   const mouse = new Event('mousemove'); mouse.clientX = 90; mouse.clientY = 82;
   note.hovered = true; note.dispatchEvent(mouse);
-  assert.deepEqual(text, ['5', '↗'], 'preview shows the fret on the string cap and the slide label when hovered');
+  assert.deepEqual(text, ['B 5', '↗'], 'preview shows the string and fret on the cap and the slide label when hovered');
+  text.length = 0; mouse.clientX = 250; mouse.clientY = 40; note.dispatchEvent(mouse);
+  assert.ok(text.includes('Palm mute') && !text.includes('PM'), 'the palm mute is a chip under its note, not text inside it');
   text.length = 0; note.hovered = false; note.dispatchEvent(new Event('mouseleave'));
   assert.equal(text.length, 0);
   controls.spectrogramNoteNames.value = 'always'; previews.refreshEditorPreviews();

@@ -6,10 +6,9 @@
 // Positions are laid out in world pixels from the notes alone, never from what is on
 // screen, so scrolling, resizing the stage or hovering the fretboard cannot move a tag.
 import { hammerDirections } from './articulations.js';
-import { stageUi } from './constants.js';
 import { sctx } from './dom.js';
 import { effectTags } from './effect-tags.js';
-import { hexA } from './util.js';
+import { TAG_H, chipColour, chipFont, paintChip, paintDots, paintLeader } from './effect-chip-paint.js';
 import { contentH, timeAt, xOf, yOf } from './geometry.js';
 import { gridAt, segBeatSec } from './grid-read.js';
 import { laneShown } from './lane-state.js';
@@ -19,14 +18,10 @@ import { edgeSlide, spectrogramLabelOptions } from './spectrogram-labels.js';
 import { PAINT } from './stage-paint.js';
 import { S } from './store.js';
 
-const TAG_PX = 11, TAG_H = 13, STEP = TAG_H + 1, BRACKET_GAP = 3, LABEL_PAD = 9, CHIP_GAP = 3;
+const STEP = TAG_H + 1, BRACKET_GAP = 3, LABEL_PAD = 9, CHIP_GAP = 3;
 // A palm mute over several notes is one chip and one dotted line; a let ring or vibrato has the
 // line to the end of its note. Every other effect is a chip of its own.
 const RUN_NAMES = new Set(['Palm mute']), LINE_NAMES = new Set(['Let ring', 'Vibrato']);
-// The chip's border by kind: how the note sounds (muted), how it is played, how loud.
-const MUTES = new Set(['Palm mute', 'Dead note']), LOUDNESS = new Set(['Ghost note', 'Accent', 'Staccato']);
-const chipColour = (word) => MUTES.has(word) ? PAINT.label : LOUDNESS.has(word) ? PAINT.warn : PAINT.accent;
-
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 // Every tag of a layer, placed. Tags avoid each other and the notes; chord names are
@@ -65,17 +60,20 @@ function layoutLane(lane, measure) {
   const placed = [], items = [];
   for (const range of entries) {
     const x0 = xOf(range.t0), x1 = Math.max(xOf(range.t1), x0), span = range.span;
-    // The dotted line runs to the end of the run, or of the note for a let ring or vibrato.
-    const lineTo = span ? x1 : range.held ? Math.max(xOf(range.end), x0) : x0;
     // A name is written out where it fits before the next attack (a run: within the run),
-    // else in its short form. Chips side by side shrink together. Both depend on the
-    // notes and the zoom only.
+    // else in its short form. Both depend on the notes and the zoom only.
     const next = byStart[firstAfter(range.t1 + 1e-6)];
     const room = span ? x1 - x0 : next ? xOf(next.start) - x0 - 3 : Infinity;
-    const across = (names) => names.reduce((sum, name) => sum + measure(name) + LABEL_PAD, 0) + CHIP_GAP * (names.length - 1);
-    const lines = !span && across(range.lines) > room ? range.lines.map(tagShort) : range.lines;
-    const chips = lines.map((line, i) => ({ text: line, w: measure(line) + LABEL_PAD, colour: chipColour(range.lines[i]) }));
-    const width = across(lines), height = TAG_H;
+    // The chips of one note stand in a column under it, never side by side: at a low zoom a
+    // row would run into the next note's chips and no one could tell whose they are.
+    const chips = range.lines.map((name, i) => {
+      const text = measure(name) + LABEL_PAD <= room ? name : tagShort(name);
+      const w = measure(text) + LABEL_PAD;
+      // A dotted line from a chip to where its effect ends: a palm mute run, a let ring, a vibrato.
+      const line = span || LINE_NAMES.has(name) ? Math.max(span ? x1 : xOf(range.end), x0) : x0;
+      return { text, w, colour: chipColour(name), i, line };
+    });
+    const width = Math.max(...chips.map((chip) => chip.w)), height = chips.length * STEP - (STEP - TAG_H);
     let lowY = -Infinity, highY = Infinity;
     for (const n of range.notes) { lowY = Math.max(lowY, yOf(n.pitch) + rowH); highY = Math.min(highY, yOf(n.pitch)); }
     // Boxes of one candidate position, `up` = above the notes; `shift` rows further out.
@@ -83,9 +81,9 @@ function layoutLane(lane, measure) {
       const edge = up ? highY - BRACKET_GAP - shift : lowY + BRACKET_GAP + shift;
       const labelY = up ? edge - height : edge;
       return { edge, labelY, label: { x: x0, y: labelY, w: width, h: height },
-        bracket: lineTo > x0 + width ? { x: x0 + width, y: labelY, w: lineTo - x0 - width, h: height } : null };
+        lines: chips.filter((chip) => chip.line > x0 + chip.w).map((chip) => ({ x: x0 + chip.w, y: labelY + chip.i * STEP, w: chip.line - x0 - chip.w, h: TAG_H })) };
     };
-    const free = ({ label, bracket }) => ![...placed, ...noteBoxes(label)].some((box) => hit(label, box) || (bracket && hit(bracket, box)));
+    const free = ({ label, lines }) => ![...placed, ...noteBoxes(label)].some((box) => hit(label, box) || lines.some((line) => hit(line, box)));
     let chosen = null;
     for (const up of [false, true]) {
       for (let shift = 0, tries = 0; tries < 6; shift += STEP, tries++) {
@@ -98,8 +96,8 @@ function layoutLane(lane, measure) {
     }
     // Crowded everywhere: keep the nearest spot below rather than lose the tag.
     if (!chosen) chosen = { ...boxesAt(false, 0), up: false };
-    placed.push(chosen.label, ...(chosen.bracket ? [chosen.bracket] : []));
-    items.push({ range, chips, x0, x1: lineTo, width, span, ...chosen });
+    placed.push(chosen.label, ...chosen.lines);
+    items.push({ range, chips, x0, x1, width, height, span, anchorY: chosen.up ? highY : lowY, ...chosen });
   }
   return items;
 }
@@ -120,39 +118,30 @@ export function drawEffectTags(vx0, vx1) {
   const options = spectrogramLabelOptions();
   if (options.effects === 'off' || !S.state) return;
   sctx.save();
-  sctx.font = stageUi(TAG_PX, 600); sctx.textAlign = 'center'; sctx.textBaseline = 'middle'; sctx.lineJoin = 'round';
+  sctx.font = chipFont(); sctx.textAlign = 'center'; sctx.textBaseline = 'middle'; sctx.lineJoin = 'round';
   const measure = (text) => sctx.measureText(text).width;
   for (const lane of S.state.lanes) {
     if (!laneShown(lane) || !lane.notes?.length) continue;
     sctx.globalAlpha = lane.active && !lane.locked ? 1 : 0.55;
     for (const item of laneTags(lane, measure)) {
-      const { range, chips, x0, x1, width, up, labelY, bracket } = item;
-      if (x0 > vx1 || Math.max(x1, x0 + width) < vx0) continue;
+      const { range, chips, x0, x1, width, height, up, labelY, lines, anchorY } = item;
+      if (x0 > vx1 || Math.max(x1, x0 + width, ...chips.map((chip) => chip.line)) < vx0) continue;
       if (options.effects === 'hover' && !range.notes.includes(S.hoverNote)) continue;
       // A long run's chip stays in view while any of it is.
-      let x = item.span ? Math.min(Math.max(x0, vx0 + 3), Math.max(x0, x1 - width)) : x0;
-      const mid = labelY + TAG_H / 2;
+      const x = item.span ? Math.min(Math.max(x0, vx0 + 3), Math.max(x0, x1 - width)) : x0;
+      paintLeader(sctx, x0 + 3.5, anchorY, up ? labelY + height : labelY, lane.color);
       for (const chip of chips) {
-        sctx.beginPath(); sctx.roundRect(x, labelY, chip.w, TAG_H, 3);
-        sctx.fillStyle = hexA(PAINT.chrome, 0.88); sctx.fill();
-        sctx.beginPath(); sctx.roundRect(x + .5, labelY + .5, chip.w - 1, TAG_H - 1, 3);
-        sctx.lineWidth = 1; sctx.strokeStyle = hexA(chip.colour, 0.8); sctx.stroke();
-        sctx.fillStyle = PAINT.text; sctx.fillText(chip.text, x + chip.w / 2, mid + .5);
-        x += chip.w + CHIP_GAP;
-      }
-      if (bracket) {
-        // Round dots to the end of the run or note, and a short tick up toward the notes.
-        const from = Math.max(x, vx0), to = Math.min(x1, vx1);
-        if (to > from) {
-          sctx.save(); sctx.lineCap = 'round'; sctx.setLineDash([0.1, 4.2]);
-          sctx.beginPath(); sctx.moveTo(from, mid); sctx.lineTo(to, mid);
-          sctx.lineWidth = 4.2; sctx.strokeStyle = hexA(PAINT.ink, 0.8); sctx.stroke();
-          sctx.lineWidth = 2; sctx.strokeStyle = PAINT.text; sctx.stroke();
-          sctx.restore();
-          if (x1 <= vx1) {
-            const tick = up ? 6 : -6;
-            sctx.strokeStyle = PAINT.text; sctx.lineWidth = 1.2;
-            sctx.beginPath(); sctx.moveTo(x1, mid); sctx.lineTo(x1, mid + tick); sctx.stroke();
+        const top = labelY + chip.i * STEP, mid = top + TAG_H / 2;
+        paintChip(sctx, x, top, chip.w, chip.text, chip.colour);
+        if (chip.line > x + chip.w + 2) {
+          // Round dots to the end of the run or note, and a short tick toward the notes.
+          const from = Math.max(x + chip.w + 3, vx0), to = Math.min(chip.line, vx1);
+          if (to > from) {
+            paintDots(sctx, from, to, mid);
+            if (chip.line <= vx1) {
+              sctx.beginPath(); sctx.moveTo(chip.line, mid); sctx.lineTo(chip.line, mid + (up ? 6 : -6));
+              sctx.lineWidth = 1.2; sctx.strokeStyle = PAINT.text; sctx.stroke();
+            }
           }
         }
       }
