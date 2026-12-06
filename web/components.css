@@ -15,7 +15,7 @@ button, .btn {
 button svg, .btn svg, .metro-toggle svg { display: block; flex: none; }
 [data-ui-icon] { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
 :is(button, .clickable):hover:not(:disabled)  { background: color-mix(in srgb, var(--text) 6%, transparent); }
-:is(button, .clickable):active:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+:is(button, .clickable):active:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--text); }
 :is(button, .clickable):disabled              { color: var(--hint); background: transparent; border-color: var(--line); }
 
 :is(button, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -202,9 +202,9 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
 
 .view-switch .mode:hover:not(.active), .tabs .tab:hover:not(.active) { color: var(--text); background: var(--control-hover); }
 
-.pill > [aria-checked="true"], .view-switch .mode.active, .keymap-tab.active, .tabs .tab.active { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font-weight: 500; box-shadow: var(--e-control); }
+.pill > [aria-checked="true"], .view-switch .mode.active, .keymap-tab.active, .tabs .tab.active { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--text); font-weight: 500; box-shadow: var(--e-control); }
 
-.pill > [aria-checked="true"]:hover, .pill > [aria-checked="true"]:active, .view-switch .mode.active:hover, .view-switch .mode.active:active, .keymap-tab.active:hover, .keymap-tab.active:active, .tabs .tab.active:hover, .tabs .tab.active:active { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.pill > [aria-checked="true"]:hover, .pill > [aria-checked="true"]:active, .view-switch .mode.active:hover, .view-switch .mode.active:active, .keymap-tab.active:hover, .keymap-tab.active:active, .tabs .tab.active:hover, .tabs .tab.active:active { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--text); }
 
 .menu-item, .ctxmenu-item {
   height: 32px; width: 100%; text-align: left;
@@ -670,7 +670,7 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
 .artifact-marker-row:is(:hover, :focus-within) .artifact-time { visibility: hidden; }
 
 /* Each entry looks like what it indexes on the stage, in that hue: a marker's
-   name is its flag (a tinted chip); a reference is framed solid, a motif dashed. */
+   name is its flag (a dark tag with the hue as its left edge, as paintMarkerFlag draws it); a reference is framed solid, a motif dashed. */
 [data-kind="tempo"] { --mark: var(--stage-marker); }
 [data-kind="section"] { --mark: var(--stage-section); }
 [data-kind="phrase"] { --mark: var(--stage-phrase); }
@@ -686,8 +686,9 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
 .artifact-row:is([data-kind="reference"], [data-kind="motif"]) + .artifact-row { margin-top: var(--s-sibling); }
 .artifact-marker-row .artifact-copy { align-items: flex-start; }
 .artifact-marker-row .artifact-name {
-  max-width: 100%; height: var(--h-compact); padding: 0 var(--s-sibling); border: 1px solid var(--mark); border-radius: var(--r-compact);
-  background: color-mix(in srgb, var(--mark) 24%, transparent); font-size: var(--text-control); font-weight: 600; line-height: calc(var(--h-compact) - 2px);
+  max-width: 100%; height: var(--h-compact); padding: 0 var(--s-sibling); border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  border-left: 3px solid var(--mark); border-radius: 3px;
+  background: var(--stage-chrome); font-size: var(--text-control); font-weight: 600; line-height: calc(var(--h-compact) - 2px);
 }
 .artifact-sections .is-empty { display: none; }
 /* A Rocksmith issue (rocksmith-check.js): a marker row led by a warning triangle

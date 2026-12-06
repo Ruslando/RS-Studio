@@ -220,8 +220,8 @@ export function renderMarkerArtifacts() {
       }
       setText(row.querySelector('.artifact-name'), entry.name);
       setText(row.querySelector('.artifact-detail'), markerTime(entry.t));
-      // As on the rail: COUNT is a phrase, the ticks keep time like the tempo flags.
-      if (entry.kind === 'rocksmith') row.style.setProperty('--mark', `var(${entry.code === 'COUNT' ? '--stage-phrase' : '--stage-marker'})`);
+      // As on the rail: COUNT is a phrase, the ticks and crowd events keep time like the tempo flags.
+      if (entry.kind === 'rocksmith' || entry.kind === 'crowd') row.style.setProperty('--mark', `var(${entry.code === 'COUNT' ? '--stage-phrase' : '--stage-marker'})`);
       row.querySelector('.artifact-marker-edit').hidden = !!entry.readOnly;
       row.querySelector('.artifact-marker-edit').disabled = ['tone', 'phrase', 'crowd', 'comment'].includes(entry.kind) && !canEditLane(entry.lane);
       if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
