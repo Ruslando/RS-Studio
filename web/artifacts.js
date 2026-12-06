@@ -121,7 +121,8 @@ export function renderArtifacts() {
     toggle.innerHTML = icon('chevronDown', 12, 'side-chevron');
     // Framed as on the stage: a reference solid gold, a motif dashed.
     row.dataset.kind = kind;
-    copy.append(name); toggle.append(copy);
+    const count = document.createElement('span'); count.className = 'artifact-count-chip';
+    copy.append(name); toggle.append(copy, count);
     const bar = document.createElement('div'); bar.className = 'artifact-row-bar'; bar.append(toggle);
     if (kind === 'reference') {
       const lock = document.createElement('button'); lock.type = 'button';
@@ -194,6 +195,7 @@ export function renderArtifacts() {
       pressed = {x: event.clientX, y: event.clientY,
         item: {kind, laneId: lane.id, ref, position: Number(occurrences.dataset.instance || 1) - 1}};
     });
+    count.textContent = Number(occurrences.dataset.count) > 1 ? `×${occurrences.dataset.count}` : '';
     row.append(occurrences); rows.set(rowKey, row); syncPitchLock(row, lane, ref);
     list.insertBefore(row, list.children[order] || null);
   }

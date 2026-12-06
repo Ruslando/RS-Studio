@@ -49,6 +49,31 @@ export function removeArtifactPreview(root) {
   for (const [canvas, preview] of previews) if (preview.root === root) previews.delete(canvas);
 }
 
+// The song as a thin bar with one tick per occurrence; the shown one is bright, a click shows another.
+function syncWhere(preview, occurrences, position) {
+  const { where, ticks, end } = preview, duration = S.state.duration || 1;
+  where.hidden = occurrences.length < 2;
+  end.textContent = fmtTime(duration);
+  while (ticks.length < occurrences.length) {
+    const tick = document.createElement('button'), index = ticks.length;
+    tick.type = 'button'; tick.className = 'artifact-where-tick';
+    tick.addEventListener('click', () => {
+      stopArtifactPreviewFor(preview.root);
+      setPaneValue(preview.lane.id, instanceName(preview), index);
+      updateOccurrence(preview); paintArtifactPreviews();
+    });
+    ticks.push(tick); where.bar.append(tick);
+  }
+  while (ticks.length > occurrences.length) ticks.pop().remove();
+  occurrences.forEach(({ anchor }, index) => {
+    const tick = ticks[index], current = index === position;
+    tick.style.left = `${Math.min(100, Math.max(0, anchor / duration * 100))}%`;
+    tick.classList.toggle('is-current', current);
+    if (current) tick.setAttribute('aria-current', 'true'); else tick.removeAttribute('aria-current');
+    tick.title = `Instance ${index + 1} of ${occurrences.length} · ${fmtTime(anchor)}`; tick.setAttribute('aria-label', tick.title);
+  });
+}
+
 function updateOccurrence(preview) {
   const lane = S.state?.editLanes.find(item => item.id === preview.lane.id);
   const group = groupFor(lane, preview), ref = preview.ref;
@@ -67,6 +92,10 @@ function updateOccurrence(preview) {
   const shift = preview.motif ? 0 : shiftOf(group, index);
   preview.root.dataset.instance = String(position + 1);
   preview.label.textContent = `${position + 1} / ${occurrences.length} · ${fmtTime(preview.box.t0)}–${fmtTime(preview.box.t1)}${shift ? ` · ${shift > 0 ? '+' : '−'}${Math.abs(shift)}` : ''}`;
+  preview.root.dataset.count = String(occurrences.length);
+  const chip = preview.root.closest('.artifact-row')?.querySelector('.artifact-count-chip');
+  if (chip) chip.textContent = occurrences.length > 1 ? `×${occurrences.length}` : '';
+  syncWhere(preview, occurrences, position);
   preview.previous.disabled = position === 0;
   preview.next.disabled = position === occurrences.length - 1;
   preview.previous.hidden = preview.next.hidden = occurrences.length === 1;
@@ -147,7 +176,11 @@ export function referencePreview(lane, ref, moveTo, motif = false) {
   const previous = document.createElement('button'), next = document.createElement('button');
   const play = document.createElement('button'); play.type = 'button'; play.className = 'icon-btn icon-btn--compact artifact-preview-play';
   play.addEventListener('click', () => playPreview(preview));
-  const preview = {lane, ref, motif, root, label, stage, previous, next, play, geometry: '', position: 0, box: null, key: '', image: null};
+  const where = document.createElement('div'), bar = document.createElement('div'), ends = document.createElement('div'), end = document.createElement('span');
+  where.className = 'artifact-where'; bar.className = 'artifact-where-bar'; ends.className = 'artifact-where-ends';
+  const start = document.createElement('span'); start.textContent = fmtTime(0); ends.append(start, end); where.append(bar, ends);
+  where.bar = bar;
+  const preview = {lane, ref, motif, root, label, stage, previous, next, play, where, ticks: [], end, geometry: '', position: 0, box: null, key: '', image: null};
   const change = delta => {
     stopArtifactPreviewFor(root);
     setPaneValue(preview.lane.id, instanceName(preview), preview.position + delta);
@@ -164,7 +197,7 @@ export function referencePreview(lane, ref, moveTo, motif = false) {
   root.tabIndex = 0;
   root.title = 'Right-click for actions';
   const footer = document.createElement('div'); footer.className = 'artifact-preview-footer'; footer.append(play, label, move);
-  stage.append(canvas, previous, next); root.append(stage, footer);
+  stage.append(canvas, previous, next); root.append(where, stage, footer);
   previews.set(canvas, preview); updateOccurrence(preview);
   return root;
 }

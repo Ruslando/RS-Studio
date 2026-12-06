@@ -5376,6 +5376,19 @@ class EndToEndTests(unittest.TestCase):
         first.locator('.artifact-jump').click()
         self.assertEqual(page.evaluate("async () => (await import('/store.js')).S.scoreTime"), 2)
 
+    def test_reference_where_bar_shows_every_occurrence_and_jumps_to_one(self):
+        self.open_reference_project()
+        first = self.page.locator('.artifact-row[data-reference="1"]')
+        ticks = first.locator('.artifact-where-tick')
+        expect(first.locator('.artifact-count-chip')).to_have_text('×2')
+        expect(ticks).to_have_count(2)
+        expect(ticks.nth(0)).to_have_class(re.compile('is-current'))
+        ticks.nth(1).click()
+        expect(first.locator('.artifact-preview')).to_have_attribute('data-instance', '2')
+        expect(ticks.nth(1)).to_have_class(re.compile('is-current'))
+        expect(ticks.nth(0)).not_to_have_class(re.compile('is-current'))
+        expect(self.page.locator('.artifact-row[data-reference="2"] .artifact-where')).to_be_hidden()
+
     def test_reference_hover_menu_and_live_updates(self):
         self.open_reference_project()
         page = self.page
