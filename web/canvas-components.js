@@ -117,22 +117,21 @@ export function paintWarningSymbol(ctx, x, y, size) {
   ctx.restore();
 }
 
+// A dark tag with the marker's colour as a 3px edge on its left: the colour says what kind of
+// marker it is, nothing else. Selected: a lighter body and a white border.
 // dashed: a flag that is only proposed (the export's, until you take it over).
 export function paintMarkerFlag(ctx, rect, color, { dashed = false, selected = false } = {}) {
   const { x0: x, y0: y, x1, y1 } = rect;
   const width = x1 - x, height = y1 - y;
   ctx.save();
-  rectangle(ctx, x, y, width, height, 4);
-  // A denser fill stands in for a backdrop blur: blurring the canvas into
-  // itself copied the frame once per flag and cost most of a playback frame.
-  ctx.fillStyle = hexA(PAINT.chrome, 0.78); ctx.fill();
-  ctx.fillStyle = hexA(color, selected ? 0.32 : 0.10); ctx.fill();
-  const sheen = ctx.createLinearGradient(x, y, x, y + height);
-  sheen.addColorStop(0, hexA(PAINT.text, 0.12));
-  sheen.addColorStop(1, hexA(PAINT.text, 0));
-  ctx.fillStyle = sheen; ctx.fill();
-  rectangle(ctx, x + 0.5, y + 0.5, width - 1, height - 1, 4);
-  ctx.strokeStyle = hexA(color, selected || dashed ? 0.9 : 0.65); ctx.lineWidth = selected ? 1.6 : 1;
+  rectangle(ctx, x, y, width, height, 3);
+  ctx.fillStyle = hexA(PAINT.chrome, 0.94); ctx.fill();
+  if (selected) { ctx.fillStyle = hexA(PAINT.text, 0.14); ctx.fill(); }
+  ctx.save(); ctx.clip();
+  ctx.fillStyle = color; ctx.fillRect(x, y, Math.min(3, width), height);
+  ctx.restore();
+  rectangle(ctx, x + 0.5, y + 0.5, width - 1, height - 1, 3);
+  ctx.strokeStyle = hexA(PAINT.text, selected ? 0.9 : dashed ? 0.45 : 0.1); ctx.lineWidth = selected ? 1.5 : 1;
   if (dashed) ctx.setLineDash([3, 2]);
   ctx.stroke();
   ctx.restore();
