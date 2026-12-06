@@ -27,20 +27,21 @@ try {
     './repaint.js': { draw: noop }, './articulations.js': { hammerDirections: () => new Map() },
     './bend.js': { slideTargets: () => new Map(), slideRibbon: () => ribbon, bendCurve: () => curve, SLIDES_TO_NEXT: new Set(), SLIDE_IN: new Set(), SLIDE_OUT: new Set() },
     './geometry.js': { xOf: time => time * 100, yOf: () => 0 }, "./grid-read.js": { gridAt: () => ({ bpm: 120 }), gridSegments: () => [{t: 0, bpm: 120, tsDen: 4, subdiv: 8}] },
-    './grace.js': { graceBefore: () => grace }, './whammy.js': { pitchCurve: () => curve }, './canvas-components.js': { paintNoteBar: (...args) => graceBars.push(args) }, './note-effects.js': { noteMarks: () => ['PM'], FX_GLYPHS: {}, HARMONIC_TAG: {} },
+    './stage-paint.js': { PAINT: { text: '#fff', accent: '#4af', ground: '#000' }, halo: () => '#000', veil: () => '#000', WASH: .14 },
+    './constants.js': { REGION_GRAB: 6, REGION_HANDLE_H: 40, STAGE_ANCHORED: 9, stageMono: (px = 11, weight = 400) => `${weight} ${px}px mono` }, './grace.js': { graceBefore: () => grace }, './lane-tuning.js': { laneTuning: () => [40, 45, 50, 55, 59, 64] }, './whammy.js': { pitchCurve: () => curve }, './canvas-components.js': { paintNoteBar: (...args) => graceBars.push(args) }, './note-effects.js': { noteMarks: () => ['PM'], FX_GLYPHS: {}, HARMONIC_TAG: {} },
     './note-label-paint.js': painter,
-  }, { './spectrogram-labels.js': true, './note-length.js': true, './util.js': true });
+  }, { './spectrogram-labels.js': true, './note-length.js': true, './util.js': true, './string-colors.js': true });
   drawNoteFx(); await Promise.resolve(); painted.length = 0;
   drawNoteFx();
   assert.deepEqual(painted.map(item => item.text), ['E4'], 'hover-only components stay hidden until hovered');
   assert.match(painted[0].font, /12px/);
   S.hoverNote = note; painted.length = 0; drawNoteFx();
-  assert.deepEqual(painted.map(item => item.text), ['E4 S2:F5', '↗']);
-  assert.ok(painted[1].x < 100, 'slide-in sits left of the note');
+  assert.deepEqual(painted.map(item => item.text), ['5', 'E4', '↗'], 'the fret is on the string cap, the name beside it');
+  assert.ok(painted[2].x < 100, 'slide-in sits left of the note');
   note.slide = 'outUp'; painted.length = 0; drawNoteFx();
   assert.ok(painted.at(-1).x > 200, 'slide-out sits right of the note');
   controls.fretNumbering.value = 'nut'; lane.capo = 2; painted.length = 0; drawNoteFx();
-  assert.equal(painted[0].text, 'E4 S2:F7', 'one shared capo preference changes spectrogram fret labels');
+  assert.equal(painted[0].text, '7', 'one shared capo preference changes the fret on the cap');
   S.hoverNote = null;
   S.state.rowH = 10; painted.length = 0; drawNoteFx();
   assert.ok(painted.length > 0, 'a row shorter than the label still shows it, overhanging the note');
@@ -58,7 +59,7 @@ try {
   painted.length = 0; drawNoteFx();
   assert.equal(painted.length, 0, 'Off hides every label including slide glyphs');
   delete note.slide; note.end = 1.13; note.preciseLength = true; strokes = 0; drawNoteFx();
-  assert.equal(strokes, 1, 'a free-length note retains its hollow tail marker with labels off');
+  assert.equal(strokes, 2, 'a free-length note retains its chevron (a dark and a light stroke) with labels off');
   note.end = 1.125; delete note.preciseLength; strokes = 0; drawNoteFx();
   assert.equal(strokes, 0, 'a regular grid duration has no free-length marker');
   controls.spectrogramNoteNames.value = 'always'; note.end = 2; lane.active = true;
@@ -98,7 +99,7 @@ try {
   note.slide = 'outUp'; ribbon = { end: 1.5, points: [[0, 0], [1, 2]] };
   painted.length = 0;
   drawNoteFx(note, { lane, source: note, note: { ...note, start: 2.5, end: 4.5 }, alpha: .4 });
-  assert.deepEqual(painted.map(item => item.text), ['E4', 'F#4'], 'slide previews label the source and far pitch');
+  assert.deepEqual(painted.map(item => item.text), ['E4', 'F#4', '+2'], 'slide previews label the source and far pitch, and the frets slid');
   assert.ok(painted[1].x > 350 && painted[1].x < 380, 'the far label follows the retimed ribbon endpoint');
   assert.ok(painted.every(item => item.alpha === .4), 'preview opacity applies to both slide labels');
   delete note.slide; ribbon = null;

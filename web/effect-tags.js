@@ -32,10 +32,12 @@ export function effectRanges(notes, tagsOf, maxGap = () => .25) {
 // so each column's remaining tags are stacked in one block: `{ names, column }`. Runs are off
 // (every note carries its own tags); `RUN_MIN = 3` brings back one tag and bracket per run.
 export const RUN_MIN = Infinity;
-export function effectTags(notes, tagsOf, maxGap = () => .25, minRun = RUN_MIN) {
+// Effects that hold across notes keep one tag and one dotted line for a run of this many (`runNames`).
+export const RUN_NAMED_MIN = 3;
+export function effectTags(notes, tagsOf, maxGap = () => .25, minRun = RUN_MIN, runNames = new Set()) {
   const runs = [], single = new Map();   // column -> tags left to the column itself
   for (const range of effectRanges(notes, tagsOf, maxGap)) {
-    if (range.chords.length >= minRun) runs.push(range);
+    if (range.chords.length >= minRun || (runNames.has(range.name) && range.chords.length >= RUN_NAMED_MIN)) runs.push(range);
     else for (const column of range.chords) single.set(column, [...(single.get(column) || []), range.name]);
   }
   const blocks = [...single].map(([column, names]) => ({ column, names, t0: column.t0, notes: column.notes }));

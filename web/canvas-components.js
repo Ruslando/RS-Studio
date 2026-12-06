@@ -2,6 +2,7 @@
 // Timing/pitch bounds, hit tests and musical meanings remain feature-owned.
 import { PAINT } from './stage-paint.js';
 import { hexA } from './util.js';
+import { noteStyle, paintFlatBody } from './note-style.js';
 
 const glowStyle = getComputedStyle(document.documentElement);
 const glowRadius = parseFloat(glowStyle.getPropertyValue('--note-glow-radius'));
@@ -55,7 +56,8 @@ export function paintNoteSelection(ctx, bodyWidth = 0) {
   ctx.restore();
 }
 
-export function paintNoteBar(ctx, x, y, width, height, color, selected = false, hovered = false, emphasis = 0) {
+// attack: false for a note that is not picked again (a tied one), which starts without its attack edge.
+export function paintNoteBar(ctx, x, y, width, height, color, selected = false, hovered = false, emphasis = 0, attack = true) {
   if (selected) {
     // A screen-space selection envelope stays readable when pitch rows shrink.
     // It changes only painting, never the note's pitch, duration or hit target.
@@ -73,6 +75,7 @@ export function paintNoteBar(ctx, x, y, width, height, color, selected = false, 
     ctx.restore();
     return;
   }
+  if (noteStyle() !== 'solid') { paintFlatBody(ctx, x, y, width, height, color, hovered, emphasis, attack); return; }
   const radius = Math.min(2, width / 2, height / 2);
   ctx.save();
   rectangle(ctx, x, y, width, height, radius);
@@ -97,8 +100,10 @@ export function paintNoteBar(ctx, x, y, width, height, color, selected = false, 
     ctx.strokeStyle = hexA(PAINT.text, emphasis * .65); ctx.stroke();
   }
   // The attack edge preserves the layer identity at dense zoom levels.
-  ctx.fillStyle = color;
-  ctx.fillRect(x + 0.5, y + 1, Math.min(2, width - 0.5), Math.max(1, height - 2));
+  if (attack) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + 0.5, y + 1, Math.min(2, width - 0.5), Math.max(1, height - 2));
+  }
   ctx.restore();
 }
 

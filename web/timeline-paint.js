@@ -3,9 +3,9 @@ import { PAINT, veil } from './stage-paint.js';
 import { STAGE_ANCHORED, stageMono } from './constants.js';
 
 // Shared row geometry for the editor and settings examples.
-export function paintNoteRow(ctx, x, y, width, rowHeight, color, selected = false, hovered = false, emphasis = 0, reveal = 0) {
+export function paintNoteRow(ctx, x, y, width, rowHeight, color, selected = false, hovered = false, emphasis = 0, reveal = 0, attack = true) {
   const inset = Math.min(2, rowHeight * .12) * (1 - reveal);
-  paintNoteBar(ctx, x, y + inset, width, rowHeight - 2 * inset, color, selected, hovered, emphasis);
+  paintNoteBar(ctx, x, y + inset, width, rowHeight - 2 * inset, color, selected, hovered, emphasis, attack);
 }
 
 export function paintTimeGridLine(ctx, x, top, bottom, kind) {

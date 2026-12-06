@@ -24,7 +24,8 @@ import { ruler, rulerRight, scroll, sctx } from "./dom.js";
 import { laneFingering, laneFingeringKey } from "./lane-fingering.js";
 import { draw } from "./repaint.js";
 import { edgeSlide, resolveNoteAppearance, sourceLabelPositions, spectrogramLabel, spectrogramLabelOptions } from "./spectrogram-labels.js";
-import { paintNoteLabel, paintNoteLabelBeside, paintSlideLabel } from "./note-label-paint.js";
+import { paintNoteCap, paintNoteLabel, paintNoteLabelBeside, paintSlideLabel } from "./note-label-paint.js";
+import { rsStringKey } from "./string-colors.js";
 import { contentH, pitchAt, timeAt, xOf, yOf } from "./geometry.js";
 import { gridAt, gridSegments, displayGridStep } from "./grid-read.js";
 import { gridLineKind } from './auto-grid.js';
@@ -169,7 +170,7 @@ function bendHandles(n, kind = "bend") {
   const other = kind === "whammy" ? bendCurve(n) : whammyCurve(n);
   const x = xOf(n.start), w = Math.max(2, xOf(n.end) - x), rowH = S.state.rowH;
   const ym = yOf(n.pitch) + rowH / 2;
-  return pts.map(([t, v], i) => ({ i, kind, note: n, x: x + w * t, y: ym - (v + (other ? bendAt(other, t) : 0)) * rowH }));
+  return pts.map(([t, v], i) => ({ i, kind, note: n, semi: v, x: x + w * t, y: ym - (v + (other ? bendAt(other, t) : 0)) * rowH }));
 }
 export const curveHandles = (n) => [...bendHandles(n), ...bendHandles(n, "whammy")];
 
@@ -288,28 +289,56 @@ export function collectStacks(lane, counts, badges) {
     for (const n of cluster) counts.set(n, cluster.length);
   }
   for (const cluster of stackClusters(lane.notes, false)) {
-    badges.push({ note: cluster[0], end: Math.max(...cluster.map(n => n.end)), count: cluster.length });
+    badges.push({ note: cluster[0], notes: cluster, end: Math.max(...cluster.map(n => n.end)), count: cluster.length });
   }
 }
 
-// Numbered badge on each overlap cluster: a dark disc with a white count and a
-// --warn ring, so a 2-/3-/…-deep stack is obvious at a glance.
+// The stretches where two or more notes of a cluster sound at once, as [start, end] times.
+export function overlapSpans(notes) {
+  const edges = notes.flatMap(n => [[n.start, 1], [n.end, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const spans = []; let depth = 0, from = 0;
+  for (const [t, step] of edges) {
+    if (depth >= 2 && step < 0 && t > from) spans.push([from, t]);
+    depth += step;
+    if (depth === 2 && step > 0) from = t;
+  }
+  return spans;
+}
+
+// Each overlap cluster: its overlapping stretch hatched, and a "×2" chip at the start of
+// it, in --warn because the export has to resolve it.
 export function drawStackBadges(badges, vx0, vx1) {
   if (!badges.length) return;
   sctx.save();
-  // A count, inside a 15px disc pinned to a note: mono, and 9 for both reasons.
+  // A count on a chip pinned to a note: mono, and 9 for both reasons.
   sctx.font = stageMono(STAGE_ANCHORED, 600);
   sctx.textAlign = "center"; sctx.textBaseline = "middle";
-  for (const { note, end = note.end, count, ignored } of badges) {
+  const rowH = S.state.rowH;
+  for (const { note, notes, end = note.end, count, ignored } of badges) {
     const startX = xOf(note.start), y = yOf(note.pitch);
     if (startX > vx1 || xOf(end) < vx0) continue;
-    const x = Math.max(startX, vx0);
+    const colour = ignored ? PAINT.hint : PAINT.warn;
+    const spans = notes ? overlapSpans(notes) : [];
+    for (const [a, b] of spans) {
+      const x0 = xOf(a), w = xOf(b) - x0;
+      if (x0 > vx1 || x0 + w < vx0 || w < 1) continue;
+      sctx.save();
+      sctx.beginPath(); sctx.rect(x0, y, w, rowH); sctx.clip();
+      sctx.fillStyle = hexA(colour, 0.22); sctx.fillRect(x0, y, w, rowH);
+      sctx.lineWidth = 2.5; sctx.strokeStyle = hexA(colour, 0.9);
+      sctx.beginPath();
+      for (let o = -rowH; o < w; o += 6) { sctx.moveTo(x0 + o, y + rowH); sctx.lineTo(x0 + o + rowH, y); }
+      sctx.stroke();
+      sctx.restore();
+    }
+    const label = `×${count}`, w = sctx.measureText(label).width + 8, h = 13;
+    const x = Math.max(spans.length ? xOf(spans[0][0]) : startX, vx0);
+    const top = y + rowH / 2 - h / 2;
     sctx.save();
-    const cx = x + 9, cy = y + S.state.rowH / 2, r = 7.5;
-    sctx.beginPath(); sctx.arc(cx, cy, r, 0, Math.PI * 2);
+    sctx.beginPath(); sctx.roundRect(x, top, w, h, 3);
     sctx.fillStyle = veil(PAINT.ground); sctx.fill();
-    sctx.lineWidth = 2; sctx.strokeStyle = ignored ? PAINT.hint : PAINT.warn; sctx.stroke();
-    sctx.fillStyle = PAINT.text; sctx.fillText(String(count), cx, cy + 0.5);
+    sctx.lineWidth = 1; sctx.strokeStyle = colour; sctx.stroke();
+    sctx.fillStyle = PAINT.text; sctx.fillText(label, x + w / 2, top + h / 2 + 0.5);
     sctx.restore();
   }
   sctx.restore();
@@ -321,6 +350,18 @@ export function drawStackBadges(badges, vx0, vx1) {
 // Fit labels to the note dimensions as either zoom axis changes.
 function centeredLabel(text, x, width, pitch, availableWidth = width) {
   paintNoteLabel(sctx, text, x, width, yOf(pitch) + S.state.rowH / 2, S.state.rowH, availableWidth);
+}
+
+// A small value on a chip: +3, −4 (a slide's frets).
+function paintValueChip(text, cx, cy) {
+  sctx.save();
+  sctx.font = stageMono(STAGE_ANCHORED, 600); sctx.textAlign = "center"; sctx.textBaseline = "middle";
+  const w = sctx.measureText(text).width + 8;
+  sctx.beginPath(); sctx.roundRect(cx - w / 2, cy - 6.5, w, 13, 3);
+  sctx.fillStyle = veil(PAINT.ground); sctx.fill();
+  sctx.lineWidth = 1; sctx.strokeStyle = hexA(PAINT.accent, 0.8); sctx.stroke();
+  sctx.fillStyle = PAINT.text; sctx.fillText(text, cx, cy + .5);
+  sctx.restore();
 }
 
 function bendPitchName(pitch) {
@@ -388,6 +429,12 @@ function paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode,
     paintNoteLabelBeside(sctx, far, x + w * t, into ? "left" : "right", yOf(n.pitch + semi) + S.state.rowH / 2,
       S.state.rowH, xOf(ribbon.end) - x);
   }
+  // How far it slides, in frets, on a chip at the far end, on the side away from the note.
+  const [farT, farSemi] = into ? ribbon.points[0] : ribbon.points.at(-1);
+  if (!shaping && Math.round(farSemi) && S.state.rowH >= 8) {
+    const fx = x + w * farT, fy = yOf(n.pitch) + S.state.rowH / 2 - farSemi * S.state.rowH;
+    paintValueChip(`${farSemi > 0 ? "+" : "−"}${Math.abs(Math.round(farSemi))}`, fx, fy + (farSemi > 0 ? -1 : 1) * (S.state.rowH / 2 + 9));
+  }
   if (n.slide === "shift") {
     const ax = xOf(onto.start) + 1, ay = yOf(onto.pitch), h = S.state.rowH;
     sctx.save(); sctx.lineCap = "round";
@@ -398,20 +445,30 @@ function paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode,
   }
 }
 
-function paintBendNoteLabels(n, source, { x, x1, curve, positions, mode, tags, capo, shaping }) {
+function paintBendNoteLabels(n, { x, x1, curve, mode, shaping }) {
   if (!shaping && (mode === 'notes' || mode === 'both')) for (const [t, semi] of curve)
     centeredLabel(bendPitchName(n.pitch + semi), x + (x1 - x) * t, 0, n.pitch + semi, (x1 - x) / curve.length);
-  const baseLabel = !shaping && spectrogramLabel(n, positions?.get(source), mode === 'both' ? 'positions' : mode === 'notes' ? 'none' : mode, tags, capo);
-  if (baseLabel) centeredLabel(baseLabel, x, x1 - x, n.pitch);
+}
+
+// The string and fret, built into the start of the note (note-label-paint.js paintNoteCap):
+// the string's own colour, or the layer's where the string has none. Returns its width.
+function paintCap(n, source, lane, { positions, mode, capo }, x, x1) {
+  if (mode !== 'positions' && mode !== 'both') return 0;
+  const pos = positions?.get(source);
+  if (!pos || !Number.isInteger(pos.string) || pos.string < 0 || !Number.isFinite(pos.fret) || pos.fret < 0) return 0;
+  const colour = PAINT[rsStringKey(pos.string, laneTuning(lane).length)] || lane.color;
+  return paintNoteCap(sctx, pos.fret + capo, colour, x, yOf(n.pitch) + S.state.rowH / 2, x1 - x, S.state.rowH);
 }
 
 function paintFreeLengthMarker(n, x1) {
-  // A small hollow diamond distinguishes a free-length tail from effects
+  // A small chevron at the end of the note: a free length, distinct from effects
   // and diagnostics, even when note labels are hidden.
-  const cy = yOf(n.pitch) + S.state.rowH / 2, r = Math.min(3, S.state.rowH / 3);
-  sctx.save(); sctx.strokeStyle = PAINT.text; sctx.lineWidth = 1;
-  sctx.beginPath(); sctx.moveTo(x1, cy - r); sctx.lineTo(x1 + r, cy);
-  sctx.lineTo(x1, cy + r); sctx.lineTo(x1 - r, cy); sctx.closePath(); sctx.stroke(); sctx.restore();
+  const cy = yOf(n.pitch) + S.state.rowH / 2, r = Math.min(3.5, S.state.rowH / 3);
+  sctx.save(); sctx.lineJoin = 'round'; sctx.lineCap = 'round';
+  sctx.beginPath(); sctx.moveTo(x1 - r, cy - r); sctx.lineTo(x1 + 1, cy); sctx.lineTo(x1 - r, cy + r);
+  sctx.lineWidth = 3.5; sctx.strokeStyle = halo(); sctx.stroke();
+  sctx.lineWidth = 1.5; sctx.strokeStyle = PAINT.text; sctx.stroke();
+  sctx.restore();
 }
 
 function paintGraceNote(n, grace, x, lane, isPreview) {
@@ -421,7 +478,7 @@ function paintGraceNote(n, grace, x, lane, isPreview) {
 }
 
 function paintNoteEffects(n, source, isPreview, context) {
-  const { lane, preview, vx0, vx1, options, segments, positions, capo, slides, slurred } = context;
+  const { lane, preview, vx0, vx1, options, segments, positions, capo, slides, slurred, tied } = context;
   const x = xOf(n.start), x1 = xOf(n.end);
   const sourceRibbon = noteRibbon(lane, source), sourceOnto = slides.get(source);
   const ratio = isPreview && source.end > source.start ? (n.end - n.start) / (source.end - source.start) : 1;
@@ -440,19 +497,38 @@ function paintNoteEffects(n, source, isPreview, context) {
   const curve = bendCurve(n);
   // A selected note being shaped shows its handles, not its names (they would cover them).
   const shaping = !isPreview && S.selection.has(n) && !!(ribbon || pitchCurve(n));
-  const label = shaping ? "" : spectrogramLabel(n, positions?.get(source), mode, [], capo);
+  // The name is the label; the string and fret are the cap at the note's start.
+  const label = shaping ? "" : spectrogramLabel(n, positions?.get(source), mode === 'notes' || mode === 'both' ? 'notes' : 'none', [], capo);
+  const cap = shaping || ((slurred.has(source) || tied.has(source)) && !ribbon) ? 0 : paintCap(n, source, lane, { positions, mode, capo }, x, x1);
   if (ribbon && !curve) {
     paintSlideNoteLabels(n, source, { x, x1, ribbon, onto, positions, mode, capo, shaping, label });
   } else if (curve) {
-    paintBendNoteLabels(n, source, { x, x1, curve, positions, mode, tags: [], capo, shaping });
+    paintBendNoteLabels(n, { x, x1, curve, mode, shaping });
   } else if (label && slurred.has(source)) paintNoteLabelBeside(sctx, label, x1, "right", yOf(n.pitch) + S.state.rowH / 2, S.state.rowH, x1 - x);
-  else if (label) centeredLabel(label, x, x1 - x, n.pitch);
+  else if (label) centeredLabel(label, x + cap, x1 - x - cap, n.pitch);
   if (effects && !ribbon) paintSlideLabel(sctx, n.slide, x, x1, yOf(n.pitch) + S.state.rowH / 2, S.state.rowH);
   if (effects && n.fx?.vibrato) paintVibratoWave(n, lane, isPreview ? ribbon : null);
   if (grace) {
     paintGraceNote(n, grace, x, lane, isPreview);
   }
   if (isPreview) sctx.restore();
+}
+
+// A note held into the next one on its pitch (linkNext) is not picked again there: the next
+// one starts without its attack edge and with a chevron.
+const NO_TIED = new Set();
+export function tiedTargets(notes) {
+  if (!notes.some(n => n.linkNext)) return NO_TIED;
+  const byPitch = new Map();
+  for (const n of notes) byPitch.set(n.pitch, [...(byPitch.get(n.pitch) || []), n]);
+  const targets = new Set();
+  for (const n of notes) {
+    if (!n.linkNext) continue;
+    let next = null;
+    for (const m of byPitch.get(n.pitch)) if (m !== n && m.start >= n.end - 0.01 && (!next || m.start < next.start)) next = m;
+    if (next) targets.add(next);
+  }
+  return targets;
 }
 
 // The tail the export gives each note, from the live check (it lags an edit by a
@@ -504,11 +580,11 @@ export function drawNoteFx(hiddenNote = null, preview = null) {
     const capo = options.fromNut ? Number(lane.capo) || 0 : 0;
     const slides = laneSlides(lane);
     // Notes reached by a legato slide are not picked again: their names stand beside them.
-    const slurred = legatoTargets(lane);
+    const slurred = legatoTargets(lane), tied = tiedTargets(lane.notes);
     // Labels of a layer that is not being edited fade with its notes (draw.js).
     sctx.save();
     if (!lane.active || lane.locked) sctx.globalAlpha = 0.5;
-    const context = { lane, preview, vx0, vx1, options, segments, positions, capo, slides, slurred };
+    const context = { lane, preview, vx0, vx1, options, segments, positions, capo, slides, slurred, tied };
     const hasPreview = preview?.lane === lane;
     for (let ni = 0; ni < lane.notes.length + (hasPreview ? 1 : 0); ni++) {
       const isPreview = ni === lane.notes.length, n = isPreview ? preview.note : lane.notes[ni];

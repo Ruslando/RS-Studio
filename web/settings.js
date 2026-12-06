@@ -10,6 +10,7 @@ import { draw } from "./repaint.js";
 import { initTimelineScrollPreview, refreshTimelineScrollPreview } from "./timeline-scroll-preview.js";
 import { initEditorPreviews, refreshEditorPreviews } from "./editor-previews.js";
 import { migrateNoteAppearanceSettings } from "./spectrogram-labels.js";
+import { setNoteStyle } from "./note-style.js";
 import { normalizeTraceRange } from './drawing-options.js';
 import { parameterSlider } from './parameter-slider.js';
 
@@ -129,6 +130,9 @@ export function init_settings() {
     persistSetting($(id));
     $(id).addEventListener('input', () => { refreshEditorPreviews(); draw(); });
   }
+  persistSetting($("noteStyle"));
+  setNoteStyle($("noteStyle").value);
+  $("noteStyle").addEventListener("input", () => { setNoteStyle($("noteStyle").value); refreshEditorPreviews(); draw(); });
   persistSetting($("noteLabelSize"));
   {
     const input = $("noteLabelSize"), slot = document.createComment("");

@@ -2,7 +2,7 @@ import { $ } from './dom.js';
 import { paintBarNumber, paintNoteRow, paintTimeGridLine } from './timeline-paint.js';
 import { S } from './store.js';
 import { noteMarks } from './note-effects.js';
-import { noteLabelRowHeight, paintNoteLabel, paintSlideLabel } from './note-label-paint.js';
+import { noteLabelRowHeight, paintNoteCap, paintNoteLabel, paintSlideLabel } from './note-label-paint.js';
 import { resolveNoteAppearance, spectrogramLabel, spectrogramLabelOptions } from './spectrogram-labels.js';
 import { PAINT } from './stage-paint.js';
 import { dpr } from './util.js';
@@ -36,8 +36,10 @@ export function drawNoteAppearancePreview() {
     const note = { pitch: [64, 67][i], slide: ['inBelow', 'outUp'][i], fx: { palmMute: i === 1 } };
     const { mode, effects } = resolveNoteAppearance(options, hovered);
     paintNoteRow(ctx, x, y, span, rowHeight, S.state?.lanes.find(lane => lane.active)?.color || PAINT.ok, false, hovered);
-    const label = spectrogramLabel(note, { string: 1, fret: [5, 8][i] }, mode, effects ? noteMarks(note) : [], options.fromNut ? 2 : 0);
-    paintNoteLabel(ctx, label, x, span, y + rowHeight / 2, rowHeight);
+    // The string and fret are the cap at the note's start; the name and effect marks are the label.
+    const cap = mode === 'positions' || mode === 'both' ? paintNoteCap(ctx, [5, 8][i] + (options.fromNut ? 2 : 0), PAINT.string1, x, y + rowHeight / 2, span, rowHeight) : 0;
+    const label = spectrogramLabel(note, null, mode === 'notes' || mode === 'both' ? 'notes' : 'none', effects ? noteMarks(note) : [], 0);
+    paintNoteLabel(ctx, label, x + cap, span - cap, y + rowHeight / 2, rowHeight);
     if (effects) paintSlideLabel(ctx, note.slide, x, x + span, y + rowHeight / 2, rowHeight);
   }
 }

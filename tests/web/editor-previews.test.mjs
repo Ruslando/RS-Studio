@@ -32,11 +32,11 @@ try {
   assert.equal(text.length, 0, 'preview obeys hidden and hover-only settings while idle');
   const mouse = new Event('mousemove'); mouse.clientX = 90; mouse.clientY = 82;
   note.hovered = true; note.dispatchEvent(mouse);
-  assert.deepEqual(text, ['S2:F5', '↗'], 'preview shows the same position and slide labels when hovered');
+  assert.deepEqual(text, ['5', '↗'], 'preview shows the fret on the string cap and the slide label when hovered');
   text.length = 0; note.hovered = false; note.dispatchEvent(new Event('mouseleave'));
   assert.equal(text.length, 0);
   controls.spectrogramNoteNames.value = 'always'; previews.refreshEditorPreviews();
-  assert.deepEqual(text, ['E4', 'G4'], 'preference changes immediately update the preview');
+  assert.deepEqual(text, ['E4', 'G4'], 'preference changes immediately update the preview (positions are hover-only, so no caps)');
   assert.equal(frames.size, 0, 'idle board preview does not animate');
   board.hovered = true; board.dispatchEvent(new Event('mouseenter'));
   assert.equal(frames.size, 1);

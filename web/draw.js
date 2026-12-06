@@ -11,6 +11,7 @@ import { createOverview } from './overview.js';
 import { ISSUE_TEXT } from "./note-issues.js";
 import { scheduleTooltipHide, showTooltip } from "./tooltip.js";
 import { rocksmithShapeProblems } from "./rocksmith-check.js";
+import { paintRibbon } from "./note-style.js";
 import { paintNoteBar, paintNoteGlow, paintNoteSelection, noteSelectionFill } from "./canvas-components.js";
 import { renderArtifacts } from "./artifacts.js";
 import { beginNoteMotionFrame, beginNotePlaybackFrame, noteMotion, noteMotionGhosts, notePlaybackGlow } from "./note-motion.js";
@@ -20,7 +21,7 @@ import { beginNoteMotionFrame, beginNotePlaybackFrame, noteMotion, noteMotionGho
 import { bendPeak } from "./bend.js";
 import { BEND_HANDLE_R, RULER_W, STAGE_ANCHORED, STAGE_HEIGHT_MIN, stageMono, stageUi } from "./constants.js";
 import { pitchCurve } from "./whammy.js";
-import { curveHandles, effectStartHandles, collectStacks, stackedBendPoints, drawDetectRegion, drawGrid, drawNoteFx, drawRuler, drawStackBadges, exportTails, laneSlides, legatoTargets, noteRibbon, slideFretsHandle, regionEdgeAt, vibratoWaveSpan } from "./note-render.js";
+import { curveHandles, effectStartHandles, collectStacks, stackedBendPoints, drawDetectRegion, drawGrid, drawNoteFx, drawRuler, drawStackBadges, overlapSpans, tiedTargets, exportTails, laneSlides, legatoTargets, noteRibbon, slideFretsHandle, regionEdgeAt, vibratoWaveSpan } from "./note-render.js";
 import { editorEl, minimap, overviewRuler, ruler, rulerRight, scroll, sctx, stage, viewer } from "./dom.js";
 import { draw, drawNow, setPainter } from "./repaint.js";
 import { hideNoteMenu } from "./editor-menu.js";
@@ -83,24 +84,13 @@ function drawOmittedNoteCrosses(items) {
   sctx.save();
   sctx.lineCap = "round";
   for (const { x, y, w, h, alpha } of items) {
-    const inset = Math.min(2, w / 4, h / 4);
     sctx.globalAlpha = alpha;
     sctx.fillStyle = veil(PAINT.ground);
     sctx.fillRect(x, y, w, h);
-    const cross = () => {
-      sctx.beginPath();
-      sctx.moveTo(x + inset, y + inset);
-      sctx.lineTo(x + w - inset, y + h - inset);
-      sctx.moveTo(x + inset, y + h - inset);
-      sctx.lineTo(x + w - inset, y + inset);
-      sctx.stroke();
-    };
-    sctx.lineWidth = 4;
-    sctx.strokeStyle = halo();
-    cross();
-    sctx.lineWidth = 2;
-    sctx.strokeStyle = PAINT.error;
-    cross();
+    // A line through the middle of the note, a little past both ends.
+    const line = () => { sctx.beginPath(); sctx.moveTo(x - 3, y + h / 2); sctx.lineTo(x + w + 3, y + h / 2); sctx.stroke(); };
+    sctx.lineWidth = 4; sctx.strokeStyle = halo(); line();
+    sctx.lineWidth = 2; sctx.strokeStyle = PAINT.error; line();
   }
   sctx.restore();
 }
@@ -214,6 +204,16 @@ function drawBendHandles(vx0, vx1) {
       if (h.kind === "whammy") sctx.rect(h.x - BEND_HANDLE_R, h.y - BEND_HANDLE_R, 2 * BEND_HANDLE_R, 2 * BEND_HANDLE_R);
       else sctx.arc(h.x, h.y, BEND_HANDLE_R, 0, Math.PI * 2);
       sctx.fill(); sctx.stroke();
+    }
+    // The value at every point, in semitones, above it: 0, +0.5, +1, +2 ...
+    if (S.state.rowH >= 7) {
+      sctx.font = stageMono(STAGE_ANCHORED, 600); sctx.textAlign = "center"; sctx.textBaseline = "middle";
+      sctx.lineJoin = "round"; sctx.lineWidth = 3; sctx.strokeStyle = halo(); sctx.fillStyle = PAINT.text;
+      for (const h of handles) {
+        if (h.kind === "whammy") continue;
+        const text = h.semi === 0 ? "0" : `${h.semi > 0 ? "+" : "−"}${+Math.abs(h.semi).toFixed(2)}`;
+        sctx.strokeText(text, h.x, h.y - 11); sctx.fillText(text, h.x, h.y - 11);
+      }
     }
     sctx.restore();
   }
@@ -339,8 +339,13 @@ function drawChordNames(vx0, vx1) {
         sctx.stroke();
       }
       if (name) {
-        sctx.lineWidth = 3; sctx.strokeStyle = halo(); sctx.strokeText(name, x, y);
-        sctx.fillStyle = lane.color; sctx.fillText(name, x, y);
+        // A chip, like the effect tags: the name in the text colour, the layer's colour on its border.
+        const width = sctx.measureText(name).width, top = y - CHORD_NAME_PX - 1;
+        sctx.beginPath(); sctx.roundRect(x - 3.5, top, width + 7, CHORD_NAME_PX + 3, 3);
+        sctx.fillStyle = hexA(PAINT.chrome, 0.88); sctx.fill();
+        sctx.beginPath(); sctx.roundRect(x - 3, top + .5, width + 6, CHORD_NAME_PX + 2, 3);
+        sctx.lineWidth = 1; sctx.strokeStyle = hexA(lane.color, 0.8); sctx.stroke();
+        sctx.fillStyle = PAINT.text; sctx.fillText(name, x, y);
       }
       S.chordLabels.push({ lane, chord, rangeBox, ...(labelBox || rangeBox) });
       if (labelBox) taken.push(labelBox);
@@ -463,20 +468,28 @@ function paintTailStripe(tail, { x, y, w, rowH, curve }, wave) {
     sctx.beginPath();
     if (curve) traceBendPath(x, w, bottom, curve, rowH);
     else { sctx.moveTo(x, bottom); sctx.lineTo(x + w, bottom); }
-    sctx.lineCap = "butt"; sctx.lineWidth = 3.5; sctx.strokeStyle = PAINT.text; sctx.stroke();
+    sctx.lineCap = "butt"; sctx.lineWidth = 2; sctx.setLineDash([2, 2]); sctx.strokeStyle = PAINT.text; sctx.stroke();
     sctx.restore();
   }
 }
 
+function paintTieChevron(x, cy) {
+  sctx.save(); sctx.lineJoin = "round"; sctx.lineCap = "round";
+  sctx.beginPath(); sctx.moveTo(x + 4, cy - 3.5); sctx.lineTo(x + 8, cy); sctx.lineTo(x + 4, cy + 3.5);
+  sctx.lineWidth = 3.5; sctx.strokeStyle = halo(); sctx.stroke();
+  sctx.lineWidth = 1.6; sctx.strokeStyle = PAINT.text; sctx.stroke();
+  sctx.restore();
+}
+
 function paintLaneNote(n, context) {
   const { lane, vx0, vx1, tuning, laneAlpha, laneColor, slurred,
-    stackCount, ignoredStackNotes, editTargets, edgeKey, reattackEdges, omittedNotes, omittedCrosses, outOfRange } = context;
+    stackCount, ignoredStackNotes, editTargets, edgeKey, reattackEdges, omittedNotes, omittedCrosses, outOfRange, tiedNotes } = context;
   const motion = noteMotion(lane, n);
   const ribbon = noteRibbon(lane, n);
   const x = xOf(motion.start), w = Math.max(2, xOf(ribbon?.end ?? motion.end) - x), y = yOf(n.pitch);
   if (x > vx1 || x + w < vx0) return; // off-screen
   const rowH = S.state.rowH;
-  const fill = stackCount.has(n) && !ignoredStackNotes.has(n) ? PAINT.warn : laneColor;
+  const fill = laneColor;  // an overlap is hatched where it is (note-render.js), not recoloured
   sctx.save();
   sctx.translate(x + w / 2, y + rowH / 2);
   sctx.scale(motion.scaleX, motion.scale);
@@ -489,7 +502,9 @@ function paintLaneNote(n, context) {
   const curve = pitchCurve(n) || ribbon?.points || (slurred.has(n) ? FLAT : null);
   const active = editTargets.has(n);
   const glow = notePlaybackGlow(lane, n);
-  paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motion, fill });
+  const tied = tiedNotes.has(n);
+  paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motion, fill, tied });
+  if (tied) paintTieChevron(x, y + rowH / 2);
   const tail = context.tailOf?.(n);
   if (tail) {
     const waved = n.fx?.vibrato && resolveNoteAppearance(spectrogramLabelOptions(), n === S.hoverNote).effects;
@@ -554,6 +569,7 @@ function paintLaneNotes(vx0, vx1, stackCount, ignoredStackNotes) {
     const slurred = legatoTargets(lane);
     const context = { lane, vx0, vx1, tuning, laneAlpha, laneColor, slurred,
       stackCount, ignoredStackNotes, editTargets, edgeKey, reattackEdges, omittedNotes, omittedCrosses, outOfRange,
+      tiedNotes: tiedTargets(lane.notes),
       tailOf: spectrogramLabelOptions().tails === 'on' ? exportTails(lane) : null };
     for (const n of lane.notes) paintLaneNote(n, context);
   }
@@ -571,8 +587,7 @@ function paintMotionGhosts(vx0, vx1) {
     sctx.save(); sctx.globalAlpha = alpha;
     const curve = pitchCurve(note);
     if (curve) {
-      sctx.beginPath(); traceBendPath(x, w, y + h / 2, curve, h);
-      sctx.lineWidth = Math.max(1, h - 2 * inset); sctx.strokeStyle = lane.color; sctx.stroke();
+      paintRibbon(sctx, x, w, y + h / 2, curve, Math.max(1, h - 2 * inset), lane.color);
     } else paintNoteBar(sctx, x, y + inset, w, h - 2 * inset, lane.color);
     const label = spectrogramLabel(note, note.pos, motionLabels.mode, [], motionLabels.fromNut ? Number(lane.capo) || 0 : 0);
     if (label && w >= sctx.measureText(label).width + 6) {
@@ -587,15 +602,17 @@ const toneColour = tip => tip.tone === "error" ? PAINT.error : tip.tone === "not
 // The spectrogram runs from black to near white, so a mark rides on an underlay of
 // the opposite brightness to its own colour.
 const underlay = colour => parseInt((grayHex(colour) || "#000000").slice(1, 3), 16) > 128 ? "rgba(0,0,0,0.7)" : "rgba(255,255,255,0.8)";
-// The ⚠ / ⓘ glyph with its bottom-left at (x, y), hoverable for its tip and menu.
+// The ⚠ / ⓘ chip with its bottom-left at (x, y), hoverable for its tip and menu.
 function paintIssueGlyph(x, y, tip) {
-  const glyph = tip.tone === "note" ? "ⓘ" : "⚠";
+  const glyph = tip.tone === "note" ? "ⓘ" : "⚠", colour = toneColour(tip);
   sctx.save();
-  sctx.font = stageUi(14); sctx.textAlign = "left"; sctx.textBaseline = "bottom"; sctx.lineJoin = "round";
-  sctx.strokeStyle = underlay(toneColour(tip)); sctx.lineWidth = 3; sctx.strokeText(glyph, x, y);
-  sctx.fillStyle = toneColour(tip); sctx.fillText(glyph, x, y);
+  sctx.beginPath(); sctx.roundRect(x, y - 13, 18, 13, 3);
+  sctx.fillStyle = veil(PAINT.ground); sctx.fill();
+  sctx.lineWidth = 1; sctx.strokeStyle = colour; sctx.stroke();
+  sctx.font = stageUi(11, 600); sctx.textAlign = "center"; sctx.textBaseline = "middle";
+  sctx.fillStyle = colour; sctx.fillText(glyph, x + 9, y - 6.5);
   sctx.restore();
-  warningMarks.push({ x0: x - 3, x1: x + 17, y0: y - 19, y1: y + 1, tip });
+  warningMarks.push({ x0: x - 3, x1: x + 21, y0: y - 16, y1: y + 3, tip });
 }
 
 // A reference occurrence's problem (its box misses the grid) has no notes to frame:
@@ -644,8 +661,10 @@ function paintDiagnosticMarks(vx0, vx1, frameIssues) {
       const n = issue.notes[0];
       if (issue.kind === 'outOfRange') hoverMark(xOf(n.start), yOf(n.pitch), Math.max(2, xOf(n.end) - xOf(n.start)), S.state.rowH, tip);
       else if (issue.kind === 'stack') {
-        if (xOf(n.start) <= vx1 && issue.notes.some(note => xOf(note.end) >= vx0))
-          hoverMark(Math.max(xOf(n.start), vx0), yOf(n.pitch), 18, S.state.rowH, tip);
+        if (xOf(n.start) <= vx1 && issue.notes.some(note => xOf(note.end) >= vx0)) {
+          const [first] = overlapSpans(issue.notes);   // where the ×N chip sits (note-render.js)
+          hoverMark(Math.max(first ? xOf(first[0]) : xOf(n.start), vx0), yOf(n.pitch) + S.state.rowH / 2 - 6.5, 26, 13, tip);
+        }
       }
       else if (issue.kind === 'bendStack') hoverMark(xOf(n.start), yOf(n.pitch), 18, S.state.rowH, tip);
       else frames.push([issue.code === 'slide' ? [...issue.notes, ...issue.notes.map(n => laneSlides(lane).get(n)).filter(Boolean)] : issue.notes, tip]);
@@ -741,7 +760,7 @@ function paintMarkerRails(vx0, vx1) {
   }
 }
 
-function paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motion, fill }) {
+function paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motion, fill, tied }) {
   if (glow > 0) {
     sctx.beginPath();
     if (curve) traceBendPath(x, w, y + rowH / 2, curve, rowH);
@@ -763,24 +782,14 @@ function paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motio
     sctx.restore();
   }
   if (curve) {
-    sctx.lineCap = "butt"; sctx.lineJoin = "round";
-    sctx.beginPath(); traceBendPath(x, w, y + rowH / 2, curve, rowH);
     if (S.selection.has(n)) {
+      sctx.lineCap = "butt"; sctx.lineJoin = "round";
+      sctx.beginPath(); traceBendPath(x, w, y + rowH / 2, curve, rowH);
       const selectionHeight = Math.max(6, rowH);
       paintNoteSelection(sctx, selectionHeight);
       sctx.lineWidth = selectionHeight - 2; sctx.strokeStyle = noteSelectionFill(sctx); sctx.stroke();
-    } else if (n === S.hoverNote) {
-      sctx.lineWidth = rowH + 1.5; sctx.strokeStyle = PAINT.text; sctx.stroke();
-      sctx.lineWidth = Math.max(1, rowH - 1.5); sctx.strokeStyle = fill; sctx.stroke();
-      sctx.strokeStyle = hexA(PAINT.text, WASH); sctx.stroke();
-    } else {
-      sctx.lineWidth = rowH + 1; sctx.strokeStyle = veil(PAINT.ground); sctx.stroke();
-      sctx.lineWidth = rowH; sctx.strokeStyle = hexA(fill, 0.6); sctx.stroke();
-    }
-    if (motion.emphasis > 0) {
-      sctx.strokeStyle = hexA(PAINT.text, motion.emphasis * .35); sctx.stroke();
-    }
-    sctx.lineWidth = 1; sctx.lineCap = "round";
+      sctx.lineWidth = 1; sctx.lineCap = "round";
+    } else paintRibbon(sctx, x, w, y + rowH / 2, curve, rowH, fill, n === S.hoverNote, motion.emphasis);
   } else if (n.gripOnly) {
     // Shown in the grip, never played: a faint body with a dashed rim.
     sctx.save();
@@ -792,7 +801,7 @@ function paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motio
     sctx.beginPath(); sctx.roundRect(x + 0.5, y + 0.5, Math.max(1, w - 1), rowH - 1, 3); sctx.stroke();
     sctx.restore();
   } else {
-    paintNoteRow(sctx, x, y, w, rowH, fill, S.selection.has(n), n === S.hoverNote, motion.emphasis, motion.reveal);
+    paintNoteRow(sctx, x, y, w, rowH, fill, S.selection.has(n), n === S.hoverNote, motion.emphasis, motion.reveal, !tied);
   }
   if (active && !curve) {
     sctx.save();

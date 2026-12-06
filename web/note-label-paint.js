@@ -1,4 +1,4 @@
-import { stageUi } from './constants.js';
+import { STAGE_ANCHORED, stageMono, stageUi } from './constants.js';
 import { PAINT, halo } from './stage-paint.js';
 import { edgeSlide } from './spectrogram-labels.js';
 
@@ -42,4 +42,25 @@ export function paintNoteLabelBeside(ctx, text, x, side, y, height, availableWid
 export function paintSlideLabel(ctx, slide, x0, x1, y, height = Infinity) {
   const mark = edgeSlide(slide);
   if (mark) paintNoteLabel(ctx, mark.glyph, mark.side === 'left' ? x0 - 9 : x1 + 9, 0, y, height, Math.abs(x1 - x0));
+}
+
+// The string and fret, built into the note: a cap in the string's colour at its start, the
+// fret in it. Returns the width the cap takes, 0 when the note or its row has no room for it.
+// Text on the cap is ink or paper, whichever reads on the colour.
+const onColour = (colour) => {
+  const v = parseInt(/^#[0-9a-f]{6}$/i.test(colour) ? colour.slice(1) : '808080', 16);
+  return 0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255) > 140 ? PAINT.ink : PAINT.paper;
+};
+export function paintNoteCap(ctx, fret, colour, x, y, width, rowHeight) {
+  if (rowHeight < noteLabelRowHeight() || fret == null) return 0;
+  ctx.save();
+  ctx.font = stageMono(STAGE_ANCHORED, 600);
+  const text = String(fret), cap = Math.max(12, Math.ceil(ctx.measureText(text).width) + 7), inset = Math.min(2, rowHeight * .12);
+  if (width < cap + 3) { ctx.restore(); return 0; }
+  ctx.beginPath(); ctx.roundRect(x, y - rowHeight / 2 + inset, cap, rowHeight - 2 * inset, 2);
+  ctx.fillStyle = colour; ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = onColour(colour);
+  ctx.fillText(text, x + cap / 2, y + .5);
+  ctx.restore();
+  return cap;
 }
