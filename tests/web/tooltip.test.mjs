@@ -12,7 +12,7 @@ class Element {
   contains(target) { return this === target || this.children.some(child => child instanceof Element && child.contains(target)); }
   fire(name, extra = {}) { for (const fn of this.listeners[name] || []) fn({target: this, stopPropagation() {}, ...extra}); }
 }
-const names = ['document', 'window', 'setTimeout', 'clearTimeout', 'ResizeObserver'];
+const names = ['document', 'window', 'setTimeout', 'clearTimeout', 'ResizeObserver', 'MutationObserver'];
 const original = Object.fromEntries(names.map(name => [name, globalThis[name]]));
 const pending = new Map(); let scheduled = 0, now = 0;
 function advance(ms) {
@@ -28,6 +28,7 @@ try {
   globalThis.document = Object.assign(new Element(), {body: new Element(), createElement: () => new Element(), activeElement: null});
   globalThis.window = Object.assign(new Element(), {innerWidth: 1000, innerHeight: 800});
   globalThis.ResizeObserver = class {observe() {} unobserve() {}};
+  globalThis.MutationObserver = class {observe() {} disconnect() {} takeRecords() { return []; }};
   globalThis.setTimeout = (fn, ms) => {pending.set(++scheduled, {fn, at: now + ms}); return scheduled;};
   globalThis.clearTimeout = id => pending.delete(id);
   const {showTooltip, hideTooltip, scheduleTooltipHide} = await import('../../web/tooltip.js');
@@ -69,7 +70,7 @@ try {
   reveal(interactive);
   assert.equal(tooltip.attributes.role, 'dialog');
   assert.ok('data-interactive' in tooltip.attributes, 'popup accepts pointer interactions');
-  assert.deepEqual(tooltip.children[0].children.at(-1).children.map(button => button.textContent), ['Ignore instance', 'Ignore category']);
+  assert.deepEqual(tooltip.children[0].children.at(-1).children.map(button => button.children.at(-1)), ['Ignore instance', 'Ignore category']);
   showTooltip([], 20, 30); advance(299);
   assert.equal(tooltip.hidden, false, 'grace period lets the pointer cross the gap');
   tooltip.fire('mouseenter'); advance(1200);

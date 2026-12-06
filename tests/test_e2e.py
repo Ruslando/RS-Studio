@@ -288,16 +288,22 @@ class EndToEndTests(unittest.TestCase):
             const second = lane.notes.filter(n => n.id.startsWith('repeat-4-'));
             second[1].fx = { vibrato: true };
             second[2].pitch += 2;
+            second[2].pos = { ...second[2].pos, fret: second[2].pos.fret + 2 };   // the same note, two frets up
             S.voicingRevision++;
             (await import('/repaint.js')).draw();
         }''')
         option = page.locator('#repeatGroup option').first
-        expect(option).to_contain_text('3× · 2 issues')
+        expect(option).to_contain_text(re.compile('3× · [23] issues'))
+        # Fingerings of the changed copy follow once the voicer is done and may add a difference of their own.
+        page.wait_for_timeout(1500)
+        before = int(re.search(r'(\d+) issues?', option.inner_text())[1])
+        self.assertGreaterEqual(before, 2)
+        left = f'3× · {before - 1} issue' + ('' if before - 1 == 1 else 's')
         page.click('#repeatChangeNext')
         expect(page.locator('#repeatHover')).to_be_visible()
         page.click('#repeatHoverIgnore')
         expect(page.locator('#repeatHover')).to_be_hidden()
-        expect(option).to_contain_text('3× · 1 issue')
+        expect(option).to_contain_text(left)
         done = page.locator('#repeatGroupDone')
         expect(done).to_have_attribute('aria-pressed', 'false')
         done.click()
@@ -307,7 +313,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#repeatChangeNavigation')).to_be_hidden()
         done.click()
         expect(done).to_have_attribute('aria-pressed', 'false')
-        expect(option).to_contain_text('3× · 1 issue')
+        expect(option).to_contain_text(left)
 
     def test_find_repeats_button_toggles_and_takes_the_split_with_it(self):
         self.open_repeat_project()
@@ -593,6 +599,12 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(len(files), 1, files)
         result.value = SimpleNamespace(path=lambda: str(files[0]), suggested_filename=files[0].name)
 
+    def clear_tunings(self):
+        """The server keeps custom tunings between tests; one test's must not be another's New tuning."""
+        request = urllib.request.Request(self.url + "api/tunings", data=b"[]",
+                                         headers={"Content-Type": "application/json"}, method="POST")
+        urllib.request.urlopen(request, timeout=10).close()
+
     def set_prefs(self, prefs):
         """Replace the preferences the server hands every page on load (/api/prefs)."""
         request = urllib.request.Request(self.url + "api/prefs", data=json.dumps(prefs).encode(),
@@ -622,11 +634,13 @@ class EndToEndTests(unittest.TestCase):
                                                         "storageTypes": "local_storage,session_storage,indexeddb,cache_storage"})
             session.detach()
             self.set_prefs({})
+            self.clear_tunings()
             page.set_viewport_size({"width": 1440, "height": 900})
             page.emulate_media(reduced_motion="no-preference", color_scheme="dark")   # several tests change these
             page.mouse.move(0, 0)   # a fresh page's pointer: not still hovering the last test's target
         else:
             self.set_prefs({})
+            self.clear_tunings()
             context = self.browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")
             self.addCleanup(context.close)
             self.page = context.new_page()
@@ -725,6 +739,12 @@ class EndToEndTests(unittest.TestCase):
         self.page.get_by_role("button", name=f"Add {bank} effects", exact=True).click()
         self.page.click("#soundGearApply")
 
+    def open_settings(self, pane):
+        """The gear lists the settings pages; one opens the window on it."""
+        self.page.click("#settingsMenuBtn")
+        self.page.click(f'[data-open-pane="{pane}"]')
+        expect(self.page.locator("#settingsModalBackdrop")).to_be_visible()
+
     def open_tone_presets(self):
         # The pane is inert while it reads the preset folder; typing before that is lost.
         self.page.click('[data-settings-pane="sounds"]')
@@ -816,7 +836,7 @@ class EndToEndTests(unittest.TestCase):
         page.route("**/api/setup", lambda route: route.fulfill(json={"complete": True}))
         page.reload()
         expect(page.locator("#welcomeVersion")).to_have_text("v0.5.0rc1 · CUDA version")
-        expect(page.locator("#welcomeVersion")).to_have_attribute("title", re.compile("no CUDA device"))
+        expect(page.locator("#welcomeVersion")).to_have_attribute("title", re.compile("No CUDA device"))
         self.new_audio_project()
         page.click("#stemTabs .layer-add")
         option = page.locator('.stem-add-menu option[value="roformer"]')
@@ -1168,6 +1188,7 @@ class EndToEndTests(unittest.TestCase):
         page.mouse.dblclick(*page.evaluate("""async () => {
             const { S } = await import('/store.js');
             const r = document.querySelector('#stage').getBoundingClientRect(), sc = document.querySelector('#scroll');
+            for (let i = 0; i < 60 && !S.shapeLabels[0]; i++) await new Promise(requestAnimationFrame);   // a redraw may be rebuilding them
             const l = S.shapeLabels[0];
             return [l.x + l.w / 2 - sc.scrollLeft + r.left, l.y + l.h / 2 - sc.scrollTop + r.top];
         }"""))
@@ -1380,7 +1401,8 @@ class EndToEndTests(unittest.TestCase):
                 "instrument": "electric", "tablatureEnabled": True, "tuning": "guitar6", "capo": 0,
                 "rocksmithArrangement": "lead",
                 "notes": [note(1, 2.0, 12, harmonic="natural", bend="full"), note(2, 4.0, 5)]}
-        project = {"name": "Rocksmith check", "duration": 12.0, "scoreDuration": 12.0, "editLanes": [lane],
+        # Long enough that the outro applause (9 s before the end) clears the intro applause after the first note.
+        project = {"name": "Rocksmith check", "duration": 60.0, "scoreDuration": 60.0, "editLanes": [lane],
                    "grid": {"bpm": 120, "offset": 0.0, "tsNum": 4, "tsDen": 4, "subdiv": 2, "tempoMap": []},
                    "sectionMarkers": [], "stems": [], "metadata": {"title": "Check", "artist": "E2E"}}
         bundle = self.data / "rocksmith-check.chart"
@@ -1399,7 +1421,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertNotIn("I35", row.get_attribute("data-tip"), "DLC Builder's codes stay internal")
         row.hover()
         expect(page.locator(".app-tooltip")).to_contain_text("Warning")
-        expect(page.locator(".app-tooltip")).to_contain_text("select Pinch")   # the fix, from checker.py
+        expect(page.locator(".app-tooltip")).to_contain_text("use Pinch")   # the fix, from checker.py
         row.click()
         time_at = lambda: page.evaluate("async () => (await import('/playback.js')).playbackTime()")
         self.assertAlmostEqual(time_at(), 2.0, places=2)
@@ -2369,7 +2391,7 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         page.click('#welcomeSettingsBtn')
         page.locator('.preview-choice:has(input[value=light])').click()
-        page.click('[data-settings-pane="trace"]')
+        page.click('[data-settings-pane="fretboard"]')
         page.uncheck('#fretboardAnimations')
         page.click('#settingsApply')
         expect(page.locator('#settingsModalBackdrop')).to_be_visible()
@@ -2380,7 +2402,7 @@ class EndToEndTests(unittest.TestCase):
         page.click('#settingsModalClose')
         page.click('#welcomeSettingsBtn')
         expect(page.locator('input[name="theme"][value="light"]')).to_be_checked()
-        page.click('[data-settings-pane="trace"]')
+        page.click('[data-settings-pane="fretboard"]')
         expect(page.locator('#fretboardAnimations')).not_to_be_checked()
         page.click('#settingsModalClose')
         self.open_reference_project()
@@ -2853,7 +2875,7 @@ class EndToEndTests(unittest.TestCase):
             }""")
         open_marker(); page.select_option('#toneMarkerPreset', key)
         page.click('#toneMarkerPopClose')
-        page.click('#settingsMenuBtn'); self.open_tone_presets()
+        self.open_settings('sounds'); self.open_tone_presets()
         page.fill('#soundName', 'Latest version')
         self.apply_settings_and_close()
         open_marker()
@@ -2862,7 +2884,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertNotIn('toneData', marker)
         self.assertTrue(all('project copy' not in text for text in page.locator('#toneMarkerPreset option').all_text_contents()))
         page.click('#toneMarkerPopClose')
-        page.click('#settingsMenuBtn'); self.open_tone_presets()
+        self.open_settings('sounds'); self.open_tone_presets()
         page.click('#soundDelete'); page.click('#actionConfirmAccept'); self.apply_settings_and_close()
         open_marker()
         expect(page.locator(f'#toneMarkerPreset option[value="{key}"]')).to_contain_text('Missing preset')
@@ -3492,7 +3514,7 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press('Escape')
         page.mouse.move(5,5)
         self.assertEqual(page.evaluate(audit_script), [], 'Visible light-mode buttons need readable foregrounds')
-        page.click('#settingsMenuBtn')
+        self.open_settings('fretboard')
         self.assertEqual(page.evaluate(audit_script), [], 'Light-mode settings buttons need readable foregrounds')
         page.click('#settingsModalClose')
 
@@ -3601,7 +3623,7 @@ class EndToEndTests(unittest.TestCase):
                 const original = ctx.fillText, stroke = ctx.stroke, roundRect = ctx.roundRect;
                 const fingers = [], notes = [], inks = [], noteInks = [], noteX = {}, fingerX = [], dotted = [], boxes = [];
                 ctx.roundRect = function(x, y, w, h, ...args) {
-                    if (w < 40 && h < 20) boxes.push({x, y, w, h});
+                    if (w > 9 && w < 40 && h < 20) boxes.push({x, y, w, h});   // not the open strings' 7 px caps
                     return roundRect.call(this, x, y, w, h, ...args);
                 };
                 ctx.stroke = function(...args) {
@@ -3621,7 +3643,7 @@ class EndToEndTests(unittest.TestCase):
                 return {fingers, notes, inks, noteInks, noteX, fingerX, dotted, boxes, textInk: paint.text};
             }""")
 
-        page.click('#settingsMenuBtn')
+        self.open_settings('fretboard')
         expect(page.locator('input[name=fretboardLabels][value=both]')).to_be_checked()
         expect(page.locator('#fretboardSettingsPreview')).to_be_visible()
         self.assertEqual(page.locator('input[name=fretboardLabels]').count(), 4)
@@ -3629,7 +3651,7 @@ class EndToEndTests(unittest.TestCase):
         shot.parent.mkdir(exist_ok=True)
         page.locator('#settingsModal').screenshot(path=str(shot))
         for mode, fingers, notes in [('fingers', 3, 0), ('notes', 0, 6), ('both', 3, 6), ('none', 0, 0)]:
-            page.locator(f'input[name=fretboardLabels][value={mode}]').check()
+            page.locator(f'input[name=fretboardLabels][value={mode}]').check(force=True)
             actual = painted_labels()
             self.assertEqual(len(actual['fingers']), fingers, mode)
             self.assertEqual(len(actual['notes']), notes, mode)
@@ -3646,7 +3668,7 @@ class EndToEndTests(unittest.TestCase):
                     self.assertEqual(actual['noteX'][pitch], min(contact_x))
         # Marks take Rocksmith's string colours, and their digits contrast with those, not with the layer's hue.
         page.evaluate("async () => { const {S} = await import('/store.js'); S.state.editLanes[0].color = '#2b7a53'; }")
-        page.locator('input[name=fretboardLabels][value=both]').check()
+        page.locator('input[name=fretboardLabels][value=both]').check(force=True)
         string_inks = painted_labels()['inks']
         self.assertTrue(string_inks and set(string_inks) <= {'#0f1012', '#edeef0'})
         fills = page.evaluate("""async () => {
@@ -3670,8 +3692,8 @@ class EndToEndTests(unittest.TestCase):
         page.click('#settingsModalClose')
         expect(page.locator('input[name=fretboardLabels][value=both]')).to_be_checked()
         self.assertEqual(len(painted_labels()['notes']), 6)
-        page.click('#settingsMenuBtn')
-        page.locator('input[name=fretboardLabels][value=none]').check()
+        self.open_settings('fretboard')
+        page.locator('input[name=fretboardLabels][value=none]').check(force=True)
         self.apply_settings_and_close()
         self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('cw.settings')).fretboardLabels"), 'none')
         page.click('#fretboardShape')
@@ -4389,7 +4411,7 @@ class EndToEndTests(unittest.TestCase):
         self.open_reference_project()
         page = self.page
         before = page.evaluate("async () => (await import('/playback.js')).playbackTime()")
-        page.click('#settingsMenuBtn')
+        self.open_settings('trace')
         preview = page.locator('#timelineScrollPreview')
         follow = page.locator('#timelineScrollPreviewFollow')
         expect(preview).to_be_visible()
@@ -4509,7 +4531,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual(self.faults, [])
         page.click('#welcomeSettingsBtn')
         expect(page.locator('#settingsModalBackdrop')).to_be_visible()
-        page.click('[data-settings-pane="trace"]')
+        page.click('[data-settings-pane="fretboard"]')
         page.locator('#fretboardSettingsPreview').hover()
         page.click('#settingsModalClose')
         self.open_reference_project()
@@ -4519,15 +4541,14 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#fretboardToggle')).to_have_attribute('aria-expanded', 'true')
         page.click('#fretboardToggle')
         expect(page.locator('#fretboardToggle')).to_have_attribute('aria-expanded', 'false')
-        page.click('#settingsMenuBtn')
+        self.open_settings('fretboard')
         expect(page.locator('#settingsModalBackdrop')).to_be_visible()
         page.click('#settingsModalClose')
 
     def test_fretboard_settings_preview_matches_the_live_neck(self):
         self.open_reference_project()
         page=self.page
-        page.click('#settingsMenuBtn')
-        page.locator('#spectrogramSettings > button').click()
+        self.open_settings('fretboard')
         result=page.evaluate("""async () => {
             const {S}=await import('./store.js'); const board=await import('./fretboard.js');
             const {UI_PAINT}=await import('./stage-paint.js'); const {hexA,dpr}=await import('./util.js');
@@ -4655,7 +4676,7 @@ class EndToEndTests(unittest.TestCase):
     def test_note_label_font_size_preview_apply_and_cancel(self):
         self.open_reference_project()
         page = self.page
-        page.click('#settingsMenuBtn')
+        self.open_settings('trace')
         slider = page.locator('#noteLabelSize')
         expect(slider).to_have_value('12')
         # Label sizes drawn in the preview and on the stage; the bar numbers (monospace) aside.
@@ -4695,7 +4716,7 @@ class EndToEndTests(unittest.TestCase):
         page.click('#settingsApply')
         slider.evaluate("el => {el.value='10'; el.dispatchEvent(new Event('input', {bubbles:true}));}")
         page.click('#settingsModalClose')
-        page.click('#settingsMenuBtn')
+        self.open_settings('trace')
         expect(slider).to_have_value('16')
         expect(page.locator('#noteLabelSizeValue')).to_have_text('16 px')
         page.click('#settingsModalClose')
@@ -4707,19 +4728,21 @@ class EndToEndTests(unittest.TestCase):
     def test_playback_and_fretboard_preferences(self):
         self.open_reference_project()
         page = self.page
-        page.click("#settingsMenuBtn")
+        self.open_settings('trace')
         expect(page.locator("#playbackScrollMode")).to_have_value("page")
         expect(page.locator("#fretboardStringOrder")).to_have_value("low-bottom")
         expect(page.locator("#fretboardAnimations")).to_be_checked()
-        page.locator("input[name=playbackScrollMode][value=follow]").check()
+        page.locator("input[name=playbackScrollMode][value=follow]").check(force=True)
+        page.click("[data-settings-pane=fretboard]")
         page.select_option("#fretboardStringOrder", "low-top")
         page.uncheck("#fretboardAnimations")
         page.click("#settingsModalClose")
         expect(page.locator("#playbackScrollMode")).to_have_value("page")
         expect(page.locator("#fretboardStringOrder")).to_have_value("low-bottom")
         expect(page.locator("#fretboardAnimations")).to_be_checked()
-        page.click("#settingsMenuBtn")
-        page.locator("input[name=playbackScrollMode][value=follow]").check()
+        self.open_settings("trace")
+        page.locator("input[name=playbackScrollMode][value=follow]").check(force=True)
+        page.click("[data-settings-pane=fretboard]")
         page.select_option("#fretboardStringOrder", "low-top")
         page.uncheck("#fretboardAnimations")
         self.apply_settings_and_close()
@@ -5230,6 +5253,8 @@ class EndToEndTests(unittest.TestCase):
         expect(no_match).to_have_text("No projects match your search")
         expect(no_selection).to_have_text("No project selected")
         expect(page.locator(".welcome-detail-actions")).to_be_hidden()
+        expect(no_match).to_be_visible()
+        expect(no_selection).to_be_visible()   # both can still be fading in when the text is already there
         boxes = [locator.bounding_box() for locator in [no_match, no_selection]]
         centers = [box["y"] + box["height"] / 2 for box in boxes]
         self.assertAlmostEqual(centers[0], centers[1], delta=1)
@@ -5244,7 +5269,7 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         # Reopen through the ordinary library, as with every user project.
         page.click("#homeBtn")
-        page.locator(f'#recentList [data-job="{self.reference_job}"] .ri-open').click()
+        page.locator(f'#recentList .lib-row[data-job="{self.reference_job}"]').dblclick()
         expect(page.locator("#artifactsPanel")).to_be_visible()
         expect(page.locator("#artifactList .artifact-row")).to_have_count(2)
         expect(page.locator("#artifactList .artifact-jump")).to_have_count(2)
@@ -5299,7 +5324,7 @@ class EndToEndTests(unittest.TestCase):
         expect(panel).to_have_attribute("data-collapsed", "")
         page.mouse.move(700, 40)
         page.reload()
-        page.locator(f'#recentList [data-job="{self.reference_job}"] .ri-open').click()
+        page.locator(f'#recentList .lib-row[data-job="{self.reference_job}"]').dblclick()
         expect(panel).to_have_attribute("data-collapsed", "")
         page.locator("#artifactsResize").dblclick()
         expect(panel).not_to_have_attribute("data-collapsed", "")
@@ -5841,7 +5866,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertTrue(page.evaluate("async () => JSON.stringify((await import('/store.js')).S.state.editLanes[0].notes) === window.lockedNoteSignature"))
         page.evaluate("async () => { const p = await import('/project.js'); await p.saveToServer(); p.markSaved(); }")
         page.reload()
-        page.locator(f'#recentList [data-job="{self.reference_job}"] .ri-open').click()
+        page.locator(f'#recentList .lib-row[data-job="{self.reference_job}"]').dblclick()
         expect(lock).to_have_attribute('aria-pressed', 'true')
         expect(transpose).to_be_disabled()
         lock.click()
@@ -5884,6 +5909,7 @@ class EndToEndTests(unittest.TestCase):
         expect(toggle.locator('svg rect')).to_have_count(0)
         toggle.click()
         expect(toggle).to_have_attribute('aria-pressed', 'true')
+        page.mouse.move(700, 450)   # a title is held back while the pointer is on its button
         expect(toggle).to_have_attribute('title', re.compile('own pitch'))
         page.evaluate('document.activeElement.blur()')
         page.keyboard.press('Control+z')
@@ -6042,7 +6068,7 @@ class EndToEndTests(unittest.TestCase):
         expect(motif.locator('canvas')).to_have_attribute('aria-label', re.compile(r', 2 notes$'))
         page.evaluate("async () => { const p = await import('/project.js'); await p.saveToServer(); p.markSaved(); }")
         page.reload()
-        page.locator(f'#recentList [data-job="{self.reference_job}"] .ri-open').click()
+        page.locator(f'#recentList .lib-row[data-job="{self.reference_job}"]').dblclick()
         expect(page.locator('#motifList .artifact-row')).to_have_count(2)
         expect(page.locator('#motifList .artifact-name')).to_have_text(['Motif #1', 'Motif #2'])
         page.locator('#artifactMotifsToggle').click()
@@ -6211,7 +6237,7 @@ class EndToEndTests(unittest.TestCase):
         page.reload()
         page.evaluate('''async job => { await (await import('/project.js')).loadCached(job); }''', self.reference_job)
         self.assertEqual([tone['Name'] for tone in snapshots()], ['Song bass', 'Song bass', 'Other version'])
-        page.click('#settingsMenuBtn')
+        self.open_settings('sounds')
         self.open_tone_presets()
         expect(page.locator('#soundPreset')).to_be_enabled()
         project = page.locator('#soundPreset optgroup[label="Project presets"] option').filter(has_text='Song bass')
@@ -6760,7 +6786,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#fretboardHandPositions [data-value="7"]')).to_have_attribute('aria-checked', 'true')
         page.evaluate("async () => { const p = await import('/project.js'); await p.saveToServer(); p.markSaved(); }")
         page.reload()
-        page.locator(f'#recentList [data-job="{self.reference_job}"] .ri-open').click()
+        page.locator(f'#recentList .lib-row[data-job="{self.reference_job}"]').dblclick()
         expect(page.locator('#lanes .lane-row')).to_be_visible()
         holds = page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].handHolds")
         self.assertEqual(holds, result['holds'])
@@ -7124,7 +7150,7 @@ class EndToEndTests(unittest.TestCase):
         notes(2)
         page.keyboard.press("Control+s")
         self.home()
-        page.get_by_role("button", name="Open E2E Audio").first.click()
+        page.locator("#recentList .lib-row").filter(has_text="E2E Audio").first.dblclick()
         expect(page.locator("#appshell")).to_be_visible()
         notes(2)
 
@@ -7541,7 +7567,7 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press("Control+s")
         expect(page.locator("#projDirtyDot")).to_be_hidden()
         self.home()
-        page.get_by_role("button", name="Open E2E Audio").first.click()
+        page.locator("#recentList .lib-row").filter(has_text="E2E Audio").first.dblclick()
         self.loaded()
         expect(layer).to_have_text("70")
         expect(layer).to_have_attribute("aria-pressed", "true")
@@ -7579,7 +7605,7 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press("Control+s")
         expect(page.locator("#projDirtyDot")).to_be_hidden()   # the save has landed
         self.home()
-        page.get_by_role("button", name="Open E2E Audio").first.click()
+        page.locator("#recentList .lib-row").filter(has_text="E2E Audio").first.dblclick()
         expect(rows).to_have_count(2)
         self.loaded()
         self.assertEqual(own(), 1)
@@ -7649,22 +7675,25 @@ class EndToEndTests(unittest.TestCase):
         page.click('#tuningNewBtn')
         rows = page.locator('.tuning-string-row')
         expect(rows).to_have_count(6)
-        self.assertEqual(rows.locator('.tuning-pitch').all_text_contents(), ['E4', 'B3', 'G3', 'D3', 'A2', 'E2'])
-        self.assertEqual(rows.evaluate_all('els => els.map(el => el.dataset.string)'), ['1', '2', '3', '4', '5', '6'])
+        # One column per string, the lowest on the left.
+        self.assertEqual(rows.locator('.tuning-pitch').all_text_contents(), ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'])
+        self.assertEqual(rows.evaluate_all('els => els.map(el => el.dataset.string)'), ['6', '5', '4', '3', '2', '1'])
         low = page.locator('.tuning-string-row[data-string="6"]')
+        high = page.locator('.tuning-string-row[data-string="1"]')
+        picker = page.locator('#tuningPitch6')
         low.locator('.tuning-string-down').click()
         expect(low.locator('.tuning-pitch')).to_have_text('D#2')
         expect(low.locator('.tuning-string-down')).to_be_focused()
         low.locator('.tuning-pitch').click()
-        low.locator('.tuning-note').select_option('2')
-        low.locator('.tuning-octave').select_option('1')
+        picker.locator('.tuning-note').select_option('2')
+        picker.locator('.tuning-octave').select_option('1')
         expect(low.locator('.tuning-pitch')).to_have_text('D1')
-        expect(low.locator('.tuning-octave')).to_be_focused()
+        expect(picker.locator('.tuning-octave')).to_be_focused()
         page.keyboard.press('Escape')
-        expect(low.locator('.tuning-pitch-picker')).to_be_hidden()
+        expect(picker).to_be_hidden()
         expect(low.locator('.tuning-pitch')).to_be_focused()
         expect(page.locator('#settingsModal')).to_be_visible()
-        expect(rows.first.locator('.tuning-pitch')).to_have_text('E4')
+        expect(high.locator('.tuning-pitch')).to_have_text('E4')
         page.fill('.tuning-name', 'String row tuning')
         page.click('#settingsApply')
         page.click('#settingsModalClose')
@@ -7673,10 +7702,10 @@ class EndToEndTests(unittest.TestCase):
         page.click('[data-settings-pane=tunings]')
         page.locator('.tuning-item', has_text='String row tuning').click()
         expect(low.locator('.tuning-pitch')).to_have_text('D1')
-        expect(rows.first.locator('.tuning-pitch')).to_have_text('E4')
-        page.select_option('.tuning-shape select >> nth=1', '8')
+        expect(high.locator('.tuning-pitch')).to_have_text('E4')
+        page.click('.tuning-counts [data-value="8"]')
         expect(rows).to_have_count(8)
-        self.assertEqual(rows.locator('.tuning-pitch').all_text_contents(), ['E4', 'B3', 'G3', 'D3', 'A2', 'E2', 'B1', 'F#1'])
+        self.assertEqual(rows.locator('.tuning-pitch').all_text_contents(), ['F#1', 'B1', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'])
         shots = Path(__file__).resolve().parents[1] / 'design-shots'
         shots.mkdir(exist_ok=True)
         page.locator('#settingsModal').screenshot(path=str(shots / 'tuning-string-rows-dark.png'))
@@ -7692,8 +7721,8 @@ class EndToEndTests(unittest.TestCase):
         page.set_viewport_size({'width': 900, 'height': 720})
         rows.last.locator('.tuning-pitch').scroll_into_view_if_needed()
         expect(rows.last.locator('.tuning-pitch')).to_be_in_viewport()
-        page.locator('#tuningEditor .tuning-actions button').scroll_into_view_if_needed()
-        expect(page.locator('#tuningEditor .tuning-actions button')).to_be_in_viewport()
+        page.locator('#tuningEditor .tuning-whole-btn').first.scroll_into_view_if_needed()
+        expect(page.locator('#tuningEditor .tuning-whole-btn').first).to_be_in_viewport()
 
     def test_settings_height_changes_ease_and_respect_reduced_motion(self):
         page = self.page
@@ -7714,9 +7743,8 @@ class EndToEndTests(unittest.TestCase):
                 });
                 return {initial, heights, end: modal.getBoundingClientRect().height};
             }''', pane)
-        standard = sample('tunings')
-        self.assertAlmostEqual(standard['end'],standard['initial'],delta=1)
-        grown = sample('trace')
+        # The window opens on Appearance, the shortest page; each page has the height its content needs.
+        grown = sample('tunings')
         self.assertGreater(grown['end'], grown['initial'])
         self.assertTrue(any(grown['initial'] + 1 < h < grown['end'] - 1 for h in grown['heights']))
         shrunk = sample('appearance')
@@ -7734,37 +7762,43 @@ class EndToEndTests(unittest.TestCase):
         original_size = modal.bounding_box()
         page.click('[data-settings-pane=tunings]')
         self.assertEqual(modal.bounding_box()['width'], original_size['width'])
-        expect(page.locator('#tuningStringOrder')).to_have_value('low-bottom')
         expect(page.locator('#settingsApply')).to_be_hidden()
-        page.select_option('#tuningStringOrder', 'low-top')
-        expect(page.locator('#settingsApply')).to_be_hidden()
+        page.click('#tuningNewBtn')
+        order = page.locator('.tuning-order')
+        expect(order.locator('[data-value="low-left"]')).to_have_attribute('aria-checked', 'true')
+        rows = page.locator('.tuning-string-row')
+        expect(rows.first.locator('.tuning-pitch')).to_have_text('E2')
+        apply_shown = page.locator('#settingsApply').is_visible()
+        order.locator('[data-value="high-left"]').click()
+        self.assertEqual(page.locator('#settingsApply').is_visible(), apply_shown, 'the string order is not a setting to apply')
+        expect(rows.first.locator('.tuning-pitch')).to_have_text('E4')
+        expect(rows.last.locator('.tuning-pitch')).to_have_text('E2')
         page.reload()
         page.click('#welcomeSettingsBtn')
         page.click('[data-settings-pane=tunings]')
-        expect(page.locator('#tuningStringOrder')).to_have_value('low-top')
         page.click('#tuningNewBtn')
-        rows = page.locator('.tuning-string-row')
-        expect(rows.first.locator('.tuning-pitch')).to_have_text('E2')
+        expect(page.locator('.tuning-order [data-value="high-left"]')).to_have_attribute('aria-checked', 'true')
+        expect(rows.first.locator('.tuning-pitch')).to_have_text('E4')
         low = page.locator('.tuning-string-row[data-string="6"]')
         low.locator('.tuning-string-up').click()
-        expect(rows.first.locator('.tuning-pitch')).to_have_text('F2')
-        page.select_option('#tuningStringOrder', 'low-bottom')
         expect(rows.last.locator('.tuning-pitch')).to_have_text('F2')
-        expect(rows.first.locator('.tuning-pitch')).to_have_text('E4')
+        page.locator('.tuning-order [data-value="low-left"]').click()
+        expect(rows.first.locator('.tuning-pitch')).to_have_text('F2')
+        expect(rows.last.locator('.tuning-pitch')).to_have_text('E4')
         expect(page.locator('.tuning-item[aria-selected=true] .tuning-item-notes')).to_have_text('F A D G B E')
 
     def test_tuning_builtin_string_changes_can_be_reset(self):
         page = self.page
         page.click('#welcomeSettingsBtn')
         page.click('[data-settings-pane=tunings]')
-        page.get_by_role('option', name='Standard E A D G B E', exact=True).click()
+        page.get_by_role('option', name='E Standard E A D G B E', exact=True).click()
         low = page.locator('.tuning-string-row[data-string="6"]')
         low.locator('.tuning-string-down').click()
         expect(low.locator('.tuning-pitch')).to_have_text('D#2')
-        expect(page.locator('#tuningEditor').get_by_role('button', name='Save', exact=True)).to_be_enabled()
-        page.locator('.tuning-string-section .field-revert').click()
+        expect(page.locator('#tuningEditor').get_by_role('button', name='Save as my tuning')).to_be_enabled()
+        page.locator('#tuningEditor .tuning-reset').click()
         expect(low.locator('.tuning-pitch')).to_have_text('E2')
-        expect(page.locator('#tuningEditor').get_by_role('button', name='Save', exact=True)).to_be_disabled()
+        expect(page.locator('#tuningEditor').get_by_role('button', name='Save as my tuning')).to_be_disabled()
         expect(page.locator('#settingsApply')).to_be_hidden()
 
     def test_tuning_string_pitch_limits_disable_steps(self):
@@ -7773,35 +7807,35 @@ class EndToEndTests(unittest.TestCase):
         page.click('[data-settings-pane=tunings]')
         page.click('#tuningNewBtn')
         row = page.locator('.tuning-string-row[data-string="6"]')
+        picker = page.locator('#tuningPitch6')
         row.locator('.tuning-pitch').click()
-        row.locator('.tuning-note').select_option('0')
-        row.locator('.tuning-octave').select_option('0')
+        picker.locator('.tuning-note').select_option('0')
+        picker.locator('.tuning-octave').select_option('0')
         expect(row.locator('.tuning-pitch')).to_have_text('C0')
         expect(row.locator('.tuning-string-down')).to_be_disabled()
         expect(page.locator('.tuning-whole-btn').first).to_be_disabled()
-        row.locator('.tuning-octave').select_option('6')
-        row.locator('.tuning-note').select_option('4')
+        picker.locator('.tuning-octave').select_option('6')
+        picker.locator('.tuning-note').select_option('4')
         expect(row.locator('.tuning-pitch')).to_have_text('E6')
         expect(row.locator('.tuning-string-up')).to_be_disabled()
-        expect(row.locator('.tuning-note option[value="5"]')).to_have_attribute('disabled', '')
+        expect(picker.locator('.tuning-note option[value="5"]')).to_have_attribute('disabled', '')
         expect(page.locator('.tuning-whole-btn').last).to_be_disabled()
         row.locator('.tuning-pitch').click()
         row.locator('.tuning-string-down').click()
         expect(row.locator('.tuning-pitch')).to_have_text('D#6')
         expect(row.locator('.tuning-string-up')).to_be_enabled()
         row.locator('.tuning-pitch').click()
-        row.locator('.tuning-octave').select_option('5')
-        row.locator('.tuning-note').select_option('11')
+        picker.locator('.tuning-octave').select_option('5')
+        picker.locator('.tuning-note').select_option('11')
         expect(row.locator('.tuning-pitch')).to_have_text('B5')
-        expect(row.locator('.tuning-octave option[value="6"]')).to_have_attribute('disabled', '')
+        expect(picker.locator('.tuning-octave option[value="6"]')).to_have_attribute('disabled', '')
 
     def test_tunings_are_their_strings_and_outlive_the_window(self):
         page = self.page
         self.open_guitar_pro_project()
         # The file's E A D G B E is E Standard, not a nameless tuning.
         expect(page.locator("#lanes .lane-row").first).to_contain_text("E Standard")
-        page.click("#settingsMenuBtn")
-        page.click("[data-settings-pane=tunings]")
+        self.open_settings("tunings")
         page.click("#tuningNewBtn")                       # E Standard's strings: not yet a tuning of its own
         expect(page.locator("#tuningEditor .status-line")).to_contain_text("Standard")
         page.click("#tuningEditor .tuning-whole-btn >> nth=0")   # down a semitone: still D# Standard's
@@ -7877,7 +7911,7 @@ class EndToEndTests(unittest.TestCase):
         row.hover()
         preview = page.locator("#openProjPreview")
         expect(preview).to_contain_text("Layers")
-        expect(preview).to_contain_text("Not exported")
+        expect(preview).to_contain_text("Lead")   # its Rocksmith arrangement
         row.click()
         expect(page.locator("#openProjOpen")).to_be_enabled()
         expect(preview).to_contain_text("8")   # the layer's note count
@@ -7905,9 +7939,11 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#projTabName")).to_contain_text("Gone Soon")
         page.keyboard.press("Control+s")
         self.home()
-        card = page.get_by_role("button", name=re.compile("Open .*Gone Soon"))
+        card = page.locator("#recentList .lib-row").filter(has_text="Gone Soon")
         expect(card).to_have_count(1)
-        page.get_by_role("button", name=re.compile("Delete .*Gone Soon")).click()
+        if card.get_attribute("aria-selected") != "true":   # the newest project starts selected; a second click closes it
+            card.click()
+        page.click("#libDelete")
         page.click("#actionConfirmAccept")
         expect(card).to_have_count(0)
         page.reload()

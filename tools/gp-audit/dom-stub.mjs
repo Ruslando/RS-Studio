@@ -6,6 +6,6 @@ const stub = () => new Proxy(function () {}, {
   apply: () => stub(), construct: () => stub(), set: () => true,
 });
 for (const k of ["document", "window", "localStorage", "sessionStorage", "navigator", "matchMedia", "requestAnimationFrame",
-  "cancelAnimationFrame", "getComputedStyle", "ResizeObserver", "MutationObserver", "IntersectionObserver", "HTMLElement",
+  "cancelAnimationFrame", "getComputedStyle", "ResizeObserver", "MutationObserver", "IntersectionObserver", "HTMLElement", "HTMLInputElement",
   "Element", "Image", "AudioContext", "location", "history", "devicePixelRatio", "CSS", "FontFace", "OffscreenCanvas", "Path2D"])
   if (!(k in globalThis)) globalThis[k] = stub();

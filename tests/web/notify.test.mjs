@@ -5,7 +5,7 @@ const timers = [];
 const original = { document: globalThis.document, requestAnimationFrame: globalThis.requestAnimationFrame, setTimeout: globalThis.setTimeout };
 function element() {
   return {
-    children: [], classList: { add() {}, remove() {} },
+    children: [], dataset: {}, classList: { add() {}, remove() {} },
     append(child) { this.children.push(child); },
     addEventListener() {}, setAttribute() {},
   };

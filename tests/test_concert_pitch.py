@@ -39,7 +39,7 @@ class ConcertPitchTests(unittest.TestCase):
             upload = SimpleNamespace(filename="a432.wav", file=io.BytesIO(source.read_bytes()))
             m = {"tuning": {"estimate": 10, "reference": 10, "shift": 25}}
             with patch.object(server, "_job_dir", lambda job: Path(folder)), \
-                 patch.object(pipeline, "ingest_stem", lambda *a, **k: None):
+                 patch.object(pipeline, "ingest_stem", lambda *a, **k: SimpleNamespace(audio_path=Path("elsewhere.wav"))):
                 server._ingest_full_song("pitchtest", m, upload)
         self.assertEqual((m["tuning"]["reference"], m["tuning"]["shift"]), (0.0, 0.0))
         self.assertAlmostEqual(m["tuning"]["estimate"], A432, delta=3)

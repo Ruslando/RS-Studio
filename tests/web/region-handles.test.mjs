@@ -28,7 +28,7 @@ try {
     './note-render.js': { laneSlides: () => new Map(), regionEdgeAt: x => Math.abs(x - S.detectRegion.t0 * 100) < 7 ? 'l' : Math.abs(x - S.detectRegion.t1 * 100) < 7 ? 'r' : null },
     './detect.js': { updateDetectStatus: noop }, './note-motion.js': { finishNoteGesture: noop },
   };
-  const real = { './shapes.js': true, './constants.js': true, './util.js': true, './note-length.js': true, './bend.js': true };
+  const real = { './shapes.js': true, './constants.js': true, './util.js': true, './note-length.js': true, './bend.js': true, './keymap.js': true };
   const hitTesting = await mockImport(new URL('../../web/stage-hit-test.js', import.meta.url), dependencies, real);
   const { init_interaction } = await mockImport(new URL('../../web/interaction.js', import.meta.url), { ...dependencies, './stage-hit-test.js': hitTesting }, real);
   init_interaction();

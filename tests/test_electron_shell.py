@@ -186,6 +186,9 @@ class ElectronShellTests(unittest.TestCase):
                      welcomeTop: document.getElementById('welcome').getBoundingClientRect().top }; }""")
         self.assertEqual((bar["top"], bar["height"], bar["drag"], bar["welcomeTop"]), (0, 32, "drag", 32),
                          "a bar the window is dragged by, with the page below it")
+        # The app is up and has settled its own theme: a late start-up change would be a second call.
+        self.page.wait_for_selector("#welcome", state="visible")
+        self.page.wait_for_timeout(500)
         # The window's own buttons are native; what the page can see of them is what it asks for.
         self.main_eval("""(() => { const win = electron.BrowserWindow.getAllWindows()[0]; globalThis.overlays = [];
             win.setTitleBarOverlay = (options) => globalThis.overlays.push(options); })()""")
@@ -195,7 +198,7 @@ class ElectronShellTests(unittest.TestCase):
             await new Promise((resolve) => queueMicrotask(resolve)); }""")
         self.assertEqual(self.main_eval("globalThis.overlays.length"), 1, "the window had not applied them when the page went on")
         light = self.main_eval("globalThis.overlays.at(-1)")
-        self.assertEqual(light["color"], "#eceef2", "the light theme's page colour")
+        self.assertEqual(light["color"], "#eeeef0", "the light theme's page colour")
         self.assertEqual(light["height"], 31, "the bar less its 1px line")
         # Nothing else changes the colours, so nothing else sends them: not other attributes or
         # variables on the root, not transitions elsewhere on the page.
@@ -214,15 +217,15 @@ class ElectronShellTests(unittest.TestCase):
     def test_the_window_opens_in_the_theme_the_app_last_had(self):
         look = self.data / ".electron" / "look.json"
         self.page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
-        _until(lambda: look.is_file() and json.loads(look.read_text())["ground"] == "#e5e7eb", 10,
+        _until(lambda: look.is_file() and json.loads(look.read_text())["ground"] == "#e4e4e7", 10,
                "the app did not tell the window how it looks")
-        self.assertEqual(json.loads(look.read_text())["color"], "#eceef2", "the light theme's bar")
+        self.assertEqual(json.loads(look.read_text())["color"], "#eeeef0", "the light theme's bar")
         self._stop_electron()
         # Before the app has loaded again: the window and its start page already wear the light theme.
         self.electron, self.inspect, _browser, page = start_electron(self.env, self.playwright, wait_for_app=False)
-        self.assertEqual(self.main_eval("electron.BrowserWindow.getAllWindows()[0].getBackgroundColor()").lower(), "#e5e7eb")
+        self.assertEqual(self.main_eval("electron.BrowserWindow.getAllWindows()[0].getBackgroundColor()").lower(), "#e4e4e7")
         if page.url.startswith("data:"):
-            self.assertEqual(page.evaluate("() => getComputedStyle(document.body).backgroundColor"), "rgb(229, 231, 235)")
+            self.assertEqual(page.evaluate("() => getComputedStyle(document.body).backgroundColor"), "rgb(228, 228, 231)")
 
     def test_the_app_tells_the_window_its_colours_before_its_modules_load(self):
         # A plain script after the bar says them at the first paint, not the module graph at its end.
@@ -325,7 +328,11 @@ class ElectronShellTests(unittest.TestCase):
         with self.page.expect_file_chooser() as chooser:
             self.page.click("#welcomeGp")
         chooser.value.set_files(song)
-        self.page.click("#gpImportConfirm")
+        # The file starts a project in the New project window: details from the score, Create brings it in.
+        self.page.wait_for_selector("#npGpTracks:has-text('8')")
+        if not self.page.input_value("#npArtist"):
+            self.page.fill("#npArtist", "E2E Artist")
+        self.page.click("#go")
         self.page.wait_for_selector("#lanes:has-text('8 notes')")
 
     def test_save_file_writes_only_to_a_destination_the_shell_chose(self):
@@ -375,7 +382,8 @@ class ElectronShellTests(unittest.TestCase):
             page.click("#welcomeNew")
             page.click("#npDrop")
         chooser.value.set_files(tutorial.write_audio(self.data / "audio")["bass"])
-        page.wait_for_selector("#npSongTitle", state="visible")
+        # The details are filled once the song is in, so its own tags cannot replace them.
+        page.wait_for_selector("#npPitch", state="visible", timeout=120000)
         page.fill("#npSongTitle", "Mac Song")
         page.fill("#npArtist", "Mac Artist")
         page.click("#go")

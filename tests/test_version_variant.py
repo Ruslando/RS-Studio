@@ -13,7 +13,8 @@ class VersionVariantTests(unittest.TestCase):
                                           ("12.6", False, "CUDA")]:
             with self.subTest(cuda=cuda, available=available):
                 torch = types.SimpleNamespace(version=types.SimpleNamespace(cuda=cuda),
-                                              cuda=types.SimpleNamespace(is_available=Mock(return_value=available)))
+                                              cuda=types.SimpleNamespace(is_available=Mock(return_value=available),
+                                                                           get_device_name=Mock(return_value="Test GPU")))
                 with patch.dict(sys.modules, {"torch": torch}):
                     data = json.loads(server.api_version().body)
                 self.assertEqual(data["variant"], variant)

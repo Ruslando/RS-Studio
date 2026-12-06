@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { matchKey } from '../../web/keymap.js';
 
 // Exercise the board's actual keyboard handler without its canvas/audio setup.
 const source = readFileSync(new URL('../../web/fretboard.js', import.meta.url), 'utf8');
@@ -9,7 +10,7 @@ const functions = ['typeFinger', 'resetGripFingers'].map(name => {
   return source.slice(start, source.indexOf('\n}', start) + 2);
 }).join('\n');
 const create = new Function('deps', `const { visible, boardEditable, noteDrag, boardHover, board,
-  draftNoteFinger, settleFingerDraft, gripsFor, currentLane, focusGrip, laneSpec } = deps;
+  draftNoteFinger, settleFingerDraft, gripsFor, currentLane, focusGrip, laneSpec, matchKey } = deps;
   ${functions}
   return { typeFinger, resetGripFingers };`);
 
@@ -17,7 +18,7 @@ function fixture(overrides = {}) {
   const note = {}, other = { finger: 4 }, mark = { note, fret: 5, string: 2 };
   const board = { marks: [mark, { note: other, fret: 7, string: 1 }] };
   const writes = [], commits = [], positions = new Map();
-  const deps = { visible: true, boardEditable: () => true, noteDrag: null,
+  const deps = { matchKey, visible: true, boardEditable: () => true, noteDrag: null,
     boardHover: { mark }, board, currentLane: () => ({}), laneSpec: () => ({}),
     gripsFor: () => ({ voiced: positions }), focusGrip: () => board,
     draftNoteFinger(original, note, finger, voiced) {

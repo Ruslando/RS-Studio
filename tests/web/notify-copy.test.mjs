@@ -5,7 +5,7 @@ const names = ['document', 'window', 'navigator', 'requestAnimationFrame', 'setT
 const saved = new Map(names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
 function element() {
   return {
-    children: [], listeners: {}, classList: { add() {}, remove() {} },
+    children: [], dataset: {}, listeners: {}, classList: { add() {}, remove() {} },
     append(child) { this.children.push(child); },
     addEventListener(name, fn) { this.listeners[name] = fn; },
     setAttribute() {},

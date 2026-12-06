@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mockImport } from './mock-import.mjs';
+import { setKey } from '../../web/keymap.js';
 import { findRepeats } from '../../web/repeats-core.js';
 import { noteName } from '../../web/util.js';
 class Element extends EventTarget {
@@ -18,7 +19,7 @@ class Element extends EventTarget {
 const ids = ['repeatNavigator', 'repeatMode', 'repeatGroup', 'repeatGroupPrevious', 'repeatGroupNext', 'repeatGroupDone', 'repeatPosition', 'repeatPrevious', 'repeatNext',
   'repeatInstance', 'repeatDrag',
   'repeatChangeNavigation', 'repeatChangePrevious', 'repeatChangeNext', 'repeatChangePosition', 'repeatHover', 'repeatHoverRows',
-  'repeatHoverHead', 'repeatHoverClose', 'repeatHoverIgnore', 'repeatClose', 'findRepeatsBtn'];
+  'repeatHoverHead', 'repeatHoverClose', 'repeatHoverPrevious', 'repeatHoverNext', 'repeatHoverPosition', 'repeatHoverIgnore', 'repeatClose', 'findRepeatsBtn'];
 const controls = Object.fromEntries(ids.map(id => [id, new Element()]));
 const riff = [40, 43, 45, 47, 45, 43, 40, 38];
 const make = (start, pitches = riff) => pitches.map((pitch, i) => ({ id: `${start}:${i}`, start: start + i / 2, end: start + i / 2 + .4, pitch, pos: { string: 5, fret: pitch - 35 } }));
@@ -80,7 +81,7 @@ try {
     './ids.js': { nid: () => `new${++noteUid}` },
     './note-render.js': { noteRibbon: () => null }, './canvas-components.js': { paintNoteGlow(context, level) { glows.push({ ...context.path, level }); } }, './constants.js': { stageUi: () => '11px sans-serif' },
     './stage-paint.js': { PAINT: { trace: 'blue', warn: 'orange', error: 'pink', accent: 'cyan', ok: 'green' }, halo: () => 'black' },
-  }, { './zone-frame.js': true, './repeats-core.js': true, './util.js': true, './repeat-change-details.js': true, './whammy.js': true, './note-effects.js': true });
+  }, { './zone-frame.js': true, './repeats-core.js': true, './util.js': true, './repeat-change-details.js': true, './whammy.js': true, './keymap.js': true, './note-effects.js': true });
   module.init_repeats({ ...{ setHandAnchor(lane, t, fret) { lane.handHolds = (lane.handHolds || []).filter(h => h.t !== t); if (fret != null) lane.handHolds.push({t, fret}); commit(); } }, ...{ setFretboardVisible: on => { assert.equal(on, true); fretboardOpens++; } } });
   const changePosition = () => controls.repeatChangePosition.children.find(option => option.value === controls.repeatChangePosition.value)?.textContent.split(' · ')[0];
   const before = structuredClone(lane.notes);
@@ -310,6 +311,8 @@ try {
   assert.equal(controls.repeatChangeNavigation.hidden, false, 'changed-note navigation appears when differences exist');
   assert.ok(controls.repeatChangePosition.children.every(option => /^([0-9]+|–) \/ [0-9]+$/.test(option.textContent)), 'occurrence options contain only a position and count');
   assert.equal(S.selection, selection);
+  // The compare keys ship unbound; these tests drive the navigation through the arrows.
+  for (const [id, chord] of [['compareGroupPrev', 'Shift+ArrowLeft'], ['compareGroupNext', 'Shift+ArrowRight'], ['compareCopyPrev', 'Alt+ArrowLeft'], ['compareCopyNext', 'Alt+ArrowRight']]) setKey(id, chord);
   const key = (key, extra = {}) => {
     const event = { key, target: { tagName: 'DIV' }, prevented: false, stopped: false,
       preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, ...extra };
