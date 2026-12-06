@@ -1855,6 +1855,8 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 #splitRail { grid-area: 1 / 1 / 2 / -1; }
 #splitDivider { grid-area: 1 / 2 / 3 / 3; }
 #editor.split.reviewing #splitDivider { grid-area: 2 / 2 / 3 / 3; }
+/* The comparison card hangs below the rail, over the divider, and its buttons must stay reachable. */
+#editor.split.reviewing .split-rail { z-index: calc(var(--z-splitter) + 1); }
 #editor.split.reviewing .split-head { display: none; }
 #editor.split.rows #editingPanel { grid-template: auto minmax(0, var(--split-a)) auto auto minmax(0, var(--split-b)) / minmax(0, 1fr); }
 #editor.split.rows #viewer { grid-area: 2 / 1; }
