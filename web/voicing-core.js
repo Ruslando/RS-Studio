@@ -1250,7 +1250,8 @@ function keepColumnShape(before, after) {
 
 function rewriteColumn(laneNotes, columnNotes, choice, flow, mintId) {
   if (!choice) {
-    for (const n of columnNotes) { delete n.pos; delete n.arrangement; delete n.written; }
+    // A finger typed or imported for the old position goes with it.
+    for (const n of columnNotes) { delete n.pos; delete n.finger; delete n.arrangement; delete n.written; }
     return { notes: laneNotes, column: columnNotes };
   }
   const { keep, add, drop } = columnRewritePlan(columnNotes, choice, flow);

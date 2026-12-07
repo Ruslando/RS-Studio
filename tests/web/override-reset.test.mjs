@@ -39,4 +39,7 @@ assert.ok(!('written' in moved.column[0]), 'a position-only choice creates no re
 writeColumnOverride(exact, moved.column, null, {});
 assert.equal(exact[0].pitch, 52);
 assert.equal(exact[0].pos, undefined, 'recalculate forgets the position instead of restoring the earlier string');
+const fingered = [{ id: 'f', start: 0, end: 1, pitch: 69, pos: { string: 0, fret: 5 }, finger: 4 }];
+writeColumnOverride(fingered, fingered, null, {});
+assert.equal(fingered[0].finger, undefined, 'recalculate returns the finger to automatic too');
 console.log("override reset tests passed");
