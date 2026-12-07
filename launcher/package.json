@@ -36,9 +36,9 @@
     ],
     "win": { "target": "nsis", "icon": "../assets/icon.ico" },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "include": "installer.nsh",
       "artifactName": "RS-Studio-Setup-${version}.${ext}"
     },
     "publish": [{ "provider": "github", "owner": "Ruslando", "repo": "RS-Studio" }]
