@@ -5331,9 +5331,14 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator(".welcome-detail-actions")).to_be_hidden()
         expect(no_match).to_be_visible()
         expect(no_selection).to_be_visible()   # both can still be fading in when the text is already there
-        boxes = [locator.bounding_box() for locator in [no_match, no_selection]]
-        centers = [box["y"] + box["height"] / 2 for box in boxes]
-        self.assertAlmostEqual(centers[0], centers[1], delta=1)
+        # Measured until they settle: the lists can still redraw after the text shows.
+        page.wait_for_function("""() => {
+            const [a, b] = ['#recentList', '#welcomeDetailBody'].map(list => {
+                const box = document.querySelector(`${list} .recent-empty span`)?.getBoundingClientRect();
+                return box?.height ? box.y + box.height / 2 : NaN;
+            });
+            return Math.abs(a - b) <= 1;
+        }""")
 
         page.locator("#recentSearch").fill("")
         page.locator(f'#recentList .lib-row[data-job="{self.reference_job}"]').click()
