@@ -7,7 +7,7 @@ import { noteRibbon } from "./note-render.js";
 import { scroll, stage } from "./dom.js";
 import { withMemo } from "./paint-memo.js";
 import { timeAt, pitchAt, pitchAtExact, xOf } from "./geometry.js";
-import { EDGE_PX } from './constants.js';
+import { EDGE_PX, SHARED_EDGE_PX } from './constants.js';
 import { gridAt } from "./grid-read.js";
 import { activeLane } from "./lanes.js";
 import { boxOfNote } from "./references.js";
@@ -38,6 +38,8 @@ export const pickNote = (t, pitch, exact = pitch) => withMemo(() => pickNoteNow(
 
 // An edge has a grab zone on both sides of the rendered note, including when
 // its bend/whammy/slide has moved it away from the note's original pitch row.
+// The note under the pointer wins over a neighbour's edge, and where two notes
+// touch, each has a wider zone on its own side of the boundary.
 export const pickNoteEdge = (x, y) => withMemo(() => {
   if (!S.state) return null;
   const active = activeLane(), exact = pitchAtExact(y);
@@ -46,16 +48,21 @@ export const pickNoteEdge = (x, y) => withMemo(() => {
     let best = null;
     for (let i = lane.notes.length - 1; i >= 0; i--) {
       const note = lane.notes[i];
-      const left = Math.abs(x - xOf(note.start)), right = Math.abs(x - xOf(note.end));
-      if (Math.min(left, right) > EDGE_PX || boxOfNote(note)?.group.locked) continue;
+      const x0 = xOf(note.start), x1 = xOf(note.end);
+      const left = Math.abs(x - x0), right = Math.abs(x - x1), distance = Math.min(left, right);
       const edge = left <= right ? 'l' : 'r', time = edge === 'l' ? note.start : note.end;
+      const inside = x > x0 && x < x1;
+      const shared = inside && distance > EDGE_PX && distance <= Math.min(SHARED_EDGE_PX, (x1 - x0) / 3)
+        && lane.notes.some(other => other !== note && other.pitch === note.pitch
+          && Math.abs(xOf(edge === 'l' ? other.end : other.start) - xOf(time)) <= EDGE_PX);
+      if ((distance > EDGE_PX && !shared) || boxOfNote(note)?.group.locked) continue;
       const ribbon = noteRibbon(lane, note), curve = pitchCurve(note) || ribbon?.points;
       const end = !pitchCurve(note) && ribbon ? ribbon.end : note.end;
       const pitch = note.pitch + (curve ? easedCurveAt(curve, (time - note.start) / Math.max(1e-6, end - note.start)) : 0);
       if (Math.abs(exact - pitch) > .5) continue;
-      const distance = Math.min(left, right);
-      if (!best || distance < best.distance || (distance === best.distance && S.selection.has(note) && !S.selection.has(best.note)))
-        best = { lane, note, edge, distance };
+      if (!best || (inside && !best.inside) || (inside === best.inside && (distance < best.distance
+        || (distance === best.distance && S.selection.has(note) && !S.selection.has(best.note)))))
+        best = { lane, note, edge, distance, inside };
     }
     if (best) return best;
   }
@@ -102,7 +109,8 @@ export function hoveredStageNote() {
       document.elementFromPoint(S.lastPointerX, S.lastPointerY) !== stage) return null;
   const [x, y] = clientToCanvas(S.lastPointerX, S.lastPointerY);
   if (y - scroll.scrollTop <= railsBottom()) return null;
-  const hit = pickNote(timeAt(x), pitchAt(y), pitchAtExact(y));
+  // The same order as a click (interaction.js), so what is highlighted is what it takes.
+  const hit = pickNoteEdge(x, y) || pickNote(timeAt(x), pitchAt(y), pitchAtExact(y));
   return hit && !boxOfNote(hit.note)?.group.locked ? hit.note : null;
 }
 

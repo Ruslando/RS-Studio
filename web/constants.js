@@ -28,6 +28,7 @@ export const MINIMAP_H = 64;        // overview/minimap content height (spectrog
 export const MM_HEAD = 15;          // headroom strip atop the overview that carries the draggable playhead pin (px)
 export const RULER_W = 44;
 export const EDGE_PX = 6;
+export const SHARED_EDGE_PX = 12;   // on each side of the boundary two touching notes share
 export const BEND_HANDLE_R = 4;     // px; bend control-point dot radius (grab radius is a touch wider)
 export const MIN_DUR = 0.05;
 export const MIN_REGION = 0.05;     // s; an Alt-drag narrower than this just clears the detect frame

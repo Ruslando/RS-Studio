@@ -14,7 +14,7 @@ try {
   const { hoveredStageNote } = await mockImport(new URL('../../web/stage-hit-test.js', import.meta.url), {
     './dom.js': { stage, scroll }, './store.js': { S },
     './lanes.js': { activeLane: () => lane },
-    './geometry.js': { timeAt: x => x / 100, pitchAt: () => 64, pitchAtExact: () => 64 },
+    './geometry.js': { xOf: time => time * 100, timeAt: x => x / 100, pitchAt: () => 64, pitchAtExact: () => 64 },
     './marker-rails.js': { railsBottom: () => 20 },
     './references.js': { boxOfNote: () => referenceLocked ? { group: { locked: true } } : null },
     './note-render.js': { noteRibbon: () => null },
