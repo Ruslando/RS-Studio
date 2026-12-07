@@ -34,19 +34,22 @@ export function normalizeHandAnchors(notes, holds = [], initial = null) {
   // A change is redundant only when it repeats the hand already in force there,
   // and a slide's landing (an implicit anchor) counts: 9 right after a 9→3
   // slide-out overrides the landing and must survive.
+  // Dropping is permanent, so it needs a known hand. A new or re-pitched note has no
+  // position until the voicer places it; a slide through one may land anywhere.
   const out = [], ids = new Set();
-  let fret = null, landing = null;
+  let fret = null, landing = null, unknown = false;
   columns.forEach((column, i) => {
     const hold = byTime.get(column.t0), inForce = landing ?? fret;
     fret = inForce;
-    if (hold && hold.fret !== inForce) {
+    if (hold && (unknown || hold.fret !== inForce)) {
       const base = String(hold.id);
       let id = base, suffix = 1;
       while (ids.has(id)) id = `${base}_${suffix++}`;
-      hold.id = id; ids.add(id); out.push(hold); fret = hold.fret;
+      hold.id = id; ids.add(id); out.push(hold); fret = hold.fret; unknown = false;
     }
-    landing = column.notes.length === 1 && fret != null
-      ? slideLanding(column.notes[0], columns[i + 1], fret, n => n.pos) : null;
+    const single = column.notes.length === 1 ? column.notes[0] : null;
+    if (single?.slide && (!single.pos || columns[i + 1]?.notes.some(n => !n.pos))) unknown = true;
+    landing = single && fret != null ? slideLanding(single, columns[i + 1], fret, n => n.pos) : null;
   });
   return out;
 }

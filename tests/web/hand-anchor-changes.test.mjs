@@ -83,4 +83,12 @@ const offGrid = { handAnchorVersion: 1, notes: [0, .5, 10, 10.4998].map((start, 
 const offGroup = { rt0: 0, rt1: 1, pLo: 69, pHi: 69, anchors: [0, 10] };
 mirrorReferenceHands(offGrid, offGroup, 1, [{ dt: .500178, fret: 7 }], clock, .1, () => `o${++uid}`);
 assert.equal(offGrid.handHolds.find(h => h.fret === 7)?.t, 10.4998, 'a mirrored change sits on the copy\'s own attack');
+// 5, slide landing on 7, 5 again: the second 5 survives while a slide note has no position yet.
+const slid = [5, 7, 5].map((f, i) => ({ id: `s${i}`, pitch: 64 + f, start: i, end: i + .5, pos: { string: 0, fret: f } }));
+slid[0].slide = 'shift';
+const back = [{ id: 'first', t: 0, fret: 5 }, { id: 'again', t: 1, fret: 5 }];
+for (const i of [null, 0, 1]) {
+  const edited = slid.map((n, j) => j === i ? { ...n, pos: undefined } : n);
+  assert.equal(normalizeHandAnchors(edited, back).length, 2, `note ${i} unplaced`);
+}
 console.log('hand changes: ranges, migration, off-grid moves, protected initial value, conflicts, clipboard and references passed');
