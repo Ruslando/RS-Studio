@@ -60,7 +60,8 @@ def write_zip(destination: Path, files: dict[str, Path | bytes]) -> dict:
 
 def source_files(directory: Path, prefix: str) -> dict[str, Path]:
     return {prefix + file.relative_to(directory).as_posix(): file for file in directory.rglob("*")
-            if file.is_file() and "__pycache__" not in file.parts and file.suffix not in {".pyc", ".pyo"}}
+            if file.is_file() and "__pycache__" not in file.parts and file.suffix not in {".pyc", ".pyo", ".part"}
+            and file.name != "official.db"}   # a development run downloads the tone database into presets/; it is not ours to ship
 
 
 def requirement_blocks(text: str) -> dict[str, tuple[str, str, str | None]]:
