@@ -126,9 +126,10 @@ How installing, updating and releasing work: [docs/bootstrap-installer.md](docs/
   The designer includes the full DLC Builder gear catalogue, native parameter
   controls, cabinet microphone positions and effect reordering. See
   [Tone presets](docs/sound-designer.md) for the supported workflow and scope.
-  Six JSON starting presets live in `presets/sounds` in the app's data directory.
-  Add your own JSON files there and reopen Tone presets, or use **Import preset**.
-  **Export preset** shares the selected tone. Import and export sit below the preset selector with the other preset actions.
+  Presets are searched by name, artist or tag. Most are the tones of Rocksmith's own songs
+  (about 5,900, from the database DLC Builder also uses), downloaded when the app starts.
+  Your own JSON files go in `presets/sounds` in the app's data directory, or use **Import preset**.
+  **Export preset** shares the selected tone. Import and export sit below the Preset field with the other preset actions.
 - Linux without Rust: `uv sync --no-group encoder`, then start from `.venv` as
   above. Everything works except Rocksmith export.
 - Linux export uses the [`wwise-wem`](https://github.com/rabbit-smith/wem)

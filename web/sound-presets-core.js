@@ -5,7 +5,8 @@ export { SOUND_BASES, TONE_CATALOG };
 export const cloneSound = value => JSON.parse(JSON.stringify(value));
 export const SOUND_LIBRARY_KEY = "cw.soundPresets.v1";
 export const MAX_EFFECTS = 4; // Rocksmith's in-game Tone Designer limit.
-export const isSoundId = key => /^sound_[a-z0-9_-]{1,80}$/.test(key);
+// Library presets are sound_<random>; database ones are named by their Rocksmith tone key.
+export const isSoundId = key => /^(sound_[a-z0-9_-]{1,80}|official:[A-Za-z0-9_-]{1,80})$/.test(key);
 export const GEAR_DATA = Object.fromEntries(TONE_CATALOG.Gear.map(gear => [gear.Key, gear]));
 export const DESCRIPTORS = TONE_CATALOG.Descriptors;
 export const GEAR = Object.fromEntries(TONE_CATALOG.Gear.map(gear => [gear.Key, {
@@ -42,7 +43,10 @@ export function soundVolumeValid(value) {
 }
 
 export const MAX_PRESET_FILE_BYTES = 1024 * 1024;
-export function parsePresetJSON(text) {
+const MAX_ARTIST = 100;
+export const artistText = value => typeof value === "string" ? value.trim().slice(0, MAX_ARTIST) : "";
+// A tone and, where the file names one, its artist.
+export function parsePresetEntries(text) {
   let raw;
   try { raw = JSON.parse(text.replace(/^\uFEFF/, "")); }
   catch { throw new Error("The file is not valid JSON"); }
@@ -55,13 +59,15 @@ export function parsePresetJSON(text) {
   return list.map((entry, index) => {
     const tone = normalizeSound(entry?.tone ?? entry);
     if (!tone) throw new Error(`Preset ${index + 1} is invalid`);
-    return tone;
+    return { tone, artist: artistText((entry?.tone ?? entry)?.Artist ?? entry?.artist) };
   });
 }
-export function presetJSON(tones, { library = false } = {}) {
+export const parsePresetJSON = text => parsePresetEntries(text).map(entry => entry.tone);
+export function presetJSON(tones, { library = false, artist = "" } = {}) {
   if (tones.length > 100) throw new Error("Export at most 100 presets per library file");
   const normalized = tones.map(tone => normalizeSound(tone));
   if (!normalized.length || normalized.some(tone => !tone)) throw new Error("Correct the marked values.");
+  if (!library && artist) normalized[0].Artist = artist;
   const data = library ? { format: "rs-studio.sound-presets", version: 1, presets: normalized } : normalized[0];
   return JSON.stringify(data, null, 2) + "\n";
 }
@@ -83,7 +89,7 @@ export async function loadPresetFolderData() {
     if (!tone || typeof entry.id !== "string") throw new Error("The folder contains an unsupported preset");
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(entry.id));
     const id = "sound_file_" + [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-    return { id, fileId: entry.id, tone };
+    return { id, fileId: entry.id, tone, artist: artistText(entry.artist) };
   }));
   if (request === folderLoad) {
     folderPresets = presets;
@@ -91,9 +97,24 @@ export async function loadPresetFolderData() {
   }
   return data;
 }
+// The default tones of the app; a project can always fall back to them, with or without
+// the tone database.
+const builtinPresets = Object.entries(SOUND_BASES).map(([name, tone]) => ({ id: `sound_base_${name}`, tone }));
+// Database tones a project uses or the user picked; the rest stay in the database.
+const officialPresets = new Map();
+export function rememberOfficialTones(entries) {
+  let added = false;
+  for (const entry of entries) {
+    const tone = normalizeSound(entry.tone, { allowOutOfRange: true });
+    if (tone && !officialPresets.has(entry.id)) {
+      officialPresets.set(entry.id, { id: entry.id, tone, artist: artistText(entry.artist), title: entry.title }); added = true;
+    }
+  }
+  if (added) window.dispatchEvent(new Event("sound-presets-changed"));
+}
 export function readAvailableSoundPresets() {
-  const presets = new Map(folderPresets.map(entry => [entry.id, entry]));
-  for (const entry of readSoundLibrary()) presets.set(entry.id, { ...presets.get(entry.id), ...entry });
+  const presets = new Map([...builtinPresets, ...officialPresets.values(), ...folderPresets].map(entry => [entry.id, entry]));
+  for (const entry of readSoundLibrary()) presets.set(entry.id, { ...presets.get(entry.id), title: undefined, ...entry });
   return [...presets.values()];
 }
 
@@ -191,7 +212,7 @@ export function readSoundLibraryState(storage) {
     const presets = [], unavailable = [], ids = new Set();
     for (const entry of list) {
       const tone = isSoundId(entry?.id) && !ids.has(entry.id) ? normalizeSound(entry.tone, { allowOutOfRange: true }) : null;
-      if (tone) { presets.push({ id: entry.id, tone }); ids.add(entry.id); }
+      if (tone) { presets.push({ id: entry.id, tone, ...(typeof entry.artist === "string" && { artist: artistText(entry.artist) }) }); ids.add(entry.id); }
       else unavailable.push(entry);
     }
     return { presets, unavailable, raw, error: null };

@@ -41,8 +41,9 @@ import { savedSplitView } from "./split-view.js";
 import { beginProjectView, currentView, initProjectView, restoreView, savedView } from "./project-view.js";
 import { coverScoreDuration, normalizeScoreBars } from "./score-structure-core.js";
 import { normalizedLaneFields } from "./marker-rails.js";
-import { withStartTone } from "./tone-marker-core.js";
+import { withStartTone, toneMarkersForSave } from "./tone-marker-core.js";
 import { loadPresetFolderData, readAvailableSoundPresets } from "./sound-presets-core.js";
+import { START_TONES, loadOfficialTones } from "./official-tones.js";
 import { normalizeSectionMarkers, sectionMarkersFromScoreBars, withEndSection } from "./section-marker-core.js";
 import { normalizeComments } from "./comment-core.js";
 import { acceptSavedAudio, configureSaveState, isDirty, markSaved, refreshSaveState } from "./save-state.js";
@@ -179,9 +180,10 @@ export async function saveToServer({ overwrite = false } = {}) {
   if (S.state?.job === "tutorial") throw new Error("The walkthrough project cannot be saved");
   await prepareProjectHands();
   const state = S.state, body = structuredClone(projectBody());
+  const editLanes = body.editLanes.map(lane => lane.toneMarkers ? { ...lane, toneMarkers: toneMarkersForSave(lane.toneMarkers) } : lane);
   const res = await fetch(`/api/projects/${state.job}${overwriteQuery(overwrite)}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, editLanes }),
   });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "save failed");
   if (S.state === state) markSaved(body);
@@ -494,6 +496,7 @@ export async function applyProject(data, { preferSavedView = true, retainEdits =
   beginProjectView();
   try { await loadPresetFolderData(); }
   catch (error) { console.warn("Tone presets could not be loaded", error); }
+  await loadOfficialTones([...Object.values(START_TONES), ...(data.editLanes || []).flatMap(lane => (lane.toneMarkers || []).map(marker => marker.tone))]);
   projectVisuals = Promise.resolve();
   // 1. tear down the previous project
   disposeSynths();

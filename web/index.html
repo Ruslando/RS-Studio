@@ -838,11 +838,15 @@ if(dirty.size)later();}catch(e){}})();</script>
       </span>
     </div>
     <div class="dp-body">
-      <div class="field-group block"><span>Tone preset</span>
-        <div class="tone-preset-control">
-          <select id="toneMarkerPreset" aria-label="Tone preset"></select>
+      <div class="tone-card">
+        <span id="toneMarkerName" class="tone-card-name"></span>
+        <span id="toneMarkerArtist" class="tone-card-artist"></span>
+        <div class="tone-card-row">
+          <span id="toneMarkerTags" class="preset-field-tags"></span>
+          <button type="button" id="toneMarkerChange" class="btn--compact" popovertarget="toneMarkerPicker" aria-haspopup="listbox">Change…</button>
           <button type="button" id="toneMarkerEditPreset" class="icon-btn icon-btn--compact" title="Open Tone Designer" aria-label="Open Tone Designer"><span data-ui-icon="settings" data-icon-size="14" aria-hidden="true"></span></button>
         </div>
+        <div id="toneMarkerPicker" class="preset-panel" popover aria-label="Find a preset"></div>
       </div>
       <label class="field-group block"><span class="label">Position</span>
         <span class="pop-field"><input type="number" id="toneMarkerTime" min="0" step="0.01" /><span class="pop-unit">s</span></span>
@@ -1002,9 +1006,10 @@ if(dirty.size)later();}catch(e){}})();</script>
           <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="soundSectionPreset"><span class="sound-section-title">Preset</span><span id="soundDraftStatus" class="sp-note" role="status"></span><span id="soundPresetSummary" class="sp-note sound-section-summary"></span></button>
           <div class="sound-section-body" id="soundSectionPreset"><div class="sound-section-inner">
           <div class="sound-form">
-            <label class="sound-form-label" for="soundPreset">Preset</label>
+            <span class="sound-form-label">Preset</span>
             <div class="sound-form-field">
-              <select id="soundPreset" aria-label="Sound preset"></select>
+              <button type="button" id="soundPresetField" class="preset-field" popovertarget="soundPresetPanel" aria-haspopup="listbox"><span class="preset-field-text"><span id="soundPresetName" class="preset-field-name"></span><span id="soundPresetArtist" class="preset-field-artist"></span></span><span id="soundPresetTags" class="preset-field-tags"></span></button>
+              <div id="soundPresetPanel" class="preset-panel" popover aria-label="Find a preset"></div>
             </div>
             <div class="sound-preset-actions">
               <div class="sound-file-toolbar">
@@ -1023,10 +1028,14 @@ if(dirty.size)later();}catch(e){}})();</script>
               <input id="soundName" type="text" maxlength="80" />
               <div class="field-slider sound-volume"><span class="sound-form-label">Volume</span><input id="soundVolume" type="range" min="-12" max="36" step="0.1" /><input id="soundVolumeNumber" type="number" min="-12" max="36" step="any" aria-label="Tone volume value" /><span class="sound-unit">dB</span></div>
             </div>
-            <span class="sound-form-label">Description</span>
+            <label class="sound-form-label" for="soundArtist">Artist</label>
+            <div class="sound-form-field">
+              <input id="soundArtist" type="text" maxlength="100" />
+            </div>
+            <span class="sound-form-label">Tags</span>
             <div class="sound-form-field">
               <div id="soundDescriptors" class="sound-descriptions"></div>
-              <button type="button" id="soundAddDescription" class="btn--compact" aria-label="Add tone description">+ Add</button>
+              <button type="button" id="soundAddDescription" class="btn--compact" aria-label="Add tag">+ Add</button>
             </div>
           </div>
           <p class="sp-note" id="soundFileStatus" role="status" hidden></p>
@@ -1034,22 +1043,22 @@ if(dirty.size)later();}catch(e){}})();</script>
           </div></div>
           </section>
           <p id="soundValidation" class="status-line" role="alert" hidden></p>
-          <section class="sound-section" data-section="chain">
-          <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="soundSectionChain"><span class="sound-section-title">Signal chain</span><span id="soundEffectCount" class="sp-note"></span></button>
-          <div class="sound-section-body" id="soundSectionChain"><div class="sound-section-inner">
-          <nav id="soundChain" class="sound-chain" aria-label="Tone signal chain"></nav>
-          </div></div>
-          </section>
-          <section class="sound-section sound-section--device" data-section="device">
+          <section class="sound-section sound-section--rig" data-section="chain">
           <div class="sound-section-head">
-            <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="soundSectionDevice"><span class="sound-section-title">Device settings</span></button>
+            <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="soundSectionChain"><span class="sound-section-title">Signal chain</span></button>
             <button type="button" id="soundExpandDevice" class="icon-btn" aria-label="Open device settings in a large window" title="Larger view" hidden><span data-ui-icon="fit" data-icon-size="14" aria-hidden="true"></span></button>
           </div>
-          <div class="sound-section-body" id="soundSectionDevice"><div class="sound-section-inner" id="soundWorkbenchHome">
-          <div class="sound-workbench">
-            <section class="sound-device-editor" id="soundDeviceEditor">
-              <div id="soundDevices" class="sound-devices"></div>
-            </section>
+          <div class="sound-section-body" id="soundSectionChain"><div class="sound-section-inner">
+          <div class="sound-rig">
+            <nav id="soundChain" class="sound-chain" aria-label="Tone signal chain"></nav>
+            <div class="sound-rig-detail" id="soundWorkbenchHome">
+              <div class="sound-workbench">
+                <section class="sound-device-editor" id="soundDeviceEditor">
+                  <div class="sound-device-head"><span><span id="soundDeviceName" class="sound-device-name"></span><span id="soundDeviceKind" class="sound-device-kind"></span></span></div>
+                  <div id="soundDevices" class="sound-devices"></div>
+                </section>
+              </div>
+            </div>
           </div>
           </div></div>
           </section>

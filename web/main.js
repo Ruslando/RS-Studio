@@ -46,6 +46,7 @@ import { initSpectrogramControls } from './spectrogram-controls.js';
 import { initLeadView } from './lead-view.js';
 import { initDrawingSettings } from './drawing-settings.js';
 import { initComments } from './comments.js';
+import { prefetchTones } from "./official-tones.js";
 
 init_project();
 init_detect();
@@ -90,4 +91,5 @@ init_updates();
 initModalFocus();
 initSelectPickers();
 init_artifacts();
+prefetchTones();
 window.dispatchEvent(new Event('cw-app-ready'));

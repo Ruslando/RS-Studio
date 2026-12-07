@@ -4,13 +4,15 @@ import { matchKey } from "./keymap.js";
 import { SOUND_BASES, GEAR, GEAR_DATA, DESCRIPTORS, MAX_EFFECTS, cloneSound, gearName, gearInstrument,
   slotType, slotPrefix, slotLabel, knobValueValid, knobUnit, formatKnob, soundVolumeValid, normalizeSound, readSoundLibraryState, writeSoundLibrary, effectBank, removeEffect } from "./sound-presets-core.js";
 import { $ } from "./dom.js";
+import { icon } from "./icons.js";
 import { toast, chooseExportFile } from "./notify.js";
 import { confirmAction } from "./dialog.js";
 import { insertEffect } from "./sound-presets-core.js";
 import { parameterSlider } from "./parameter-slider.js";
 import { dial, fader, eqGraph, segmented } from "./sound-controls.js";
-import { MAX_PRESET_FILE_BYTES, parsePresetJSON, presetJSON, presetFingerprint, loadPresetFolderData, readAvailableSoundPresets } from "./sound-presets-core.js";
+import { MAX_PRESET_FILE_BYTES, parsePresetEntries, presetJSON, presetFingerprint, loadPresetFolderData, readAvailableSoundPresets, rememberOfficialTones, artistText } from "./sound-presets-core.js";
 import { projectSoundPresets, projectSoundDirty, prepareProjectSoundEdits } from './project-sound-presets.js';
+import { presetPicker, describePreset, tagPills } from "./preset-picker.js";
 import { S } from './store.js';
 import { snapshotEdit, commitStructure } from "./edit-history.js";
 import { initCollapsibleSections, setSection } from './collapsible-sections.js';
@@ -24,13 +26,20 @@ let draggedSlot = null;
 let startingPoints = SOUND_BASES, fileRequest = 0, loadingFiles = false;
 let projectLibrary = [], projectState = null;
 let linkedAppPreset = null;
+// The artist of the preset on show, and what else is known about the shipped and database ones.
+let artist = "", meta = {}, picker = null, activeBand = 0;
 export const soundDraftDirty = () => !!library && (JSON.stringify(library) !== libraryBaseline || projectSoundDirty(projectLibrary));
 // The preset as it was when opened; each control can return to its value.
 let baseline = null;
 const own = () => library?.find(entry => entry.id === selected);
 const projectOwn = () => projectLibrary.find(entry => entry.id === selected);
 const entry = () => own() || projectOwn() || (linkedAppPreset?.id === selected ? linkedAppPreset : null);
-const remember = () => { if (entry()) entry().tone = cloneSound(sound); };
+const remember = () => {
+  if (!entry()) return;
+  entry().tone = cloneSound(sound);
+  if (!projectOwn() && artist !== (entry().artist || "")) entry().artist = artist;
+};
+const libraryEntry = (id, tone) => ({ id, tone: cloneSound(tone), ...(artist && { artist }) });
 function copyName(name) {
   const base = name.replace(/ copy(?: \d+)?$/, "").slice(0, 65);
   const names = new Set(library.map(entry => entry.tone.Name));
@@ -41,13 +50,13 @@ function copyName(name) {
 // Collapsed sections are a per-viewer layout preference.
 const SECTIONS_KEY = "rs-studio.sound-sections.collapsed";
 function changed({ keepName = false } = {}) {
-  if (linkedAppPreset?.id === selected && !own()) library.push({ id: selected, tone: cloneSound(sound) });
+  if (linkedAppPreset?.id === selected && !own()) library.push(libraryEntry(selected, sound));
   if (!entry()) {
     // `sound` is already a private draft. Keep its object and device references
     // intact so the first slider drag or text edit can continue uninterrupted.
     if (!keepName) sound.Name = copyName(sound.Name);
     selected = `sound_${crypto.randomUUID()}`;
-    library.push({ id: selected, tone: cloneSound(sound) });
+    library.push(libraryEntry(selected, sound));
     if (document.activeElement !== $("soundName")) $("soundName").value = sound.Name;
     $("soundDelete").disabled = false;
     $("soundDelete").title = "Delete preset";
@@ -55,9 +64,14 @@ function changed({ keepName = false } = {}) {
   }
   remember(); refreshStatus();
 }
+function artistOf(key) {
+  const known = library.find(entry => entry.id === key) || (linkedAppPreset?.id === key ? linkedAppPreset : null);
+  return artistText(known?.artist ?? meta[key]?.artist);
+}
 function choose(key) {
   remember(); selected = picked = key;
   sound = cloneSound(entry()?.tone || startingPoints[key]); baseline = cloneSound(sound); activeSlot = "Amp";
+  artist = artistOf(key); activeBand = 0;
   filter = ""; category = "all"; render();
 }
 export function beginSoundDraft({ initial = true } = {}) {
@@ -67,6 +81,7 @@ export function beginSoundDraft({ initial = true } = {}) {
   projectState = S.state; projectLibrary = projectSoundPresets(projectState);
   libraryBaseline = JSON.stringify(library); selected = library[0]?.id || "clean";
   sound = cloneSound(own()?.tone || SOUND_BASES[selected]); baseline = cloneSound(sound); activeSlot = "Amp";
+  artist = artistOf(selected); activeBand = 0;
   filter = ""; category = "all"; render();
   loadPresetFolder({ initial });
 }
@@ -95,7 +110,7 @@ export function selectToneSound(laneId, markerId) {
 }
 export function dropSoundDraft() {
   fileRequest++; loadingFiles = false; $("spSounds").inert = false;
-  $("soundPreset").disabled = false;
+  $("soundPresetField").disabled = false; $("soundPresetPanel").hidePopover();
   $("soundGearDialog").close(); $("soundDeviceDialog").close(); library = null; sound = null; librarySnapshot = null;
   projectLibrary = []; projectState = null;
   linkedAppPreset = null;
@@ -107,11 +122,11 @@ export function saveSoundDraft() {
   if (!soundDraftDirty()) return true;
   const libraryDirty = JSON.stringify(library) !== libraryBaseline;
   const projectDirty = projectSoundDirty(projectLibrary);
-  const normalized = library.map(entry => ({ id: entry.id, tone: normalizeSound(entry.tone) }));
+  const normalized = library.map(entry => ({ ...entry, tone: normalizeSound(entry.tone) }));
   const invalid = (libraryDirty && normalized.find(entry => !entry.tone))
     || projectLibrary.find(entry => JSON.stringify(entry.tone) !== entry.source && !normalizeSound(entry.tone));
   if (invalid) {
-    selected = invalid.id; sound = cloneSound(entry().tone);
+    selected = invalid.id; sound = cloneSound(entry().tone); artist = artistOf(selected);
     activeSlot = Object.keys(sound.GearList).find(slot => (GEAR_DATA[sound.GearList[slot].Key]?.Knobs || [])
       .some(knob => !knobValueValid(knob, sound.GearList[slot].KnobValues[knob.Key]))) || "Amp";
     render();
@@ -149,7 +164,7 @@ function duplicate() {
   remember();
   const name = copyName(sound.Name);
   selected = `sound_${crypto.randomUUID()}`; sound = { ...cloneSound(sound), Name: name }; baseline = cloneSound(sound);
-  library.push({ id: selected, tone: cloneSound(sound) }); render(); $("soundName").focus(); $("soundName").select();
+  library.push(libraryEntry(selected, sound)); render(); $("soundName").focus(); $("soundName").select();
 }
 function newPreset() {
   remember();
@@ -158,36 +173,51 @@ function newPreset() {
   const names = new Set(library.map(entry => entry.tone.Name));
   let name = "Untitled preset", suffix = 2;
   while (names.has(name)) name = `Untitled preset ${suffix++}`;
-  sound.Name = name; selected = `sound_${crypto.randomUUID()}`; baseline = cloneSound(sound);
-  library.push({ id: selected, tone: cloneSound(sound) });
+  sound.Name = name; selected = `sound_${crypto.randomUUID()}`; baseline = cloneSound(sound); artist = "";
+  library.push(libraryEntry(selected, sound));
   activeSlot = "Amp"; filter = ""; category = "all";
   render(); $("soundName").focus(); $("soundName").select();
 }
-function renderPresets() {
-  const select = $("soundPreset"); select.replaceChildren();
-  const builtins = document.createElement("optgroup"); builtins.label = "Starting points";
-  const available = readAvailableSoundPresets();
+// The presets the search can show without asking the server.
+function localPresets() {
+  const available = readAvailableSoundPresets(), presets = [];
   for (const [key, tone] of Object.entries(startingPoints)) {
     const preset = available.find(preset => preset.fileId === key);
     if (preset && library.some(entry => entry.id === preset.id)) continue;
-    builtins.append(new Option(tone.Name, preset && linkedAppPreset?.id === preset.id ? preset.id : key));
+    presets.push({ id: preset && linkedAppPreset?.id === preset.id ? preset.id : key, tone, ...meta[key] });
   }
-  if (linkedAppPreset && !library.some(entry => entry.id === linkedAppPreset.id)
-      && ![...builtins.children].some(option => option.value === linkedAppPreset.id)) {
-    builtins.append(new Option(linkedAppPreset.tone.Name, linkedAppPreset.id));
+  if (linkedAppPreset && !library.some(entry => entry.id === linkedAppPreset.id) && !presets.some(entry => entry.id === linkedAppPreset.id)) {
+    presets.push(linkedAppPreset);
   }
-  const mine = document.createElement("optgroup"); mine.label = "Your presets";
-  for (const entry of library) mine.append(new Option(entry.tone.Name, entry.id));
-  const project = document.createElement('optgroup'); project.label = 'Project presets';
   const names = new Map();
-  for (const entry of projectLibrary) {
+  const project = projectLibrary.map(entry => {
     const count = (names.get(entry.tone.Name) || 0) + 1; names.set(entry.tone.Name, count);
-    project.append(new Option(`${entry.tone.Name}${count > 1 ? ` · ${count}` : ''}`, entry.id));
-  }
-  select.append(builtins, mine);
-  if (projectLibrary.length) select.append(project);
-  select.value = selected;
+    return { id: entry.id, tone: entry.tone, title: count > 1 ? `${entry.tone.Name} · ${count}` : undefined };
+  });
+  return { yours: library, project, presets };
 }
+function pickPreset(picked) {
+  if (!library || loadingFiles) return;
+  // A database tone is a starting point: the first edit makes a copy of it, like a folder tone.
+  if (picked.id.startsWith("official:") && !library.some(entry => entry.id === picked.id)) {
+    startingPoints = { ...startingPoints, [picked.id]: picked.tone };
+    meta[picked.id] = { artist: picked.artist, title: picked.title };
+    rememberOfficialTones([picked]);
+  }
+  choose(picked.id);
+  $("soundPresetField").focus();
+}
+function renderPresetField() {
+  const title = own() || projectOwn() ? undefined : meta[selected]?.title || (linkedAppPreset?.id === selected ? linkedAppPreset.title : undefined);
+  const info = describePreset({ tone: sound, artist: projectOwn() ? "" : artist, title });
+  $("soundPresetName").textContent = info.title;
+  $("soundPresetArtist").textContent = info.artist;
+  $("soundPresetTags").replaceChildren(...tagPills(info.tags));
+  const field = $("soundPresetField");
+  field.dataset.id = selected;
+  field.setAttribute("aria-label", `Preset: ${[info.title, info.artist].filter(Boolean).join(", ")}`);
+}
+function renderPresets() { renderPresetField(); picker.refresh(); }
 function fileStatus(messages) {
   $("soundFileStatus").textContent = messages.join(" ");
   $("soundFileStatus").hidden = !messages.length;
@@ -195,26 +225,31 @@ function fileStatus(messages) {
 async function loadPresetFolder({ initial = false } = {}) {
   const request = ++fileRequest;
   loadingFiles = true; $("spSounds").inert = true;
-  $("soundPreset").disabled = true;
+  $("soundPresetField").disabled = true;
   fileStatus(["Reading preset folder…"]);
   try {
     const data = await loadPresetFolderData();
     if (request !== fileRequest || !library) return;
     const entries = (data.presets || []).map(entry => [entry.id, normalizeSound(entry.tone)]);
     if (entries.some(([, tone]) => !tone)) throw new Error("The folder contains an unsupported preset");
-    startingPoints = entries.length ? Object.fromEntries(entries) : SOUND_BASES;
-    fileStatus([...(data.errors || []).map(error => `${error.file}: ${error.error}`),
-      ...(!entries.length ? ["No presets found. Showing defaults."] : [])]);
+    // The folder is read again on every revert; database tones picked since stay known.
+    const picks = Object.keys(startingPoints).filter(id => id.startsWith("official:"));
+    const tones = Object.fromEntries(picks.map(id => [id, startingPoints[id]]));
+    const about = Object.fromEntries(picks.map(id => [id, meta[id]]));
+    startingPoints = { ...(entries.length ? Object.fromEntries(entries) : SOUND_BASES), ...tones };
+    meta = { ...Object.fromEntries((data.presets || []).map(entry => [entry.id, { artist: entry.artist }])), ...about };
+    fileStatus((data.errors || []).map(error => `${error.file}: ${error.error}`));
     if (!entry()) {
       selected = (!initial && startingPoints[selected]) ? selected
         : (startingPoints["file:guitar-clean.json"] ? "file:guitar-clean.json" : Object.keys(startingPoints)[0]);
       sound = cloneSound(startingPoints[selected]); baseline = cloneSound(sound); activeSlot = "Amp";
+      artist = artistOf(selected);
     }
     render();
   } catch (error) {
     if (request === fileRequest && library) fileStatus([error.message]);
   } finally {
-    if (request === fileRequest) { loadingFiles = false; $("spSounds").inert = false; $("soundPreset").disabled = false; }
+    if (request === fileRequest) { loadingFiles = false; $("spSounds").inert = false; $("soundPresetField").disabled = false; }
   }
 }
 async function importPresetFiles(files) {
@@ -222,28 +257,29 @@ async function importPresetFiles(files) {
   const draft = library, messages = [], imported = [];
   remember();
   const fingerprints = new Set(library.map(entry => presetFingerprint(entry.tone)));
-  loadingFiles = true; $("spSounds").inert = true; $("soundPreset").disabled = true;
+  loadingFiles = true; $("spSounds").inert = true; $("soundPresetField").disabled = true;
   fileStatus(["Reading JSON presets…"]);
   for (const file of files) {
     try {
       if (!/\.json$/i.test(file.name)) throw new Error("Only JSON preset files are supported");
       if (file.size > MAX_PRESET_FILE_BYTES) throw new Error("File exceeds the 1 MiB limit");
-      const tones = parsePresetJSON(await file.text());
+      const read = parsePresetEntries(await file.text());
       if (library !== draft) return;
-      for (const tone of tones) {
+      for (const { tone, artist: named } of read) {
         const fingerprint = presetFingerprint(tone);
         if (fingerprints.has(fingerprint)) { messages.push(`${file.name}: duplicate preset skipped (${tone.Name}).`); continue; }
         fingerprints.add(fingerprint);
         if (library.some(entry => entry.tone.Name === tone.Name)) tone.Name = copyName(tone.Name);
-        const entry = { id: `sound_${crypto.randomUUID()}`, tone };
+        const entry = { id: `sound_${crypto.randomUUID()}`, tone, ...(named && { artist: named }) };
         library.push(entry); imported.push(entry);
       }
     } catch (error) { messages.push(`${file.name}: ${error.message}.`); }
   }
   if (library !== draft) return;
-  loadingFiles = false; $("spSounds").inert = false; $("soundPreset").disabled = false;
+  loadingFiles = false; $("spSounds").inert = false; $("soundPresetField").disabled = false;
   if (imported.length) {
     selected = imported[0].id; sound = cloneSound(imported[0].tone); baseline = cloneSound(sound); activeSlot = "Amp";
+    artist = artistOf(selected);
     render(); messages.unshift(`Imported ${imported.length} ${imported.length === 1 ? "preset" : "presets"}.`);
   }
   fileStatus(messages);
@@ -253,7 +289,7 @@ async function exportPresets() {
   if (!library || loadingFiles) return;
   remember();
   try {
-    const text = presetJSON([sound]);
+    const text = presetJSON([sound], { artist });
     const name = sound.Name.replace(/[^\p{L}\p{N}_-]+/gu, "-").slice(0, 70) || "preset";
     const target = await chooseExportFile(`${name}.json`);
     if (target) await target.save(new Blob([text], { type: "application/json" }));
@@ -269,7 +305,7 @@ function button(text, action, disabled = false) {
   el.textContent = text; el.disabled = disabled; el.addEventListener("click", action); return el;
 }
 function pickSlot(slot) {
-  activeSlot = slot; filter = ""; category = "all";
+  activeSlot = slot; filter = ""; category = "all"; activeBand = 0;
   $("soundGearSearch").value = "";
   // Keep the focused card in place when switching controls.
   for (const item of $("soundChain").querySelectorAll(".sound-chain-item")) {
@@ -278,7 +314,7 @@ function pickSlot(slot) {
   }
   renderDevice({ resetScroll: true });
   const card = $("soundChain").querySelector(`[data-slot="${activeSlot}"]`);
-  card?.focus({ preventScroll: true }); card?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  card?.focus({ preventScroll: true }); card?.scrollIntoView({ block: "nearest" });
 }
 function focusActiveCard() {
   $("soundChain").querySelector(`[data-slot="${activeSlot}"]`)?.focus({ preventScroll: true });
@@ -312,8 +348,7 @@ function dropEffect(event, prefix, index) {
   draggedSlot = null; changed(); render(); focusActiveCard();
 }
 function renderChain() {
-  const chain = $("soundChain"), scroll = chain.scrollLeft; chain.replaceChildren();
-  $("soundEffectCount").textContent = `${effectCount()} / ${MAX_EFFECTS} effects`;
+  const chain = $("soundChain"); chain.replaceChildren();
   for (const prefix of ["PrePedal", "Amp", "PostPedal", "Cabinet", "Rack"]) {
     const group = document.createElement("div"); group.className = "sound-chain-group";
     group.dataset.bank = prefix;
@@ -337,18 +372,24 @@ function renderChain() {
       select.dataset.slot = slot; select.setAttribute("aria-label", `${slotLabel(slot)}: ${gearName(device.Key)}`);
       select.setAttribute("aria-pressed", String(activeSlot === slot)); select.dataset.selected = String(activeSlot === slot);
       const title = document.createElement("span"); title.className = "sound-chain-name"; title.textContent = gearName(device.Key);
-      select.title = `${slotLabel(slot)}: ${gearName(device.Key)}. Click again to replace.`;
+      select.title = `${slotLabel(slot)}: ${gearName(device.Key)}`;
       const subtitle = document.createElement("span"); subtitle.className = "sound-chain-subtitle";
       subtitle.textContent = slot === "Cabinet" ? definition.Category : slot === "Amp" ? gearInstrument(device.Key) : `${slot.at(-1)} · ${definition.Category}`;
       select.append(deviceIcon(prefix === "Amp" || prefix === "Cabinet" || prefix === "Rack" ? prefix : "Pedal"), title, subtitle);
-      select.addEventListener("click", () => slot === activeSlot ? openGearPicker() : pickSlot(slot)); card.append(select);
+      select.addEventListener("click", () => { if (slot !== activeSlot) pickSlot(slot); }); card.append(select);
+      // Grip, replace and remove sit together at the row's right edge.
+      const tools = document.createElement("span"); tools.className = "sound-chain-tools"; card.append(tools);
+      const replace = button("", () => { if (slot !== activeSlot) pickSlot(slot); focusActiveCard(); openGearPicker(); });
+      replace.className = "sound-chain-replace"; replace.innerHTML = icon("edit", 14);
+      replace.setAttribute("aria-label", `Replace ${gearName(device.Key)}`); replace.title = "Replace";
+      tools.append(replace);
       if (!["Amp", "Cabinet"].includes(slot)) {
         card.draggable = true;
-        const grip = document.createElement("span"); grip.className = "sound-drag-grip"; grip.textContent = "⠿";
-        grip.setAttribute("aria-hidden", "true"); card.append(grip);
-        const remove = button("×", () => deleteChainEffect(slot)); remove.className = "sound-chain-remove";
+        const grip = document.createElement("span"); grip.className = "sound-drag-grip"; grip.innerHTML = icon("grip", 14);
+        grip.setAttribute("aria-hidden", "true"); tools.prepend(grip);
+        const remove = button("", () => deleteChainEffect(slot)); remove.className = "sound-chain-remove"; remove.innerHTML = icon("close", 14);
         remove.setAttribute("aria-label", `Remove ${gearName(device.Key)} from chain`); remove.title = "Remove effect (Delete)";
-        card.append(remove);
+        tools.append(remove);
         card.addEventListener("dragstart", event => {
           draggedSlot = slot; event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", slot);
           card.dataset.dragging = "true";
@@ -360,14 +401,14 @@ function renderChain() {
         card.addEventListener("dragover", event => {
           if (!canDrop(prefix)) return;
           event.preventDefault(); event.stopPropagation();
-          card.dataset.drop = event.clientX < card.getBoundingClientRect().left + card.clientWidth / 2 ? "before" : "after";
+          card.dataset.drop = event.clientY < card.getBoundingClientRect().top + card.clientHeight / 2 ? "before" : "after";
         });
         card.addEventListener("dragleave", event => { if (!card.contains(event.relatedTarget)) delete card.dataset.drop; });
         card.addEventListener("drop", event => {
-          const after = event.clientX >= card.getBoundingClientRect().left + card.clientWidth / 2;
+          const after = event.clientY >= card.getBoundingClientRect().top + card.clientHeight / 2;
           dropEffect(event, prefix, Number(slot.at(-1)) - 1 + Number(after));
         });
-        select.title += "; drag to move";
+        select.title += ". Drag to move";
         select.addEventListener("keydown", event => {
           if (!matchKey(event, "delete")) return;
           deleteChainEffect(slot);
@@ -377,23 +418,15 @@ function renderChain() {
       devices.append(card);
     }
     if (!["Amp", "Cabinet"].includes(prefix)) {
-      const add = button(slots.length ? "+" : "+ Add effect", () => addEffect(prefix), effectCount() >= MAX_EFFECTS);
+      const add = button({ PrePedal: "+ Add pedal", PostPedal: "+ Add effect", Rack: "+ Add rack effect" }[prefix],
+        () => addEffect(prefix), effectCount() >= MAX_EFFECTS);
       add.classList.add("sound-chain-add");
-      if (slots.length) add.classList.add("sound-chain-add--side");
       add.setAttribute("aria-label", `Add ${bankLabel.toLowerCase()}`);
       add.title = add.disabled ? "Maximum 4 effects" : "Add effect";
-      (slots.length ? devices : group).append(add);
+      group.append(add);
     }
     chain.append(group);
   }
-  chain.scrollLeft = scroll;
-  const card = chain.querySelector(`[data-slot="${activeSlot}"]`);
-  if (card && chain.clientWidth) {
-    const bounds = chain.getBoundingClientRect(), target = card.getBoundingClientRect();
-    if (target.left < bounds.left) chain.scrollLeft -= bounds.left - target.left;
-    else if (target.right > bounds.right) chain.scrollLeft += target.right - bounds.right;
-  }
-  chainOverflow();
 }
 // Offer the large view only while the controls do not fit where they are.
 function deviceOverflow() {
@@ -406,12 +439,6 @@ function sizeDeviceDialog() {
   Object.assign($("soundDeviceDialog").style, {
     left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
   });
-}
-function chainOverflow() {
-  const chain = $("soundChain"), more = [];
-  if (chain.scrollLeft > 1) more.push("start");
-  if (chain.scrollLeft + chain.clientWidth < chain.scrollWidth - 1) more.push("end");
-  chain.dataset.more = more.join(" ");
 }
 // Keyboard reordering: within a bank, then across the amp between pedal banks.
 function effectCount() { return Object.keys(sound.GearList).length - 2; }
@@ -573,6 +600,43 @@ function syncGearApply() {
   $("soundGearApply").hidden = !key || (!pendingBank && (key === current
     || activeSlot === "Cabinet" && GEAR_DATA[key]?.Name === GEAR_DATA[current]?.Name));
 }
+// The curve shows every band; the controls under it belong to the one selected.
+function renderParametric(controls, device, knobs) {
+  const rows = new Map(knobs.map(knob => [knob.Key, knobControl(knob, device, "field")]));
+  const input = knob => rows.get(knob.Key).querySelector(".sound-knob-value");
+  const bands = eqBands(knobs);
+  const tabs = document.createElement("div"); tabs.className = "sound-eq-tabs";
+  tabs.setAttribute("role", "group"); tabs.setAttribute("aria-label", "Band");
+  const grid = document.createElement("div"); grid.className = "sound-eq-bands";
+  let graph = null;
+  const show = index => {
+    activeBand = index;
+    [...grid.children].forEach((column, i) => { if (column.dataset.band) column.hidden = i !== index; });
+    [...tabs.children].forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === index)));
+    graph.select(index);
+  };
+  graph = eqGraph(bands.map(band => ({ ...band, gain: input(band.gainKnob), freq: input(band.freqKnob),
+    scale: band.freqKnob.UnitType === "khz" ? 1000 : 1,
+    q: band.qKnob && (() => band.qKnob.EnumValues[device.KnobValues[band.qKnob.Key] - band.qKnob.MinValue] === "Narrow" ? 2 : .7),
+  })), show);
+  bands.forEach((band, i) => {
+    const tab = button("", () => show(i)); tab.className = "sound-eq-tab";
+    const badge = document.createElement("span"); badge.textContent = i + 1;
+    tab.append(badge, document.createTextNode(band.gainKnob.Name)); tabs.append(tab);
+    const column = document.createElement("div"); column.className = "sound-eq-band"; column.dataset.band = i + 1;
+    for (const [knob, label] of [[band.gainKnob, "Gain"], [band.freqKnob, "Frequency"], [band.qKnob, "Q"]]) {
+      if (!knob) continue;
+      const name = rows.get(knob.Key).querySelector(".sound-control-name");
+      if (name) name.textContent = label;
+      column.append(rows.get(knob.Key)); rows.delete(knob.Key);
+    }
+    grid.append(column);
+  });
+  grid.append(...rows.values());
+  controls.append(graph, tabs, grid);
+  const invalid = bands.findIndex((_, i) => grid.children[i].querySelector('[aria-invalid="true"]'));
+  show(invalid >= 0 ? invalid : Math.min(activeBand, bands.length - 1));
+}
 function renderDevice({ resetScroll = false } = {}) {
   const device = sound.GearList[activeSlot], definition = GEAR_DATA[device.Key];
   pickerKey = device.Key; $("soundGearSearch").value = filter; renderGearOptions();
@@ -582,32 +646,22 @@ function renderDevice({ resetScroll = false } = {}) {
   } else {
     const knobs = definition.Knobs || [], layout = deviceLayout(definition);
     controls.dataset.layout = layout;
-    if (layout === "parametric") {
-      const rows = new Map(knobs.map(knob => [knob.Key, knobControl(knob, device, "field")]));
-      const input = knob => rows.get(knob.Key).querySelector(".sound-knob-value");
-      const bands = eqBands(knobs);
-      controls.append(eqGraph(bands.map(band => ({ ...band, gain: input(band.gainKnob), freq: input(band.freqKnob),
-        scale: band.freqKnob.UnitType === "khz" ? 1000 : 1,
-        q: band.qKnob && (() => band.qKnob.EnumValues[device.KnobValues[band.qKnob.Key] - band.qKnob.MinValue] === "Narrow" ? 2 : .7),
-      }))));
-      // One column per band (numbered like its point on the curve), then anything left over.
-      const grid = document.createElement("div"); grid.className = "sound-eq-bands";
-      bands.forEach((band, i) => {
-        const column = document.createElement("div"); column.className = "sound-eq-band"; column.dataset.band = i + 1;
-        const heading = document.createElement("div"); heading.className = "sound-eq-band-title";
-        const badge = document.createElement("span"); badge.textContent = i + 1;
-        heading.append(badge, document.createTextNode(band.gainKnob.Name)); column.append(heading);
-        for (const [knob, label] of [[band.gainKnob, "Gain"], [band.freqKnob, "Frequency"], [band.qKnob, "Q"]]) {
-          if (knob) rows.get(knob.Key).querySelector(".sound-control-name").textContent = label;
-        }
-        for (const knob of [band.gainKnob, band.freqKnob, band.qKnob].filter(Boolean)) { column.append(rows.get(knob.Key)); rows.delete(knob.Key); }
-        grid.append(column);
-      });
-      grid.append(...rows.values()); controls.append(grid);
-    } else {
-      for (const knob of knobs) controls.append(knobControl(knob, device, layout === "graphic" ? "fader" : "dial"));
+    if (layout === "parametric") renderParametric(controls, device, knobs);
+    else if (layout === "graphic") for (const knob of knobs) controls.append(knobControl(knob, device, "fader"));
+    else {
+      const dials = document.createElement("div"); dials.className = "sound-dials";
+      const switches = document.createElement("div"); switches.className = "sound-switches";
+      for (const knob of knobs) {
+        const control = knobControl(knob, device, "dial");
+        (control.matches(".sound-parameter") ? dials : switches).append(control);
+      }
+      const count = dials.childElementCount;
+      dials.style.setProperty("--per-row", count === 4 || count === 2 ? 2 : count === 1 ? 1 : count <= 6 ? 3 : 5);
+      controls.append(...[dials, switches].filter(group => group.childElementCount));
     }
   }
+  $("soundDeviceName").textContent = gearName(device.Key);
+  $("soundDeviceKind").textContent = `${slotLabel(activeSlot)} · ${activeSlot === "Amp" ? gearInstrument(device.Key) : definition.Category}`;
   $("soundDeviceEditor").setAttribute("aria-label", `${slotLabel(activeSlot)}: ${gearName(device.Key)}`);
   $("soundDeviceDialogTitle").textContent = `${slotLabel(activeSlot)} · ${gearName(device.Key)}`;
   if (resetScroll) $("soundDevices").closest(".sound-workbench").scrollTop = 0;
@@ -617,14 +671,14 @@ function renderDescriptors() {
   const container = $("soundDescriptors"); container.replaceChildren();
   sound.ToneDescriptors.forEach((value, i) => {
     const tag = document.createElement("span"); tag.className = "sound-tag";
-    const select = document.createElement("select"); select.setAttribute("aria-label", `Tone description ${i + 1}`);
+    const select = document.createElement("select"); select.setAttribute("aria-label", `Tag ${i + 1}`);
     for (const description of DESCRIPTORS) select.append(new Option(description.Name, description.UIName));
     select.value = value;
     select.addEventListener("change", () => { sound.ToneDescriptors[i] = select.value; changed(); });
     const remove = button("×", () => { sound.ToneDescriptors.splice(i, 1); changed(); renderDescriptors(); $("soundAddDescription").focus(); },
       sound.ToneDescriptors.length <= 1);
-    remove.className = "sound-tag-remove"; remove.setAttribute("aria-label", `Remove tone description ${i + 1}`);
-    remove.title = remove.disabled ? "A tone needs at least one description" : "Remove description";
+    remove.className = "sound-tag-remove"; remove.setAttribute("aria-label", `Remove tag ${i + 1}`);
+    remove.title = remove.disabled ? "A tone needs at least one tag" : "Remove tag";
     tag.append(select, remove); container.append(tag);
   });
   // Three is the native maximum; the add button disappears rather than sitting disabled.
@@ -632,6 +686,7 @@ function renderDescriptors() {
 }
 function refreshStatus() {
   const dirty = soundDraftDirty();
+  renderPresetField();
   $("soundPresetSummary").textContent = sound.Name;
   $("soundDraftStatus").textContent = dirty ? "Unsaved changes" : "";
   $("soundDraftStatus").dataset.dirty = String(dirty);
@@ -649,6 +704,8 @@ function refreshStatus() {
 function render() {
   renderPresets();
   $("soundName").value = sound.Name;
+  $("soundArtist").value = projectOwn() ? "" : artist;
+  $("soundArtist").disabled = !!projectOwn();   // a tone only the project holds has no place for it
   $("soundVolume").value = sound.Volume == null ? "0" : String(-Number(sound.Volume));
   $("soundVolumeNumber").value = sound.Volume == null ? "" : String(-Number(sound.Volume));
   $("soundLibraryWarning").hidden = !librarySnapshot.error && !librarySnapshot.unavailable.length;
@@ -694,8 +751,6 @@ export function init_sound_designer() {
   overflow.observe($("soundDeviceEditor").closest(".sound-workbench")); overflow.observe($("soundDevices"));
   overflow.observe($("spSounds"));
   $("spSounds").addEventListener("scroll", deviceOverflow, { passive: true });
-  $("soundChain").addEventListener("scroll", chainOverflow, { passive: true });
-  new ResizeObserver(chainOverflow).observe($("soundChain"));
   $("soundGearClose").addEventListener("click", () => $("soundGearDialog").close());
   $("soundGearDialog").addEventListener("keydown", event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); $("soundGearDialog").close(); }
@@ -718,7 +773,13 @@ export function init_sound_designer() {
     $("soundGearDialog").close(); changed(); render(); focusActiveCard();
   });
   $("soundNew").addEventListener("click", newPreset);
-  $("soundPreset").addEventListener("change", () => choose($("soundPreset").value));
+  picker = presetPicker({ panel: $("soundPresetPanel"), groups: localPresets, selected: () => selected, onPick: pickPreset,
+    place: panel => {
+      const field = $("soundPresetField").getBoundingClientRect(), height = Math.min(480, innerHeight - 16);
+      const top = Math.max(8, Math.min(field.bottom + 4, innerHeight - height - 8));
+      Object.assign(panel.style, { left: `${field.left}px`, top: `${top}px`, width: `${field.width}px`, height: `${height}px` });
+    } });
+  $("soundArtist").addEventListener("input", () => { if (!sound) return; artist = artistText($("soundArtist").value); changed(); renderPresets(); });
   $("soundDuplicate").addEventListener("click", duplicate);
   $("soundName").addEventListener("input", () => { if (!sound) return; sound.Name = $("soundName").value; changed({ keepName: true }); renderPresets(); });
   $("soundVolume").addEventListener("input", () => {
@@ -744,6 +805,6 @@ export function init_sound_designer() {
     const entry = own();
     if (!entry || !await confirmAction({ title: "Delete preset?", message: `Delete “${entry.tone.Name}”? Projects keep their copy.`, confirmLabel: "Delete preset", danger: true })) return;
     library = library.filter(item => item.id !== entry.id);
-    selected = library[0]?.id || Object.keys(startingPoints)[0]; sound = cloneSound(own()?.tone || startingPoints[selected]); baseline = cloneSound(sound); activeSlot = "Amp"; render();
+    selected = library[0]?.id || Object.keys(startingPoints)[0]; sound = cloneSound(own()?.tone || startingPoints[selected]); baseline = cloneSound(sound); activeSlot = "Amp"; artist = artistOf(selected); render();
   });
 }

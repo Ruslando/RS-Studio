@@ -101,8 +101,8 @@ assert.deepEqual(normalizeCrowdEvents([{ id: "b", t: 9, code: "E13" }, { id: "a"
 // ---- tone markers ---------------------------------------------------------
 {
   const presets = [
-    {id:'sound_guitar', fileId:'file:guitar-crunch.json', tone:SOUND_BASES.crunch},
-    {id:'sound_bass', fileId:'file:bass-clean.json', tone:SOUND_BASES.bass},
+    {id:'sound_guitar', tone:SOUND_BASES.crunch},
+    {id:'sound_bass', tone:SOUND_BASES.bass},
   ];
   const got = normalizeToneMarkers([{ t: 4, tone: "Lead" }, { t: 0, preset: "clean" }, { t: 2, tone: "fuzz" }, { t: 4, tone: "crunch", id: "a" }, { t: 90, tone: "bass" }], 60);
   assert.deepEqual(got.map(m => [m.t, m.tone]), [[0,'clean'],[2,'fuzz'],[4,'crunch'],[60,'bass']],

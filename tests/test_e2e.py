@@ -25,6 +25,7 @@ import unittest
 import zipfile
 import xml.etree.ElementTree as ET
 import urllib.request
+from urllib.parse import parse_qs, urlparse
 from pathlib import Path
 
 import guitarpro as gp
@@ -34,12 +35,17 @@ from rs_studio import tutorial
 from rs_studio.rocksmith.psarc import read_psarc
 from rs_studio.rocksmith import builder as rocksmith_builder
 from rs_studio.tab import build_gp5
+from tests.test_official_tones import make_db as make_tone_db
 
 ELECTRON_SHELL = os.environ.get("RS_STUDIO_E2E_SHELL") == "electron"
 
 expect.set_options(timeout=15000)
 FRETS = [0, 3, 5, 7, 5, 3, 0, 3]                        # on the A string, an eighth each
-STARTING_PRESETS = len(list((Path(__file__).resolve().parents[1] / 'presets/sounds').glob('*.json')))   # app's own tone presets
+# The user's own tone files the server starts with (presets/sounds in its data folder), and the tones the app itself offers.
+# "Guitar Clean" has the Lead tone's effects, so the chain has devices to walk.
+FOLDER_PRESETS = {"guitar-clean": ("Guitar Clean", "lead"), "guitar-crunch": ("Guitar Crunch", "crunch"), "bass-clean": ("Bass Clean", "bass")}
+STARTING_PRESETS = len(FOLDER_PRESETS)
+BUILTIN_PRESETS = 4          # Clean, Crunch, Lead and Bass, always available to a project
 
 
 def _gp5_song() -> bytes:
@@ -516,6 +522,13 @@ class EndToEndTests(unittest.TestCase):
         cls.data = Path(tempfile.mkdtemp(prefix="rs-e2e-"))
         cls.addClassCleanup(shutil.rmtree, cls.data, ignore_errors=True)
         (cls.data / "song.gp5").write_bytes(_gp5_song())
+        bases = json.loads((Path(__file__).resolve().parents[1] / "web/sound-catalog.js").read_text("utf-8")
+                           .split("export const SOUND_BASES = ", 1)[1].strip().removesuffix(";"))
+        (cls.data / "presets" / "sounds").mkdir(parents=True)
+        for file, (name, base) in FOLDER_PRESETS.items():
+            (cls.data / "presets" / "sounds" / f"{file}.json").write_text(json.dumps({**bases[base], "Name": name}), encoding="utf-8")
+        make_tone_db(cls.data / "official-source.db")   # what "download the tones" fetches
+        cls.tones_url = (cls.data / "official-source.db").as_uri()
         # A bass line whose notes are known: one a beat, the same phrase four times.
         cls.audio = tutorial.write_audio(cls.data / "audio")["bass"]
         with socket.socket() as probe:
@@ -536,7 +549,7 @@ class EndToEndTests(unittest.TestCase):
         cls.server = subprocess.Popen(
             [sys.executable, "-m", "rs_studio", "serve", "--port", str(port)],
             env={**os.environ, "RS_STUDIO_DATA_ROOT": str(cls.data), "APPDATA": str(config),
-                 "XDG_CONFIG_HOME": str(config)}, stdout=cls.log, stderr=subprocess.STDOUT)
+                 "XDG_CONFIG_HOME": str(config), "RS_STUDIO_TONES_URL": cls.tones_url}, stdout=cls.log, stderr=subprocess.STDOUT)
         cls.addClassCleanup(cls.server.wait, 10)
         cls.addClassCleanup(cls.server.terminate)
         deadline = time.monotonic() + 120
@@ -560,7 +573,7 @@ class EndToEndTests(unittest.TestCase):
             raise unittest.SkipTest("Electron is not installed in launcher/")
         env = {key: value for key, value in os.environ.items() if key != "ELECTRON_RUN_AS_NODE"}
         env.update(RS_STUDIO_DATA_ROOT=str(cls.data), RS_STUDIO_PYTHON=sys.executable,
-                   APPDATA=str(config), XDG_CONFIG_HOME=str(config))
+                   APPDATA=str(config), XDG_CONFIG_HOME=str(config), RS_STUDIO_TONES_URL=cls.tones_url)
         playwright = sync_playwright().start()
         cls.addClassCleanup(playwright.stop)
         electron, inspect, _browser, cls.electron_page = start_electron(env, playwright, output=cls.log)
@@ -661,6 +674,10 @@ class EndToEndTests(unittest.TestCase):
         for event, watcher in watchers.items():
             self.page.on(event, watcher)
             self.addCleanup(self.page.remove_listener, event, watcher)   # the Electron page outlives the test
+        # Tones the database would add change the counts of the app's own presets; the tests that want it unroute this.
+        self.page.route("**/api/official-tones/lookup*", lambda route: route.fulfill(json={"tones": []}))
+        self.page.route("**/api/official-tones?*", lambda route: route.fulfill(
+            json={"available": True, "total": 0, "tags": [], "tones": []}))
         # The startup update check asks GitHub, which rate-limits anonymous callers; answer it here.
         self.page.route("**/api/update", lambda route: route.fulfill(json={
             "supported": False, "current": "0", "latest": "0", "available": False, "notes": "", "can_install": False}))
@@ -722,9 +739,12 @@ class EndToEndTests(unittest.TestCase):
         page.mouse.move(target["x"], target["y"], steps=15)
         page.mouse.move(target["x"] + 1, target["y"])
 
+    def replace_selected_device(self):
+        self.page.locator('#soundChain .sound-chain-card:has([aria-pressed="true"]) .sound-chain-replace').click()
+
     def pick_sound_gear(self, key):
         if not self.page.locator("#soundGearDialog").is_visible():
-            self.page.locator('#soundChain [aria-pressed="true"]').click()
+            self.replace_selected_device()
         self.page.locator("#soundGearSelect").select_option(key)
         self.page.click("#soundGearApply" if self.page.locator("#soundGearApply").is_visible() else "#soundGearClose")
 
@@ -748,7 +768,35 @@ class EndToEndTests(unittest.TestCase):
     def open_tone_presets(self):
         # The pane is inert while it reads the preset folder; typing before that is lost.
         self.page.click('[data-settings-pane="sounds"]')
-        expect(self.page.locator("#soundPreset")).to_be_enabled()
+        expect(self.page.locator("#soundPresetField")).to_be_enabled()
+
+    def preset_rows(self, panel="#soundPresetPanel", group=None):
+        scope = f'{panel} .preset-group[aria-label="{group}"]' if group else panel
+        return self.page.locator(f"{scope} .preset-row")
+
+    def expect_preset_count(self, count):
+        self.page.click("#soundPresetField")
+        expect(self.preset_rows()).to_have_count(count)
+        self.page.keyboard.press("Escape")
+
+    def pick_preset(self, wanted):
+        """Chooses a preset in the designer's search, by id."""
+        self.page.click("#soundPresetField")
+        self.page.locator(f'#soundPresetPanel .preset-row[data-id="{wanted}"]').click()
+
+    def preset_id(self):
+        return self.page.locator("#soundPresetField").get_attribute("data-id")
+
+    def pick_marker_preset(self, name=None, wanted=None):
+        """Chooses a preset for the open tone switch, by shown name or by id."""
+        self.page.click("#toneMarkerChange")
+        rows = self.preset_rows("#toneMarkerPicker")
+        if wanted:
+            rows = self.page.locator(f'#toneMarkerPicker .preset-row[data-id="{wanted}"]')
+        else:
+            rows = rows.filter(has=self.page.locator(".preset-row-title", has_text=re.compile(f"^{re.escape(name)}$")))
+        rows.click()
+        expect(self.page.locator("#toneMarkerPicker")).to_be_hidden()
 
     def apply_settings_and_close(self):
         self.page.click("#settingsApply")
@@ -2361,10 +2409,10 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#settingsModalBackdrop')).to_be_visible()
         expect(page.locator('#settingsApply')).to_be_hidden()
         page.fill('#soundName', 'Saved preset')
-        page.get_by_role('spinbutton', name='Amp Gain value', exact=True).fill('40')
+        page.get_by_role('spinbutton', name='Amp Mid value', exact=True).fill('40')
         page.click('#settingsApply')
         saved = page.evaluate("async () => (await import('/sound-presets-core.js')).readSoundLibrary()[0].tone")
-        self.assertEqual(saved['GearList']['Amp']['KnobValues']['Amp_TW40_Gain'], 40)
+        self.assertEqual(saved['GearList']['Amp']['KnobValues']['Amp_MarshallPlexi_Mid'], 40)
         expect(page.locator('#settingsApply')).to_be_hidden()
         page.fill('#soundName', 'Discard this'); page.click('#settingsModalClose')
         page.click('#welcomeSettingsBtn'); self.open_tone_presets()
@@ -2434,7 +2482,7 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
         expect(page.locator("#soundName")).to_have_value("Guitar Clean")
-        expect(page.locator("#soundPreset option")).to_have_count(STARTING_PRESETS)
+        self.expect_preset_count(STARTING_PRESETS)
         expect(page.locator("#soundPresetFolder")).to_have_count(0)
         page.set_viewport_size({"width":720,"height":800})
         self.assertTrue(page.locator("#spSounds").evaluate("""pane => {
@@ -2448,24 +2496,31 @@ class EndToEndTests(unittest.TestCase):
             page.click("#soundExport")
         exported = json.loads(Path(download.value.path()).read_text("utf-8"))
         self.assertEqual(exported["Name"], "Guitar Clean")
-        self.assertEqual(exported["GearList"]["Amp"]["Key"], "Amp_TW40")
+        self.assertEqual(exported["GearList"]["Amp"]["Key"], "Amp_MarshallPlexi")
+        self.assertNotIn("Artist", exported)
         exported["Name"] = "Imported JSON"
-        exported["GearList"]["Amp"]["KnobValues"]["Amp_TW40_Gain"] = 40
+        exported["Artist"] = "Some Band"
+        exported["GearList"]["Amp"]["KnobValues"]["Amp_MarshallPlexi_Mid"] = 40
         upload = {"name": "custom.json", "mimeType": "application/json", "buffer": json.dumps(exported).encode()}
         page.locator("#soundImportFiles").set_input_files(upload)
         expect(page.locator("#soundName")).to_have_value("Imported JSON")
+        expect(page.locator("#soundArtist")).to_have_value("Some Band")
         expect(page.locator("#soundDraftStatus")).to_have_text("Unsaved changes")
         page.locator("#soundImportFiles").set_input_files(upload)
         expect(page.locator("#soundFileStatus")).to_contain_text("duplicate preset skipped")
-        expect(page.locator("#soundPreset option")).to_have_count(STARTING_PRESETS + 1)
+        self.expect_preset_count(STARTING_PRESETS + 1)
         page.click("#settingsModalClose")
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-        expect(page.locator("#soundPreset option")).to_have_count(STARTING_PRESETS)
+        self.expect_preset_count(STARTING_PRESETS)
         page.locator("#soundImportFiles").set_input_files(upload)
         expect(page.locator("#soundName")).to_have_value("Imported JSON")
         self.apply_settings_and_close()
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
         expect(page.locator("#soundName")).to_have_value("Imported JSON")
+        expect(page.locator("#soundArtist")).to_have_value("Some Band")
+        with self.expect_export() as download:
+            page.click("#soundExport")
+        self.assertEqual(json.loads(Path(download.value.path()).read_text("utf-8"))["Artist"], "Some Band")
         expect(page.locator("#soundExportLibrary")).to_have_count(0)
         expect(page.locator("#soundReloadFolder")).to_have_count(0)
         expect(page.locator("#settingsApply")).to_be_hidden()
@@ -2477,11 +2532,12 @@ class EndToEndTests(unittest.TestCase):
             invalid.write_text("{}", encoding="utf-8")
             page.click("#settingsModalClose")
             page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-            expect(page.locator("#soundPreset option")).to_have_count(STARTING_PRESETS + 2)
+            self.expect_preset_count(STARTING_PRESETS + 2)
             expect(page.locator("#soundFileStatus")).to_contain_text("invalid.json")
             expect(page.locator("#soundName")).to_have_value("Imported JSON")
-            page.select_option("#soundPreset", "file:z-external.json")
+            self.pick_preset("file:z-external.json")
             expect(page.locator("#soundName")).to_have_value("From folder")
+            expect(page.locator("#soundArtist")).to_have_value("Some Band")
             extra.unlink(); invalid.unlink()
             page.click("#settingsModalClose")
             page.click("#welcomeSettingsBtn"); self.open_tone_presets()
@@ -2490,7 +2546,7 @@ class EndToEndTests(unittest.TestCase):
             expect(page.locator("#soundFileStatus")).to_contain_text("is invalid")
             page.locator("#soundImportFiles").set_input_files({"name":"tone.psarc", "mimeType":"application/octet-stream", "buffer":b"PSAR"})
             expect(page.locator("#soundFileStatus")).to_contain_text("Only JSON")
-            expect(page.locator("#soundPreset option")).to_have_count(STARTING_PRESETS + 1)
+            self.expect_preset_count(STARTING_PRESETS + 1)
         finally:
             extra.unlink(missing_ok=True); invalid.unlink(missing_ok=True)
         page.click("#settingsModalClose")
@@ -2500,7 +2556,7 @@ class EndToEndTests(unittest.TestCase):
             const lane = S.state.editLanes[0];
             (await import('/tone-markers.js')).openToneMarkerPop(600,200,lane.toneMarkers[0],lane);
         }""")
-        page.select_option("#toneMarkerPreset", label="Bass Overdrive")
+        self.pick_marker_preset("Bass Clean")
         marker = page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers[0]")
         self.assertTrue(marker["tone"].startswith("sound_file_"))
         self.assertNotIn("toneData", marker)
@@ -2508,7 +2564,7 @@ class EndToEndTests(unittest.TestCase):
     def test_sound_designer_drag_cards_remove_and_slider_scale(self):
         page = self.page
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-        page.locator("#soundPreset").select_option("lead")
+        self.pick_preset("lead")
         # Amp parameters are dials over the native range, labelled with their default.
         slider = page.locator('input[aria-label="Amp Loudness 1"]')
         scale = slider.locator("..")
@@ -2536,20 +2592,22 @@ class EndToEndTests(unittest.TestCase):
             return box.left + thumb / 2 + (box.width - thumb) * (input.value - input.min) / (input.max - input.min) - (mark.left + mark.width / 2);
         }""")
         self.assertLess(abs(offset), 0.6)
-        # Selecting a card shows its controls; one more click opens its picker.
+        # Selecting a card shows its controls; clicking it again opens nothing.
         page.locator('#soundChain [data-slot="Cabinet"]').click()
         page.locator('#soundChain [data-slot="Cabinet"]').click()
+        expect(page.locator("#soundGearDialog")).not_to_be_visible()
+        self.replace_selected_device()
         expect(page.locator("#soundGearDialogTitle")).to_have_text("Replace cabinet")
         page.click("#soundGearClose")
-        # Descriptions are tags; any one of them can be removed.
+        # Any tag can be removed, down to the last one.
         page.click("#soundAddDescription")
-        page.get_by_role("button", name="Remove tone description 1", exact=True).click()
+        page.get_by_role("button", name="Remove tag 1", exact=True).click()
         expect(page.locator("#soundDescriptors .sound-tag")).to_have_count(1)
-        expect(page.get_by_role("button", name="Remove tone description 1", exact=True)).to_be_disabled()
+        expect(page.get_by_role("button", name="Remove tag 1", exact=True)).to_be_disabled()
         before = page.evaluate("""async () => (await import('/sound-presets-core.js')).SOUND_BASES.lead.GearList""")
         rack1 = page.locator('.sound-chain-card:has([data-slot="Rack1"])')
         rack2 = page.locator('.sound-chain-card:has([data-slot="Rack2"])')
-        rack2.drag_to(rack1, target_position={"x": 3, "y": 35})
+        rack2.drag_to(rack1, target_position={"x": 30, "y": 6})
         expect(page.locator('#soundChain [data-slot="Rack1"]')).to_contain_text("Chamber")
         # A pedal can move to the other bank, keeping all its original values.
         page.locator('.sound-chain-card:has([data-slot="PrePedal1"])').drag_to(
@@ -2578,7 +2636,7 @@ class EndToEndTests(unittest.TestCase):
     def test_sound_designer_device_shaped_controls(self):
         page = self.page
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-        page.locator("#soundPreset").select_option("lead")
+        self.pick_preset("lead")
         # A control offers a way back to the preset's value only once it differs.
         revert = page.get_by_role("button", name="Amp Treble back to preset value", exact=True)
         treble = page.get_by_role("spinbutton", name="Amp Treble value", exact=True)
@@ -2589,13 +2647,20 @@ class EndToEndTests(unittest.TestCase):
         revert.click()
         expect(treble).to_have_value(original)
         expect(revert).to_be_hidden()
-        # Clicking the selected card again opens the picker.
-        page.locator('#soundChain [aria-pressed="true"]').click()
+        # The selected card's replace button opens the picker.
+        self.replace_selected_device()
         expect(page.locator("#soundGearDialogTitle")).to_have_text("Replace amplifier")
         page.click("#soundGearClose")
+        # Every device in the chain has its own replace button, the unselected ones included.
+        page.get_by_role("button", name="Replace Marshall 1960 TV", exact=True).click()
+        expect(page.locator("#soundGearDialogTitle")).to_have_text("Replace cabinet")
+        page.click("#soundGearClose")
+        expect(page.locator('#soundChain [data-slot="Cabinet"]')).to_have_attribute("aria-pressed", "true")
+        expect(page.locator('#soundChain [data-slot="Cabinet"]')).to_be_focused()
         # A parametric EQ is a curve: dragging a band point writes its gain and frequency.
         page.locator('#soundChain [data-slot="Rack1"]').click()
         expect(page.locator("#soundDevices")).to_have_attribute("data-layout", "parametric")
+        page.get_by_role("group", name="Band").get_by_role("button").nth(2).click()
         gain = page.get_by_role("spinbutton", name="Rack1 High-Mid value", exact=True)
         freq = page.get_by_role("spinbutton", name="Rack1 High-Mid Freq. value", exact=True)
         before_gain, before_freq = float(gain.input_value()), float(freq.input_value())
@@ -2612,6 +2677,8 @@ class EndToEndTests(unittest.TestCase):
         self.pick_sound_gear("Pedal_EQ8")
         expect(page.locator("#soundDevices")).to_have_attribute("data-layout", "graphic")
         expect(page.locator(".sound-fader")).to_have_count(8)
+        self.assertEqual(len({round(box.bounding_box()["y"]) for box in page.locator(".sound-fader").all()}), 1,
+                         "the bands stand in one row")
         fader = page.get_by_role("slider", name="PrePedal1 50HZ", exact=True)
         fader.press("Enter")
         fader.press("ArrowUp")
@@ -2619,13 +2686,14 @@ class EndToEndTests(unittest.TestCase):
 
     def test_sound_designer_large_device_view_preserves_edits_and_focus(self):
         page = self.page
+        page.set_viewport_size({"width": 720, "height": 700})   # small enough that the EQ does not fit
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-        page.locator("#soundPreset").select_option("lead")
+        self.pick_preset("lead")
         page.locator('#soundChain [data-slot="Rack1"]').click()
         # The band grid hugs its controls, rather than adding hundreds of empty pixels.
         self.assertLess(page.locator(".sound-eq-bands").evaluate("el => el.getBoundingClientRect().height"), 180)
         expect(page.locator("#soundExpandDevice")).to_be_visible()
-        expect(page.locator("#soundSectionDevice .sound-section-device-name")).to_have_count(0)
+        expect(page.locator("#soundSectionChain .sound-section-device-name")).to_have_count(0)
         page.click("#soundExpandDevice")
         expect(page.locator("#soundDeviceDialog")).to_be_visible()
         expect(page.locator("#soundDeviceDialogClose")).to_be_focused()
@@ -2636,6 +2704,7 @@ class EndToEndTests(unittest.TestCase):
                 && Math.abs(box.left-inner.left)<2 && Math.abs(box.top-inner.top)<2;
         }"""))
         expect(page.locator("#soundDeviceDialog .sound-workbench")).to_have_count(1)
+        page.get_by_role("group", name="Band").get_by_role("button").nth(2).click()
         gain = page.get_by_role("spinbutton", name="Rack1 High-Mid value", exact=True)
         curve = page.locator(".eq-curve")
         original_curve = curve.get_attribute("d")
@@ -2661,23 +2730,24 @@ class EndToEndTests(unittest.TestCase):
         saved = page.evaluate("async () => (await import('/sound-presets-core.js')).readSoundLibrary()[0].tone")
         self.assertEqual(saved["GearList"]["Rack1"]["KnobValues"]["Rack_StudioEQ_HiMid"], 3.5)
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-        # With other sections collapsed the amp fits, so no expansion is needed.
-        page.click('[aria-controls="soundSectionPreset"]'); page.click('[aria-controls="soundSectionChain"]')
+        # With room to spare the amp fits, so no expansion is needed.
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.click('[aria-controls="soundSectionPreset"]')
         expect(page.locator("#soundExpandDevice")).to_be_hidden()
 
     def test_sound_designer_picker_cancel_and_controls_space(self):
         page = self.page
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
         expect(page.locator("#soundGearDialog")).not_to_be_visible()
-        # Collapsing preset and chain leaves room for every amp control without
+        # Collapsing the preset leaves room for every amp control without
         # scrolling, and the layout is remembered when Settings reopens.
-        page.click('[aria-controls="soundSectionPreset"]'); page.click('[aria-controls="soundSectionChain"]')
+        page.click('[aria-controls="soundSectionPreset"]')
         page.click("#settingsModalClose"); page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-        expect(page.locator('[aria-controls="soundSectionChain"]')).to_have_attribute("aria-expanded", "false")
+        expect(page.locator('[aria-controls="soundSectionPreset"]')).to_have_attribute("aria-expanded", "false")
         expect(page.locator("#soundPresetSummary")).to_have_text("Clean")
         page.wait_for_function("() => !document.getAnimations().length")
         self.assertTrue(page.locator(".sound-workbench").evaluate("el => el.scrollHeight <= el.clientHeight + 1"))
-        page.click('[aria-controls="soundSectionPreset"]'); page.click('[aria-controls="soundSectionChain"]')
+        page.click('[aria-controls="soundSectionPreset"]')
         before = page.locator("#soundChain").inner_text()
         page.get_by_role("button", name="Add pre effects", exact=True).click()
         page.locator("#soundGearSelect").select_option("Pedal_MultiPitch")
@@ -2687,7 +2757,7 @@ class EndToEndTests(unittest.TestCase):
         page.click("#soundGearClose")
         self.assertEqual(page.locator("#soundChain").inner_text(), before)
         expect(page.locator("#soundDraftStatus")).to_have_text("")
-        page.locator('#soundChain [aria-pressed="true"]').click()
+        self.replace_selected_device()
         page.fill("#soundGearSearch", "JCM800")
         page.keyboard.press("Escape")
         expect(page.locator("#soundGearDialog")).not_to_be_visible()
@@ -2696,7 +2766,7 @@ class EndToEndTests(unittest.TestCase):
         # Applying the already-selected cabinet must retain its microphone.
         page.locator('#soundChain [data-slot="Cabinet"]').click()
         self.pick_sound_mic("Ribbon", "Edge")
-        page.locator('#soundChain [aria-pressed="true"]').click()
+        self.replace_selected_device()
         expect(page.locator('#soundGearApply')).to_be_hidden()
         page.click("#soundGearClose")
         expect(page.get_by_role("radio", name="Edge", exact=True)).to_be_checked()
@@ -2720,14 +2790,14 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#soundName")).to_be_focused()
         expect(page.locator("#soundDraftStatus")).to_have_text("Unsaved changes")
         expect(page.locator("#soundChain [data-slot]")).to_have_count(2)
-        first = page.locator("#soundPreset").input_value()
+        first = self.preset_id()
         page.fill("#soundName", "New visual rig")
         self.add_sound_effect("pre")
         expect(page.locator('#soundChain [data-slot="PrePedal1"]')).to_have_attribute("aria-pressed", "true")
         expect(page.locator('#soundChain [aria-pressed="true"]')).to_contain_text("Germanium Drive")
         page.click("#soundDuplicate")
         expect(page.locator("#soundName")).to_have_value("New visual rig copy")
-        self.assertNotEqual(page.locator("#soundPreset").input_value(), first)
+        self.assertNotEqual(self.preset_id(), first)
         self.apply_settings_and_close()
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
         expect(page.locator("#soundDraftStatus")).to_have_text("")
@@ -2737,7 +2807,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual([entry["tone"]["Name"] for entry in saved], ["New visual rig", "New visual rig copy"])
 
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-        page.locator("#soundPreset").select_option("lead")
+        self.pick_preset("lead")
         shots = Path(__file__).resolve().parents[1] / "design-shots"
         shots.mkdir(exist_ok=True)
         for theme in ["dark", "light"]:
@@ -2808,10 +2878,10 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
         page.fill("#soundVolumeNumber", "")
-        key = page.locator("#soundPreset").input_value()
+        key = self.preset_id()
         expect(page.locator("#soundValidation")).to_contain_text("Volume")
-        page.locator("#soundPreset").select_option("bass")
-        page.locator("#soundPreset").select_option(key)
+        self.pick_preset("bass")
+        self.pick_preset(key)
         expect(page.locator("#soundVolumeNumber")).to_have_value("")
         page.click("#settingsApply")
         expect(page.locator("#settingsModalBackdrop")).to_be_visible()
@@ -2865,7 +2935,7 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         page.click('#welcomeSettingsBtn'); self.open_tone_presets()
         page.fill('#soundName', 'First version')
-        key = page.locator('#soundPreset').input_value()
+        key = self.preset_id()
         self.apply_settings_and_close()
         self.open_reference_project()
         def open_marker():
@@ -2873,22 +2943,24 @@ class EndToEndTests(unittest.TestCase):
                 const {S} = await import('/store.js'); const lane=S.state.editLanes[0];
                 (await import('/tone-markers.js')).openToneMarkerPop(600,200,lane.toneMarkers[0],lane);
             }""")
-        open_marker(); page.select_option('#toneMarkerPreset', key)
+        open_marker(); self.pick_marker_preset(wanted=key)
         page.click('#toneMarkerPopClose')
         self.open_settings('sounds'); self.open_tone_presets()
         page.fill('#soundName', 'Latest version')
         self.apply_settings_and_close()
         open_marker()
-        expect(page.locator(f'#toneMarkerPreset option[value="{key}"]')).to_have_text('Latest version')
+        expect(page.locator('#toneMarkerName')).to_have_text('Latest version')
         marker = page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers[0]")
         self.assertNotIn('toneData', marker)
-        self.assertTrue(all('project copy' not in text for text in page.locator('#toneMarkerPreset option').all_text_contents()))
+        page.click('#toneMarkerChange')
+        self.assertTrue(all('project copy' not in text for text in self.preset_rows('#toneMarkerPicker').all_text_contents()))
+        page.keyboard.press('Escape')
         page.click('#toneMarkerPopClose')
         self.open_settings('sounds'); self.open_tone_presets()
         page.click('#soundDelete'); page.click('#actionConfirmAccept'); self.apply_settings_and_close()
         open_marker()
-        expect(page.locator(f'#toneMarkerPreset option[value="{key}"]')).to_contain_text('Missing preset')
-        expect(page.locator(f'#toneMarkerPreset option[value="{key}"]')).to_have_attribute('disabled', '')
+        expect(page.locator('#toneMarkerName')).to_contain_text('Missing preset')
+        expect(page.locator('#toneMarkerEditPreset')).to_be_disabled()
 
     def test_sound_designer_starting_points_are_directly_editable(self):
         page = self.page
@@ -2917,12 +2989,12 @@ class EndToEndTests(unittest.TestCase):
             slot("PrePedal1"); page.keyboard.press("Delete")
         card = lambda name: page.locator(f'.sound-chain-card:has([data-slot="{name}"])')
         def move():
-            card("Rack2").drag_to(card("Rack1"), target_position={"x": 3, "y": 35})
+            card("Rack2").drag_to(card("Rack1"), target_position={"x": 30, "y": 6})
         def bank():
-            card("PrePedal1").drag_to(card("PostPedal1"), target_position={"x": 3, "y": 35})
+            card("PrePedal1").drag_to(card("PostPedal1"), target_position={"x": 30, "y": 6})
         cases = [
             ("name", "clean", lambda: named("My direct edit"), lambda tone: tone["Name"] == "My direct edit"),
-            ("description", "clean", lambda: page.get_by_role("combobox", name="Tone description 1", exact=True).select_option(label="Distortion"), lambda tone: tone["ToneDescriptors"] == ["$[35722]DISTORTION"]),
+            ("description", "clean", lambda: page.get_by_role("combobox", name="Tag 1", exact=True).select_option(label="Distortion"), lambda tone: tone["ToneDescriptors"] == ["$[35722]DISTORTION"]),
             ("slider", "clean", slider, lambda tone: tone["GearList"]["Amp"]["KnobValues"]["Amp_MarshallPlexi_Loudness1"] == 43),
             ("number", "clean", amp_number, lambda tone: tone["GearList"]["Amp"]["KnobValues"]["Amp_MarshallPlexi_Loudness1"] == 46.5),
             ("volume", "clean", lambda: page.fill("#soundVolumeNumber", "18.5"), lambda tone: float(tone["Volume"]) == -18.5),
@@ -2939,13 +3011,13 @@ class EndToEndTests(unittest.TestCase):
         for index, (name, base, action, verify) in enumerate(cases):
             with self.subTest(control=name):
                 page.click("#welcomeSettingsBtn"); self.open_tone_presets()
-                page.locator("#soundPreset").select_option(base)
+                self.pick_preset(base)
                 original = page.evaluate("async (base) => (await import('/sound-presets-core.js')).SOUND_BASES[base]", base)
                 expect(page.locator("#soundName")).to_be_editable()
-                expect(page.get_by_role("combobox", name="Tone description 1", exact=True)).to_be_enabled()
+                expect(page.get_by_role("combobox", name="Tag 1", exact=True)).to_be_enabled()
                 expect(page.locator("#soundGearSelect")).to_be_enabled()
                 action()
-                key = page.locator("#soundPreset").input_value()
+                key = self.preset_id()
                 self.assertTrue(key.startswith("sound_"), name)
                 self.apply_settings_and_close()
                 library = page.evaluate("async () => (await import('/sound-presets-core.js')).readSoundLibrary()")
@@ -2958,12 +3030,12 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
         page.fill("#soundName", "Discarded automatic copy")
-        page.get_by_role("combobox", name="Tone description 1", exact=True).select_option(label="Crunch")
+        page.get_by_role("combobox", name="Tag 1", exact=True).select_option(label="Crunch")
         page.click("#settingsModalClose")
         page.reload()
         page.click("#welcomeSettingsBtn"); self.open_tone_presets()
         expect(page.locator("#soundName")).to_have_value("Clean")
-        expect(page.get_by_role("combobox", name="Tone description 1", exact=True)).to_have_value("$[35720]CLEAN")
+        expect(page.get_by_role("combobox", name="Tag 1", exact=True)).to_have_value("$[35720]CLEAN")
         self.assertEqual(page.evaluate("async () => (await import('/sound-presets-core.js')).readSoundLibrary()"), [])
 
     def test_sound_designer_presets_are_staged_portable_and_exportable(self):
@@ -2995,7 +3067,7 @@ class EndToEndTests(unittest.TestCase):
             const lane = S.state.editLanes[0];
             openToneMarkerPop(600, 200, lane.toneMarkers[0], lane);
         }""")
-        page.locator("#toneMarkerPreset").select_option(label="Test solo")
+        self.pick_marker_preset("Test solo")
         page.click("#toneMarkerPopClose")
         snapshot = page.evaluate("""async () => {
             const {S} = await import('/store.js');
@@ -3026,7 +3098,7 @@ class EndToEndTests(unittest.TestCase):
         page = self.page
         page.click("#welcomeSettingsBtn")
         self.open_tone_presets()
-        page.locator("#soundPreset").select_option("lead")
+        self.pick_preset("lead")
         page.click("#soundDuplicate")
         page.fill("#soundName", "Effect test")
         expect(page.get_by_role("button", name="Add pre effects", exact=True)).to_be_disabled()
@@ -3047,7 +3119,7 @@ class EndToEndTests(unittest.TestCase):
         self.open_tone_presets()
         expect(page.locator("#soundName")).to_have_value("Effect test")
         # Switching to a bass starting point keeps the same editing workflow.
-        page.locator("#soundPreset").select_option("bass")
+        self.pick_preset("bass")
         page.click("#settingsModalClose")
 
     def test_sound_designer_full_native_devices_mics_enums_and_chain(self):
@@ -3057,7 +3129,7 @@ class EndToEndTests(unittest.TestCase):
         page.click("#soundDuplicate")
         page.fill("#soundName", "Native rig")
         self.assertEqual(page.locator("#soundGearSelect option").count(), 63)
-        page.locator('#soundChain [aria-pressed="true"]').click()
+        self.replace_selected_device()
         page.fill("#soundGearSearch", "JCM800")
         self.pick_sound_gear("Amp_MarshallJCM800")
         gain = page.get_by_role("spinbutton", name="Amp PreAmp value", exact=True)
@@ -3087,12 +3159,12 @@ class EndToEndTests(unittest.TestCase):
         expect(page.get_by_role("spinbutton", name="PostPedal1 Pitch 1 value", exact=True)).to_have_value("-7.5")
         self.add_sound_effect("loop")
         page.locator('.sound-chain-card:has([data-slot="PostPedal2"])').drag_to(
-            page.locator('.sound-chain-card:has([data-slot="PostPedal1"])'), target_position={"x": 3, "y": 35})
+            page.locator('.sound-chain-card:has([data-slot="PostPedal1"])'), target_position={"x": 30, "y": 6})
         expect(page.locator("#soundGearSelect")).to_have_value("Pedal_GermaniumDrive")
         page.locator('#soundChain [data-slot="PostPedal2"]').click()
         expect(page.get_by_role("spinbutton", name="PostPedal2 Pitch 1 value", exact=True)).to_have_value("-7.5")
         page.click("#soundAddDescription")
-        page.get_by_role("combobox", name="Tone description 2", exact=True).select_option(label="High Gain")
+        page.get_by_role("combobox", name="Tag 2", exact=True).select_option(label="High Gain")
         page.get_by_role("spinbutton", name="Tone volume value", exact=True).fill("18.5")
         self.apply_settings_and_close()
         page.reload()
@@ -6124,14 +6196,16 @@ class EndToEndTests(unittest.TestCase):
             const {S} = await import('/store.js'); const lane=S.state.editLanes[0];
             (await import('/tone-markers.js')).openToneMarkerPop(600,200,lane.toneMarkers[0],lane);
         }''')
-        page.select_option('#toneMarkerPreset', label='Bass Clean')
-        key = page.locator('#toneMarkerPreset').input_value()
+        self.pick_marker_preset('Bass Clean')
+        key = page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers[0].tone")
         page.click('#toneMarkerEditPreset')
-        expect(page.locator('#soundPreset')).to_be_enabled()
-        expect(page.locator('#soundPreset')).to_have_value(key)
+        expect(page.locator('#soundPresetField')).to_be_enabled()
+        expect(page.locator('#soundPresetField')).to_have_attribute('data-id', key)
         expect(page.locator('#soundName')).to_have_value('Bass Clean')
         expect(page.locator('#soundPresetScope')).to_have_count(0)
-        expect(page.locator('#soundPreset optgroup[label="Project presets"]')).to_have_count(0)
+        page.click('#soundPresetField')
+        expect(self.preset_rows(group='This project')).to_have_count(0)
+        page.keyboard.press('Escape')
         page.fill('#soundName', 'Live app bass')
         page.fill('#soundVolumeNumber', '7')
         page.click('#settingsApply')
@@ -6143,7 +6217,7 @@ class EndToEndTests(unittest.TestCase):
         }''')
         self.assertEqual(result['marker']['tone'], key)
         self.assertNotIn('toneData', result['marker'])
-        self.assertEqual(len(result['presets']), 29, 'editing an existing preset keeps its identity')
+        self.assertEqual(len(result['presets']), STARTING_PRESETS + BUILTIN_PRESETS, 'editing an existing preset keeps its identity')
         current = next(p for p in result['presets'] if p['id'] == key)
         self.assertEqual(current['tone']['Name'], 'Live app bass')
         self.assertEqual(current['tone']['Volume'], '-7')
@@ -6180,8 +6254,8 @@ class EndToEndTests(unittest.TestCase):
             (await import('/tone-markers.js')).openToneMarkerPop(600,200,lane.toneMarkers[0],lane);
         }''')
         page.click('#toneMarkerEditPreset')
-        expect(page.locator('#soundPreset')).to_be_enabled()
-        expect(page.locator('#soundPreset option:checked')).to_have_attribute('value', re.compile('^project:'))
+        expect(page.locator('#soundPresetField')).to_be_enabled()
+        expect(page.locator('#soundPresetField')).to_have_attribute('data-id', re.compile('^project:'))
         expect(page.locator('#soundName')).to_have_value('Live app bass')
 
     def test_tone_designer_imported_unavailable_versions_remain_project_local(self):
@@ -6206,16 +6280,20 @@ class EndToEndTests(unittest.TestCase):
             const {S} = await import('/store.js'); const lane = S.state.editLanes[0];
             (await import('/tone-markers.js')).openToneMarkerPop(600,200,lane.toneMarkers[1],lane);
         }''')
-        expect(page.locator('#toneMarkerPreset option:checked')).to_have_text('Imported bass')
+        expect(page.locator('#toneMarkerName')).to_have_text('Imported bass')
         shots = Path(__file__).resolve().parents[1] / 'design-shots'
         shots.mkdir(exist_ok=True)
         page.locator('#toneMarkerPop').screenshot(path=str(shots / 'tone-switch-designer-link.png'))
         page.click('#toneMarkerEditPreset')
         expect(page.locator('#settingsModal')).to_be_visible()
-        expect(page.locator('#soundPreset')).to_be_enabled()
+        expect(page.locator('#soundPresetField')).to_be_enabled()
         expect(page.locator('#soundName')).to_have_value('Imported bass')
-        expect(page.locator('#soundPreset option:checked')).to_have_attribute('value', re.compile('^project:'))
-        expect(page.locator('#soundPreset optgroup[label="Project presets"] option')).to_have_count(2)
+        expect(page.locator('#soundPresetField')).to_have_attribute('data-id', re.compile('^project:'))
+        expect(page.locator('#soundArtist')).to_be_disabled()
+        page.click('#soundPresetField')
+        expect(self.preset_rows(group='This project')).to_have_count(2)
+        page.keyboard.press('Escape')
+        expect(page.locator('#settingsModal')).to_be_visible()   # Escape closes only the search
         expect(page.locator('#soundPresetScope')).to_have_count(0)
         expect(page.locator('#settingsApply')).to_be_hidden()
         page.fill('#soundName', 'Song bass')
@@ -6239,9 +6317,8 @@ class EndToEndTests(unittest.TestCase):
         self.assertEqual([tone['Name'] for tone in snapshots()], ['Song bass', 'Song bass', 'Other version'])
         self.open_settings('sounds')
         self.open_tone_presets()
-        expect(page.locator('#soundPreset')).to_be_enabled()
-        project = page.locator('#soundPreset optgroup[label="Project presets"] option').filter(has_text='Song bass')
-        page.select_option('#soundPreset', project.get_attribute('value'))
+        page.click('#soundPresetField')
+        self.preset_rows(group='This project').filter(has_text='Song bass').click()
         expect(page.locator('#soundName')).to_have_value('Song bass')
 
     def test_tone_designer_reference_edits_cancel_without_creating_presets(self):
@@ -6256,7 +6333,7 @@ class EndToEndTests(unittest.TestCase):
             (await import('/tone-markers.js')).openToneMarkerPop(600,200,lane.toneMarkers[0],lane);
         }''')
         page.click('#toneMarkerEditPreset')
-        expect(page.locator('#soundPreset')).to_be_enabled()
+        expect(page.locator('#soundPresetField')).to_be_enabled()
         page.fill('#soundName', 'Discarded project edit')
         page.click('[data-settings-pane=appearance]')
         self.open_tone_presets()
@@ -6276,29 +6353,206 @@ class EndToEndTests(unittest.TestCase):
             const lane = S.state.editLanes[0];
             (await import('/tone-markers.js')).openToneMarkerPop(600, 200, lane.toneMarkers[0], lane);
         }''')
-        options = page.locator('#toneMarkerPreset option')
-        expect(options).to_have_count(STARTING_PRESETS)
-        self.assertEqual(options.evaluate_all('els => els.map(el => el.value).filter(value => ["lead","clean","crunch","bass"].includes(value))'), [])
-        self.assertEqual(options.evaluate_all('els => els.every(el => el.value.startsWith("sound_file_"))'), True)
-        page.select_option('#toneMarkerPreset', label='Bass Clean')
+        page.click('#toneMarkerChange')
+        rows = self.preset_rows('#toneMarkerPicker')
+        expect(rows).to_have_count(STARTING_PRESETS + BUILTIN_PRESETS)
+        self.assertEqual(rows.evaluate_all('els => els.every(el => /^sound_(file|base)_/.test(el.dataset.id))'), True)
+        # Typing narrows the list; the arrow keys and Enter choose without the mouse.
+        page.keyboard.type('bass clean')
+        expect(rows).to_have_count(1)
+        expect(rows.locator('.preset-tag').first).to_be_visible()
+        page.keyboard.press('ArrowDown')
+        page.keyboard.press('Enter')
+        expect(page.locator('#toneMarkerPicker')).to_be_hidden()
+        expect(page.locator('#toneMarkerPop')).to_be_visible()
+        expect(page.locator('#toneMarkerName')).to_have_text('Bass Clean')
         selected = page.evaluate('''async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers[0]''')
         self.assertNotIn('toneData', selected)
-        expect(page.locator('#toneMarkerPreset option')).to_have_count(STARTING_PRESETS)
-        expect(page.locator('#toneMarkerPreset option:disabled')).to_have_count(0)
 
-    def test_tone_switch_empty_library_does_not_restore_old_defaults(self):
+    def test_tone_switch_without_files_or_database_starts_on_the_app_tones(self):
         page = self.page
         page.route('**/api/sound-presets', lambda route: route.fulfill(json={'presets': [], 'errors': [], 'folder': 'Empty'}))
         self.open_reference_project()
         page.evaluate('''async () => (await import('/tone-markers.js')).addToneMarkerAtTime(3, 600, 200)''')
-        expect(page.locator('.toast').filter(has_text="Add a preset in Settings")).to_be_visible()
-        self.assertEqual(page.evaluate('''async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers'''), [])
+        expect(page.locator('#toneMarkerPop')).to_be_visible()
+        added = page.evaluate('''async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers.find(marker => marker.t === 3)''')
+        self.assertIn(added['tone'], ['sound_base_crunch', 'sound_base_bass'])
+        self.assertNotIn('toneData', added)
+
+    def test_database_tones_download_on_first_search_and_start_a_copy_in_the_designer(self):
+        page = self.page
+        database = self.data / 'presets' / 'official.db'
+        database.unlink(missing_ok=True)
+        self.addCleanup(database.unlink, missing_ok=True)
+        page.click('#welcomeSettingsBtn'); self.open_tone_presets()
+        page.unroute('**/api/official-tones/lookup*')
+        page.unroute('**/api/official-tones?*')
+        page.click('#soundPresetField')
+        remote = page.locator('#soundPresetPanel .preset-row[data-id^="official:"]')
+        expect(remote).to_have_count(4)   # the first search fetched the database
+        self.assertTrue(database.exists())
+        search = page.get_by_role('searchbox', name='Search presets')
+        search.fill('all right lead')   # artist, title and tags are all searched
+        expect(self.preset_rows()).to_have_count(1)
+        expect(remote.first.locator('.preset-row-title')).to_have_text('All Right Now')
+        expect(remote.first.locator('.preset-row-artist')).to_have_text('Free')
+        search.fill('')
+        page.get_by_role('group', name='Tag').get_by_role('button', name=re.compile(r'\d+ more')).click()
+        page.get_by_role('group', name='Tag').get_by_role('button', name='Bass', exact=True).click()
+        expect(remote).to_have_count(2)
+        page.get_by_role('group', name='Instrument').get_by_role('button', name='Guitar').click()
+        expect(page.locator('#soundPresetPanel .preset-status')).to_have_text('No presets found')
+        page.get_by_role('group', name='Instrument').get_by_role('button', name='All').click()
+        chosen = page.get_by_role('group', name='Tag')
+        chosen.get_by_role('button', name='Bass', exact=True).click()   # a second click takes the tag off
+        expect(remote).to_have_count(4)
+        search.fill('free all right')
+        page.locator('#soundPresetPanel .preset-row[data-id="official:FreeAllR_drive"]').click()
+        expect(page.locator('#soundName')).to_have_value('All Right Now (Overdrive)')
+        expect(page.locator('#soundArtist')).to_have_value('Free')
+        expect(page.locator('#soundPresetName')).to_have_text('All Right Now')
+        self.assertEqual(self.preset_id(), 'official:FreeAllR_drive')
+        page.fill('#soundName', 'My version')   # a starting point: editing makes a copy, the database tone stays
+        expect(page.locator('#soundPresetName')).to_have_text('My version')
+        self.assertNotEqual(self.preset_id(), 'official:FreeAllR_drive')
+        self.apply_settings_and_close()
+        saved = page.evaluate("async () => (await import('/sound-presets-core.js')).readSoundLibrary()[0]")
+        self.assertEqual((saved['tone']['Name'], saved['artist']), ('My version', 'Free'))
+        # Cancel takes back the edits and stays on the database tone being looked at.
+        page.click('#welcomeSettingsBtn'); self.open_tone_presets()
+        page.click('#soundNew')
+        page.click('#soundPresetField')
+        page.get_by_role('searchbox', name='Search presets').fill('running')
+        page.locator('#soundPresetPanel .preset-row[data-id="official:MuseTime_bass"]').click()
+        with page.expect_response('**/api/sound-presets'):
+            page.click('#settingsCancel')
+        expect(page.locator('#soundPresetField')).to_be_enabled()
+        expect(page.locator('#soundPresetField')).to_have_attribute('data-id', 'official:MuseTime_bass')
+        expect(page.locator('#soundArtist')).to_have_value('Muse')
+        # A new artist makes a copy, named so it can be told from the tone it came from.
+        page.fill('#soundArtist', 'Someone else')
+        expect(page.locator('#soundName')).to_have_value('Time Is Running Out (Bass) copy')
+
+    def test_database_tones_are_downloaded_when_the_app_starts(self):
+        page = self.page
+        database = self.data / 'presets' / 'official.db'
+        database.unlink(missing_ok=True)
+        self.addCleanup(database.unlink, missing_ok=True)
+        page.unroute('**/api/official-tones?*')
+        with page.expect_response(lambda response: response.url.endswith('/api/official-tones/download')):
+            page.reload()
+        self.assertTrue(database.exists())
+
+    def test_preset_search_loads_further_pages_at_the_end_of_the_list(self):
+        page = self.page
+        source = (Path(__file__).resolve().parents[1] / "web/sound-catalog.js").read_text("utf-8")
+        tone = json.loads(source.split("export const SOUND_BASES = ", 1)[1].strip().removesuffix(";"))["clean"]
+        offsets = []
+        def answer(route):
+            offset = int(parse_qs(urlparse(route.request.url).query).get('offset', ['0'])[0])
+            offsets.append(offset)
+            route.fulfill(json={'available': True, 'total': 120, 'tags': [], 'tones': [
+                {'id': f'official:t{n}', 'key': f't{n}', 'artist': 'Band', 'title': f'Song {n}', 'tags': [], 'tone': tone}
+                for n in range(offset, min(offset + 50, 120))]})
+        page.route('**/api/official-tones?*', answer)
+        page.click('#welcomeSettingsBtn'); self.open_tone_presets()
+        page.click('#soundPresetField')
+        remote = page.locator('#soundPresetPanel .preset-row[data-id^="official:"]')
+        heading = page.locator('#soundPresetPanel .preset-group[aria-label="Presets"] .preset-group-name')
+        expect(remote).to_have_count(50)
+        expect(heading).to_have_text(f'Presets · {STARTING_PRESETS + 50} of {STARTING_PRESETS + 120}')
+        for count in (100, 120):
+            remote.last.scroll_into_view_if_needed()
+            expect(remote).to_have_count(count)
+        expect(heading).to_have_text(f'Presets · {STARTING_PRESETS + 120}')
+        remote.last.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        self.assertEqual(offsets, [0, 50, 100], 'each page is asked for once, and none past the end')
+
+    def test_preset_search_enter_waits_for_the_results_of_what_is_typed(self):
+        page = self.page
+        source = (Path(__file__).resolve().parents[1] / "web/sound-catalog.js").read_text("utf-8")
+        tone = json.loads(source.split("export const SOUND_BASES = ", 1)[1].strip().removesuffix(";"))["clean"]
+        def page_of(name):
+            return {'available': True, 'total': 1, 'tags': [], 'tones': [
+                {'id': f'official:{name}', 'key': name, 'artist': 'Band', 'title': name, 'tags': [], 'tone': tone}]}
+        held = []
+        page.route('**/api/official-tones?*', lambda route: held.append(route)
+                   if 'q=wanted' in route.request.url else route.fulfill(json=page_of('stale')))
+        page.click('#welcomeSettingsBtn'); self.open_tone_presets()
+        page.click('#soundPresetField')
+        expect(page.locator('#soundPresetPanel [data-id="official:stale"]')).to_be_visible()
+        page.get_by_role('searchbox', name='Search presets').fill('wanted')
+        with page.expect_request(lambda request: 'q=wanted' in request.url):
+            page.keyboard.press('Enter')
+        page.wait_for_timeout(200)
+        expect(page.locator('#soundPresetPanel')).to_be_visible()   # the old row was not taken
+        held[0].fulfill(json=page_of('wanted'))
+        expect(page.locator('#soundPresetPanel')).to_be_hidden()
+        expect(page.locator('#soundPresetField')).to_have_attribute('data-id', 'official:wanted')
+
+    def test_database_tones_are_found_in_the_tone_switch_and_stay_references(self):
+        page = self.page
+        page.unroute('**/api/official-tones/lookup*')
+        page.unroute('**/api/official-tones?*')
+        self.assertEqual(page.request.post(f'{self.url}api/official-tones/download').status, 200)
+        self.addCleanup((self.data / 'presets' / 'official.db').unlink, missing_ok=True)
+        self.open_reference_project()
+        started = page.evaluate('''async () => {
+            const {startTone} = await import('/tone-marker-core.js');
+            return [startTone({instrument:'electric'}), startTone({instrument:'bass'})];
+        }''')
+        self.assertEqual(started, ['official:FreeAllR_drive', 'sound_base_bass'],
+                         'the stub database has the guitar start tone, not the bass one')
+        page.evaluate('''async () => {
+            const {S} = await import('/store.js');
+            const lane = S.state.editLanes[0];
+            (await import('/tone-markers.js')).openToneMarkerPop(600, 200, lane.toneMarkers[0], lane);
+        }''')
+        page.click('#toneMarkerChange')
+        search = page.get_by_role('searchbox', name='Search presets')
+        remote = page.locator('#toneMarkerPicker .preset-row[data-id^="official:"]')
+        search.fill('running')
+        expect(remote).to_have_count(1)
+        remote.click()
+        expect(page.locator('#toneMarkerPicker')).to_be_hidden()
+        marker = page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers[0]")
+        self.assertEqual(marker['tone'], 'official:MuseTime_bass')
+        self.assertNotIn('toneData', marker)
+        expect(page.locator('#toneMarkerName')).to_have_text('Time Is Running Out')
+        expect(page.locator('#toneMarkerArtist')).to_have_text('Muse')
+        # The project keeps the reference; opening it again finds the tone in the database.
+        chart = self.data / 'official-tone.chart'
+        chart.write_bytes(self.download('#saveAs').read_bytes())
+        self.home()
+        with page.expect_file_chooser() as chooser: page.click('#welcomeOpen')
+        chooser.value.set_files(chart)
+        expect(page.locator('#lanes .lane-row')).to_be_visible()
+        again = page.evaluate('''async () => {
+            const {S} = await import('/store.js');
+            const {readAvailableSoundPresets} = await import('/sound-presets-core.js');
+            const marker = S.state.editLanes[0].toneMarkers[0];
+            return [marker.tone, 'toneData' in marker, readAvailableSoundPresets().some(p => p.id === marker.tone)];
+        }''')
+        self.assertEqual(again, ['official:MuseTime_bass', False, True])
+        # The saved project carries a copy, so it still has the tone once the database is gone.
+        job = page.evaluate("async () => (await import('/store.js')).S.state.job")
+        page.evaluate("async () => (await import('/project.js')).saveToServer()")
+        saved = page.request.get(f'{self.url}api/projects/{job}').json()
+        self.assertEqual(saved['editLanes'][0]['toneMarkers'][0]['toneData']['Name'], 'Time Is Running Out (Bass)')
+        (self.data / 'presets' / 'official.db').unlink()
+        page.route('**/api/official-tones?*', lambda route: route.fulfill(
+            json={'available': True, 'total': 0, 'tags': [], 'tones': []}))   # no download at the next start
+        page.reload()
+        page.evaluate("async job => (await import('/project.js')).loadCached(job)", job)
+        without = page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers[0]")
+        self.assertEqual((without['tone'], without['toneData']['Name']), ('official:MuseTime_bass', 'Time Is Running Out (Bass)'))
 
     def test_tone_switch_missing_presets_keep_marker_warnings_without_a_load_toast(self):
         page = self.page
         root = Path(__file__).resolve().parents[1]
         data = json.loads((root / 'examples/reference-showcase/project.json').read_text('utf-8'))
-        tone = json.loads((root / 'presets/sounds/guitar-clean.json').read_text('utf-8'))
+        tone = json.loads((self.data / 'presets/sounds/guitar-clean.json').read_text('utf-8'))
         tone['Name'] = 'Removed custom preset'
         data['editLanes'][0]['toneMarkers'] = [
             {'id': f'removed_{key}', 't': index, 'tone': key}
@@ -6331,12 +6585,14 @@ class EndToEndTests(unittest.TestCase):
             const {S} = await import('/store.js'); const lane = S.state.editLanes[0];
             (await import('/tone-markers.js')).openToneMarkerPop(600,200,lane.toneMarkers[0],lane);
         }''')
-        expect(page.locator('#toneMarkerPreset')).to_have_value('lead')
-        expect(page.locator('#toneMarkerPreset option[value=lead]')).to_have_attribute('disabled', '')
-        expect(page.locator('#toneMarkerPreset option[value=lead]')).to_contain_text('Missing preset: lead')
-        expect(page.locator('#toneMarkerPreset option:not(:disabled)')).to_have_count(STARTING_PRESETS)
-        page.select_option('#toneMarkerPreset', label='Guitar Clean')
-        expect(page.locator('#toneMarkerPreset option:disabled')).to_have_count(0)
+        expect(page.locator('#toneMarkerName')).to_have_text('⚠ Missing preset: lead')
+        expect(page.locator('#toneMarkerEditPreset')).to_be_disabled()
+        page.click('#toneMarkerChange')
+        expect(self.preset_rows('#toneMarkerPicker')).to_have_count(STARTING_PRESETS + BUILTIN_PRESETS)
+        page.keyboard.press('Escape')
+        self.pick_marker_preset('Guitar Clean')
+        expect(page.locator('#toneMarkerName')).to_have_text('Guitar Clean')
+        expect(page.locator('#toneMarkerEditPreset')).to_be_enabled()
         repaired = page.evaluate('''async () => (await import('/store.js')).S.state.editLanes[0].toneMarkers[0]''')
         self.assertTrue(repaired['tone'].startswith('sound_file_'))
         self.assertNotIn('toneData', repaired)
@@ -6392,7 +6648,7 @@ class EndToEndTests(unittest.TestCase):
         root.locator('[data-marker-kind="tempo"] .artifact-row').filter(has_text='Start').locator('.artifact-name').click()
         self.assertEqual(page.evaluate("async () => (await import('/playback.js')).playbackTime()"), 0)
         tone.locator('.artifact-marker-edit').click()
-        page.locator('#toneMarkerPreset').select_option(label='Bass Clean')
+        self.pick_marker_preset('Bass Clean')
         expect(tone.locator('.artifact-name')).to_have_text('Bass Clean')
         page.locator('#toneMarkerPopClose').click()
         # Right-click opens the same phrase editor, with time and delete actions.
@@ -7993,7 +8249,7 @@ class EndToEndTests(unittest.TestCase):
             self.assertTrue(page.evaluate('''async () => {
                 const {S} = await import('/store.js');
                 const marker = S.state.editLanes.flatMap(lane => lane.toneMarkers || []).find(marker => marker.id === 'tour_tone_middle');
-                return !marker || marker.tone.startsWith('sound_file_') && !marker.toneData;
+                return !marker || marker.tone === 'sound_base_clean' && !marker.toneData;
             }'''))
             self.assertLess(len(seen), 400, "the walkthrough does not end")
             seen.append(head.inner_text())

@@ -87,7 +87,7 @@ export const phraseMarkerName = $("phraseMarkerName"), phraseMarkerSolo = $("phr
 export const crowdEventPop = $("crowdEventPop"), crowdEventPopClose = $("crowdEventPopClose");
 export const crowdEventCode = $("crowdEventCode"), crowdEventTime = $("crowdEventTime"), crowdEventDelete = $("crowdEventDelete");
 export const toneMarkerPop = $("toneMarkerPop"), toneMarkerPopClose = $("toneMarkerPopClose");
-export const toneMarkerPreset = $("toneMarkerPreset"), toneMarkerTime = $("toneMarkerTime");
+export const toneMarkerTime = $("toneMarkerTime");
 export const toneMarkerDelete = $("toneMarkerDelete");
 export let sctx = $("stage").getContext("2d");
 const rctx = $("ruler").getContext("2d");

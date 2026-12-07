@@ -3,60 +3,29 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from rs_studio.rocksmith.tones import gear_catalog, tone_catalog
 from rs_studio.sound_presets import decode_presets, read_preset_folder, portable_tone_lanes, MAX_PRESET_BYTES
 
-DEFAULTS = Path(__file__).resolve().parents[1] / "presets" / "sounds"
+
+def sample_tone() -> dict:
+    """An amplifier and a cabinet at their default settings."""
+    def device(kind: str) -> dict:
+        gear = next(gear for gear in gear_catalog().values() if gear["Type"] == kind)
+        return {"Key": gear["Key"], "Type": kind, "KnobValues": {knob["Key"]: knob["DefaultValue"] for knob in gear.get("Knobs", [])}}
+    return {"GearList": {"Amp": device("Amps"), "Cabinet": device("Cabinets")}, "Name": "Sample", "Volume": "-20",
+            "ToneDescriptors": [tone_catalog()["Descriptors"][0]["UIName"]]}
 
 
 class SoundPresetFilesTests(unittest.TestCase):
     def test_portable_definitions_do_not_change_saved_references(self):
-        tone = json.loads((DEFAULTS / 'guitar-clean.json').read_text('utf-8-sig'))
+        tone = sample_tone()
         lanes = [{'toneMarkers': [{'id': 'a', 't': 0, 'tone': 'sound_reference'}]}]
         portable = portable_tone_lanes(lanes, {'sound_reference': tone})
         self.assertNotIn('toneData', lanes[0]['toneMarkers'][0])
         self.assertEqual(portable[0]['toneMarkers'][0]['toneData']['Name'], tone['Name'])
-    def test_defaults_validate_and_preserve_native_settings(self):
-        files = list(DEFAULTS.glob("*.json"))
-        self.assertEqual(len(files), 29)
-        for path in files:
-            with self.subTest(path=path.name):
-                raw = json.loads(path.read_text("utf-8-sig"))
-                tone, = decode_presets(path.read_bytes())
-                self.assertEqual(tone["GearList"], raw["GearList"])
-                self.assertEqual(float(tone["Volume"]), float(raw["Volume"]))
-
-    def test_seed_reload_and_removed_defaults_do_not_overwrite_user_files(self):
-        with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory) / "presets"
-            first = read_preset_folder(folder, DEFAULTS)
-            self.assertEqual(len(first["presets"]), 29)
-            clean = folder / "guitar-clean.json"
-            raw = json.loads(clean.read_text("utf-8-sig")); raw["Name"] = "My replacement"
-            clean.write_text(json.dumps(raw), encoding="utf-8")
-            (folder / "bass-crunch.json").unlink()
-            (folder / "extra.JSON").write_text(json.dumps(raw), encoding="utf-8")
-            (folder / "broken.json").write_text("not json", encoding="utf-8")
-            (folder / "not-a-tone.psarc").write_bytes(b"not read")
-            again = read_preset_folder(folder, DEFAULTS)
-            self.assertEqual(len(again["presets"]), 29)
-            self.assertEqual(again["errors"][0]["file"], "broken.json")
-            self.assertEqual(next(p for p in again["presets"] if p["file"] == clean.name)["tone"]["Name"], "My replacement")
-            self.assertFalse((folder / "bass-crunch.json").exists())
-
-    def test_first_release_installs_receive_new_defaults_once(self):
-        with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory)
-            (folder / ".defaults-seeded").write_text("1\n", encoding="utf-8")
-            (folder / "guitar-clean.json").write_bytes((DEFAULTS / "guitar-clean.json").read_bytes())
-            names = {p["file"] for p in read_preset_folder(folder, DEFAULTS)["presets"]}
-            self.assertIn("guitar-lead.json", names)
-            self.assertNotIn("bass-crunch.json", names, "an original default the user removed stays removed")
-            (folder / "guitar-lead.json").unlink()
-            names = {p["file"] for p in read_preset_folder(folder, DEFAULTS)["presets"]}
-            self.assertNotIn("guitar-lead.json", names)
 
     def test_libraries_and_arrays_validate_atomically(self):
-        tone = json.loads((DEFAULTS / "guitar-clean.json").read_text("utf-8-sig"))
+        tone = sample_tone()
         for data in ([tone, tone], {"format": "rs-studio.sound-presets", "version": 1, "presets": [tone, tone]}):
             self.assertEqual(len(decode_presets(json.dumps(data).encode())), 2)
         for data in ([tone, {}], [], {"format": "rs-studio.sound-presets", "version": 9, "presets": [tone]}):
@@ -65,10 +34,17 @@ class SoundPresetFilesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "1 MiB"):
             decode_presets(b" " * (MAX_PRESET_BYTES + 1))
 
-    def test_folder_library_entries_have_unique_stable_ids(self):
+    def test_folder_reads_only_the_users_files_and_reports_broken_ones(self):
         with tempfile.TemporaryDirectory() as directory:
-            folder = Path(directory)
-            tone = json.loads((DEFAULTS / "guitar-clean.json").read_text("utf-8-sig"))
-            (folder / "library.json").write_text(json.dumps([tone, tone]), encoding="utf-8")
-            result = read_preset_folder(folder, folder)
+            folder = Path(directory) / "sounds"
+            self.assertEqual(read_preset_folder(folder)["presets"], [], "nothing is seeded")
+            (folder / "library.json").write_text(json.dumps([sample_tone(), sample_tone()]), encoding="utf-8")
+            (folder / "broken.json").write_text("not json", encoding="utf-8")
+            (folder / "not-a-tone.psarc").write_bytes(b"not read")
+            result = read_preset_folder(folder)
             self.assertEqual([p["id"] for p in result["presets"]], ["file:library.json:1", "file:library.json:2"])
+            self.assertEqual([e["file"] for e in result["errors"]], ["broken.json"])
+
+
+if __name__ == "__main__":
+    unittest.main()

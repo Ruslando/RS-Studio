@@ -43,7 +43,7 @@ export function adjustKey(e) {
 
 // Help icons and preview pictures take focus too, but only by Tab: arrows go from setting to setting.
 // So are a chain device's × (Delete does the same) and a knob's small reset button.
-const CONTROLS = 'button:not(.sound-chain-remove, .sound-dial .parameter-default), input:not([type="hidden"], [type="file"]), select, textarea, a[href]';
+const CONTROLS = 'button:not(.sound-chain-replace, .sound-chain-remove, .sound-dial .parameter-default), input:not([type="hidden"], [type="file"]), select, textarea, a[href]';
 // Where up and down keep their column; elsewhere they take the first control of a line.
 const GRIDS = "#tuningList, .tuning-strings, #soundDevices";
 const CHOSEN = ':checked, [aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]';
@@ -75,7 +75,7 @@ export function initSettingsArrows(modal) {
     if (e.key === "Escape" && e.target.tagName === "OPTION") { e.stopPropagation(); return; }
     const el = e.target, item = el.closest("[data-settings-pane]"), pop = el.closest("dialog");
     // Project details is a form without the list; the gear picker is a list with its own keys.
-    if (nav.hidden || pop?.id === "soundGearDialog") return;
+    if (nav.hidden || pop?.id === "soundGearDialog" || el.closest("[popover]")) return;
     if (item) {
       const into = e.key === "Enter" || arrowStep(e)?.[0] > 0, step = arrowStep(e);
       if (!into && !step) return;

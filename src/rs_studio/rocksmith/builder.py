@@ -687,8 +687,10 @@ def _arrangement_tones(track: dict, is_bass: bool, key: str, tag: str,
             time = float(raw.get("t", raw.get("seconds")))
         except (AttributeError, TypeError, ValueError):
             continue
-        tone = str(raw.get("tone", raw.get("preset", ""))).strip().lower()
-        if re.fullmatch(r"sound_[a-z0-9_-]{1,80}", tone):
+        tone = str(raw.get("tone", raw.get("preset", ""))).strip()
+        official = re.fullmatch(r"official:([A-Za-z0-9_-]{1,80})", tone)   # an official tone is named by its key
+        tone = f"official_{official[1]}" if official else tone.lower()
+        if official or re.fullmatch(r"sound_[a-z0-9_-]{1,80}", tone):
             # Distinct project snapshots of one library preset stay distinct.
             definition = custom_tone(raw.get("toneData"), "Custom")
             digest = hashlib.sha256(json.dumps(definition, sort_keys=True).encode()).hexdigest()[:16]

@@ -63,6 +63,17 @@ class CustomToneTests(unittest.TestCase):
         self.assertEqual(original["Key"], "custom")
         self.assertEqual(warnings, [])
 
+    def test_official_tones_export_under_their_own_key(self):
+        tone = manifest.load_internal_tone("lead", "custom")
+        track = {"toneMarkers": [{"t": 0, "tone": "official:CarsYoure_echolead", "toneData": tone},
+                                 {"t": 5, "tone": "official:BrandNew_bass", "toneData": tone}]}
+        warnings = []
+        base, slots, _ = builder._arrangement_tones(track, False, "song", "lead", 30, warnings)
+        self.assertEqual(warnings, [])
+        self.assertIn("CarsYoure_echolead", base["Key"], "the key keeps its case and has no colon")
+        self.assertNotIn(":", base["Key"])
+        self.assertEqual(len(slots), 2)
+
     def test_invalid_snapshot_fails_export_instead_of_falling_back(self):
         invalid = manifest.load_internal_tone("clean", "custom")
         invalid["GearList"]["Amp"]["KnobValues"]["Amp_MarshallPlexi_Bass"] = float("nan")

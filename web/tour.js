@@ -240,7 +240,7 @@ const ACTIONS = {
   [ACT.demoTone]: () => {
     const lane = S.state?.editLanes?.find((item) => item.active) || S.state?.editLanes?.[0];
     if (!lane) return;
-    const preset = readAvailableSoundPresets().find(entry => entry.fileId === 'file:guitar-clean.json');
+    const preset = readAvailableSoundPresets().find(entry => entry.id === 'sound_base_clean');
     if (!preset) return;
     lane.toneMarkers = normalizeToneMarkers([
       ...(lane.toneMarkers || []).filter((marker) => marker.id !== "tour_tone_middle"),

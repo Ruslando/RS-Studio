@@ -1,15 +1,13 @@
 import assert from "node:assert/strict";
 import { SOUND_BASES, GEAR, GEAR_DATA, TONE_CATALOG, DESCRIPTORS, cloneSound, normalizeSound, readSoundLibrary, readSoundLibraryState, writeSoundLibrary, relocateEffect, removeEffect } from "../../web/sound-presets-core.js";
-import { normalizeToneMarkers, tonePresetLabel, toneMarkersForExport, tonePresetMissing } from "../../web/tone-marker-core.js";
+import { normalizeToneMarkers, tonePresetLabel, toneMarkersForExport, tonePresetMissing, startTone } from "../../web/tone-marker-core.js";
+import { rememberOfficialTones } from "../../web/sound-presets-core.js";
 import { insertEffect } from "../../web/sound-presets-core.js";
 import { formatKnob } from "../../web/sound-presets-core.js";
 import { parsePresetJSON, presetJSON, presetFingerprint, loadPresetFolderData, readAvailableSoundPresets, isSoundId } from "../../web/sound-presets-core.js";
-import { readFileSync, readdirSync } from "node:fs";
 
-const presetFolder = new URL('../../presets/sounds/', import.meta.url);
-const fileTones = readdirSync(presetFolder).filter(name => name.endsWith('.json')).map(name =>
-  parsePresetJSON(readFileSync(new URL(name, presetFolder), 'utf8'))[0]);
-assert.equal(fileTones.length, 29);
+const fileTones = Object.values(SOUND_BASES).map(tone => normalizeSound(tone));
+assert.equal(fileTones.length, 4);
 assert.deepEqual(parsePresetJSON(presetJSON(fileTones, { library: true })), fileTones);
 assert.deepEqual(parsePresetJSON(presetJSON([fileTones[0]])), [fileTones[0]]);
 assert.equal(presetFingerprint(fileTones[0]), presetFingerprint({ ...fileTones[0], Name: 'Copy' }));
@@ -128,10 +126,32 @@ console.log("sound presets: full catalogue, chain edits, validation and safe sto
   try {
     await loadPresetFolderData();
     const first = readAvailableSoundPresets().filter(p => p.id.startsWith('sound_file_'));
-    assert.equal(first.length, 29);
+    assert.equal(first.length, 4);
     assert.ok(first.every(p => isSoundId(p.id)));
     await loadPresetFolderData();
     assert.deepEqual(readAvailableSoundPresets().filter(p => p.id.startsWith('sound_file_')), first);
     console.log('file presets: stable project IDs and native snapshots ok');
   } finally { globalThis.fetch = previousFetch; globalThis.window = previousWindow; }
+}
+
+{
+  const previousWindow = globalThis.window;
+  globalThis.window = new EventTarget();
+  let changes = 0;
+  window.addEventListener('sound-presets-changed', () => changes++);
+  try {
+    assert.ok(isSoundId('official:CarsYoure_echolead') && !isSoundId('official:') && !isSoundId('official:a b'));
+    assert.ok(readAvailableSoundPresets().some(p => p.id === 'sound_base_crunch'), 'the app tones are always there');
+    assert.equal(startTone({ instrument: 'electric' }), 'sound_base_crunch', 'no database: the built-in Crunch');
+    assert.equal(startTone({ instrument: 'bass' }), 'sound_base_bass');
+    const markers = [{ t: 1, tone: 'official:FreeAllR_drive' }];
+    assert.equal(normalizeToneMarkers(markers)[0].tone, 'official:FreeAllR_drive', 'keys keep their case');
+    rememberOfficialTones([{ id: 'official:FreeAllR_drive', tone: { ...SOUND_BASES.crunch, Name: 'Free - All Right Now (Overdrive)' } },
+      { id: 'official:Bad', tone: { GearList: {} } }]);
+    assert.equal(changes, 1);
+    assert.equal(startTone({ instrument: 'electric' }), 'official:FreeAllR_drive', 'the official tone once it is known');
+    assert.equal(tonePresetLabel('official:FreeAllR_drive'), 'Free - All Right Now (Overdrive)');
+    assert.equal(tonePresetMissing('official:Bad'), true, 'a tone that does not validate is not remembered');
+    console.log('official tones: ids, remembered tones and the start tone ok');
+  } finally { globalThis.window = previousWindow; }
 }

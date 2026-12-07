@@ -47,6 +47,7 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import sys
 import tempfile
 from threading import Lock, RLock
@@ -1403,9 +1404,44 @@ CUSTOM_TUNINGS = _DATA_ROOT / "tunings.json"
 def api_sound_presets_get() -> dict:
     from .sound_presets import read_preset_folder
     try:
-        return read_preset_folder(_DATA_ROOT / "presets" / "sounds", _RES_ROOT / "presets" / "sounds")
+        return read_preset_folder(_DATA_ROOT / "presets" / "sounds")
     except OSError as error:
         raise HTTPException(status_code=400, detail=f"Cannot read the preset folder: {error}") from error
+
+
+OFFICIAL_TONES = _DATA_ROOT / "presets" / "official.db"
+
+
+@app.get("/api/official-tones")
+def api_official_tones(q: str = "", instrument: str = "", tag: str = "", limit: int = 50, offset: int = 0) -> dict:
+    from . import official_tones
+    if not OFFICIAL_TONES.exists():
+        return {"available": False, "total": 0, "tags": [], "tones": []}
+    try:
+        return official_tones.search(OFFICIAL_TONES, q[:100], instrument, tag[:120], limit, offset)
+    except (sqlite3.Error, ValueError) as error:
+        raise HTTPException(status_code=500, detail=f"Cannot read the tone database: {error}") from error
+
+
+@app.get("/api/official-tones/lookup")
+def api_official_tones_lookup(keys: str = "") -> dict:
+    from . import official_tones
+    if not OFFICIAL_TONES.exists():
+        return {"tones": []}
+    try:
+        return {"tones": official_tones.lookup(OFFICIAL_TONES, [key for key in keys.split(",") if key])}
+    except (sqlite3.Error, ValueError) as error:
+        raise HTTPException(status_code=500, detail=f"Cannot read the tone database: {error}") from error
+
+
+@app.post("/api/official-tones/download")
+def api_official_tones_download() -> dict:
+    from . import official_tones
+    try:
+        official_tones.download(OFFICIAL_TONES)
+    except (OSError, ValueError, sqlite3.Error) as error:
+        raise HTTPException(status_code=502, detail=f"Cannot download the tones: {error}") from error
+    return {"ok": True}
 
 
 @app.get("/api/tunings")

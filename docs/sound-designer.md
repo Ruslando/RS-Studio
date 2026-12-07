@@ -1,8 +1,8 @@
 # Tone presets
 
-Open **Settings > Tone presets**, choose a starting point and edit any field.
-Your first change automatically creates an editable preset while preserving the
-original starting point. **New preset** starts with an amplifier and cabinet;
+Open **Settings > Tone presets**, choose a preset and edit any field.
+Your first change automatically creates an editable preset of your own while
+preserving the original. **New preset** starts with an amplifier and cabinet;
 **Duplicate preset** copies the current preset, including its settings.
 Changes to your library are staged until **Apply**;
 **Apply** keeps the window open and establishes the saved baseline. Escape and
@@ -10,12 +10,39 @@ closing discard edits made since the last Apply. **Apply** appears only with pen
 The Preset header shows **Unsaved changes** while the library has staged edits.
 **Delete preset** sits with the other preset actions and applies to your own presets.
 
-The starting points (29 tones from clean to doom for guitar and bass, listed in
-[Preset files](../presets/README.md)) are
-ordinary JSON files in `presets/sounds` under the app's data directory.
-Add files there and reopen the editor.
+## Finding a preset
+
+The **Preset** field opens one searchable list: your own presets, the current
+project's, then every other preset. Type a name, artist or tag, or narrow by
+guitar or bass, by **Yours**, and by up to three tags; a preset has to carry all
+the chosen tags. ↑/↓ move through the results, Enter chooses and Escape closes.
+Each preset has a name, an optional **Artist** and one to three
+**Tags**, shown as pills in the list.
+
+Most presets are the tones of Rocksmith's own songs: about 5,900 from the
+database that DLC Builder also downloads. The app downloads it (8 MB) when it starts,
+into `presets/official.db` under the app's data directory; it is searched there
+and is not part of the app. A tone from it is a starting point: the first edit
+makes your own copy. Tone keys name the tones; where two songs share a key, the
+first one is offered. Tones the gear catalogue cannot describe are left out, and
+values the catalogue does not cover are fitted to it.
+
+## Tone switches
+
+A tone switch on a layer shows the chosen preset's name, artist and tags.
+**Change…** opens the same search beside it. The choice stays a reference to the
+preset; the project also keeps a copy of a database tone, so it opens and exports
+without the database. New layers start on Free's "All Right Now" (guitar) or
+Gold Motel's "Brand New Kind of Blue" (bass); without the database they start on
+the app's Crunch or Bass.
+
+## Preset files
+
+Your own JSON files are ordinary files in `presets/sounds` under the app's data
+directory. Add files there and reopen the editor.
 **Import preset** reads individual tones or a library into the editing draft.
-**Export preset** downloads the selected tone. These actions sit below the preset selector alongside New, Duplicate and Delete. Imports are kept only after
+**Export preset** downloads the selected tone, with its artist. These actions sit below
+the Preset field alongside New, Duplicate and Delete. Imports are kept only after
 **Apply**, and repeated settings are skipped. Invalid files are reported
 without silently changing parameters. Only JSON is supported, with no XML or
 PSARC import. See [Preset files](../presets/README.md) for sources, limits and
@@ -23,36 +50,30 @@ the supported JSON shapes. Folder presets are directly selectable on project
 tone markers as references to their current app-library values. The marker's
 Tone Designer button opens the referenced app preset directly.
 
-The pane has three collapsible sections: **Preset**, **Signal chain** and
-**Device settings**. A collapsed section's header still names its content
-(preset name and effect count), and the layout is remembered.
-A preset that blocks saving reopens the section holding the invalid field.
-With every section open the pane scrolls, keeping the device editor usable.
+## The designer
 
-The signal chain runs horizontally above the editor: pre-amp pedals (in front
-of the amp), amplifier, effects loop (between preamp and power amp), cabinet and
-rack effects (after the cabinet). Select a device card to
-edit it below; each effects bank has an explicit add action. Full chains scroll
-horizontally, and selecting or moving a device keeps its card in view.
-Cards shrink before the chain scrolls; a cut-off edge fades out to show that
-more cards follow. Click the selected card again to replace that device.
-Each signal-chain stage has a separate framed group with its own heading and
-connectors between groups. The chain expands to use the available width. Each effect card has a remove
-icon and drag grip. Drag cards before or after other effects, or onto a bank
-heading to append them. Pedals can move between the pre and loop banks; rack
-effects stay in the rack. From the keyboard, Alt+←/→ moves a focused effect card
-(across the amp between the pedal banks) and Delete removes it. A bank that
-already holds effects shows a slim + tile beside them.
-The editor shows device-shaped controls (see below), with no permanent device browser.
-Clicking the selected device card opens a searchable picker with an inline device list
-(double-click or Enter applies the selection). **Add effect** uses the same picker;
-Closing the picker leaves the preset unchanged. Its Apply action appears only
-when a different device is selected, or when adding an effect. An unchanged cabinet model retains
-its microphone position. Cabinet model selection and microphone/position
-selection are separate. Preset name and volume share a row; descriptions sit on the next. Descriptions are
-tags: each has its own picker and remove button, and **+ Add** appears until
-the native maximum of three.
-Smaller windows keep the chain scrollable and stack the controls.
+The pane has two collapsible sections: **Preset** and **Signal chain**. A
+collapsed Preset header still names the preset, and the layout is remembered. A preset that blocks saving reopens the
+section holding the invalid field. In small windows the pane scrolls, so the
+chain and device settings keep a usable height.
+
+The signal chain is a list in signal order on the left, with the selected
+device's settings on the right: pre-amp pedals (in front of the amp),
+amplifier, effects loop (between preamp and power amp), cabinet and rack effects
+(after the cabinet). Each effects bank has its own add button. The selected or
+hovered device shows a replace button; effects also show a drag grip and a
+remove button. Drag effects above or below others, or
+onto a bank heading to append them. Pedals can move between the pre and loop
+banks; rack effects stay in the rack. From the keyboard, the arrow keys move
+through the devices and Delete removes the focused effect.
+
+The replace button
+opens a searchable picker with an inline device list (double-click or Enter
+applies the selection). Adding an effect uses the same picker. Closing the
+picker leaves the preset unchanged. Its Apply action appears only when a
+different device is selected, or when adding an effect. An unchanged cabinet
+model retains its microphone position. Cabinet model selection and
+microphone/position selection are separate.
 Switching devices resets the editor scroll position. Chain edits retain keyboard
 focus, and a preset that blocks saving is revealed even from another settings pane.
 
@@ -69,7 +90,7 @@ focus, and a preset that blocks saving is revealed even from another settings pa
   Rack effects remain in the rack. Parameter values travel with the device.
 - A control that differs from the value the preset had when opened shows a
   small ↺ to return to it. Changing a device's model loads the new model's defaults.
-- One to three native tone descriptions and the DLC Builder volume scale
+- One to three native tone tags and the DLC Builder volume scale
   (stored with its native inverted sign). Legacy prototype volume settings are
   retained, including negative display values.
 
@@ -80,33 +101,27 @@ substituting a different tone. Older finite out-of-range prototype parameters
 remain available for explicit correction.
 Controls follow the hardware they model:
 
-- Amps, pedals and rack effects use dials. Drag up/down (Shift for fine steps)
-  or use the arrow keys; the value field below accepts exact input. The default
-  is marked on the ring and labelled; click the label or double-click the dial
-  to reset.
+- Amps, pedals and rack effects use dials, with their switches in a column
+  beside them. Drag up/down (Shift for fine steps) or use the arrow keys; the
+  value field below accepts exact input. The default is marked on the ring and
+  labelled; click the label or double-click the dial to reset.
 - Fixed-band graphic EQs (5- and 8-band pedals) use one vertical fader per band.
-- Parametric rack EQs show a frequency-response curve. Drag a numbered point to
-  set that band's frequency and gain; exact fields per band sit below, with Q
-  as a switch. The curve uses standard shelf/peak filter shapes as an
-  illustration; Rocksmith's own DSP is not documented.
+- Parametric rack EQs show a frequency-response curve above the four bands.
+  Choose a band, or drag its numbered point to set frequency and gain; the exact
+  fields and Q below belong to the chosen band. The curve uses standard
+  shelf/peak filter shapes as an illustration; Rocksmith's own DSP is not
+  documented.
 - Short discrete choices (on/off, filter type, ratio, waveform) are segmented
   switches; the catalogue default carries a dot. Cabinets choose microphone and
   position as two switches.
 
-Click a device card to select its controls; click the selected card once more
-to replace the device. The selected card has an accent border and icon.
-Device settings centre the controls horizontally and vertically when they fit;
-larger control sets remain scrollable from the top. The Tone presets window uses
-additional height when the viewport allows it. Device settings show only the
-controls, without a repeated device-name label.
 Only when the device controls need an internal scrollbar does the expand button
 appear. Its modal fills the Settings content area while keeping the navigation
 and outer window bounds in place. Edits remain in the same draft; Close or Escape returns the
 controls to Settings. Apply commits those edits as usual.
-Parametric EQ bands use compact columns with numbered band names, gain,
-frequency and Q. Numeric readouts show catalogue units, with semitones for
-pitch, bits for bit depth and dB for preset volume. Normalized controls retain
-their unitless catalogue scale.
+Numeric readouts show catalogue units, with semitones for pitch, bits for bit
+depth and dB for preset volume. Normalized controls retain their unitless
+catalogue scale.
 
 Every default comes from the game's catalogue. Volume uses the
 same scale component with a zero default. Manual input keeps its exact value,

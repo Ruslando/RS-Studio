@@ -108,7 +108,7 @@ function decibels([b0, b1, b2, a0, a1, a2], f) {
   const den = (a0 + a1 * c1 + a2 * c2) ** 2 + (a1 * s1 + a2 * s2) ** 2;
   return 10 * Math.log10(num / den);
 }
-export function eqGraph(bands) {
+export function eqGraph(bands, onSelect = () => {}) {
   const graph = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "sound-eq-graph", role: "img", "aria-label": "Equalizer curve" });
   for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
     graph.append(svg("line", { x1: xOf(f), x2: xOf(f), y1: 0, y2: H, class: "eq-grid" }));
@@ -129,7 +129,7 @@ export function eqGraph(bands) {
     node.append(svg("circle", { r: 9 }), label); graph.append(node);
     node.addEventListener("pointerdown", event => {
       if (event.button) return;
-      event.preventDefault(); node.setPointerCapture(event.pointerId); node.dataset.drag = "true";
+      event.preventDefault(); node.setPointerCapture(event.pointerId); node.dataset.drag = "true"; onSelect(i);
     });
     node.addEventListener("pointermove", event => {
       if (!node.dataset.drag) return;
@@ -155,6 +155,7 @@ export function eqGraph(bands) {
     bands.forEach((band, i) => nodes[i].setAttribute("transform",
       `translate(${xOf(clamp(value(band.freq) * band.scale, LO, HI))} ${clamp(yOf(value(band.gain) || 0), 0, H)})`));
   };
+  graph.select = index => nodes.forEach((node, i) => node.toggleAttribute("data-selected", i === index));
   graph.sync = sync; sync(); return graph;
 }
 

@@ -1,4 +1,5 @@
 import { cloneSound, isSoundId, normalizeSound, readAvailableSoundPresets } from "./sound-presets-core.js";
+import { START_TONES } from "./official-tones.js";
 // Available app presets are references. Only unavailable imported tones carry
 // project-local definitions.
 
@@ -15,7 +16,8 @@ export function normalizeToneMarkers(markers, duration = Infinity, presets = rea
   const out = [];
   for (const [index, raw] of (Array.isArray(markers) ? markers : []).entries()) {
     const t = Number(raw?.t ?? raw?.seconds);
-    const tone = String(raw?.tone || raw?.preset || "").trim().toLowerCase();
+    const named = String(raw?.tone || raw?.preset || "").trim();
+    const tone = named.startsWith("official:") ? named : named.toLowerCase();   // tone keys keep their case
     const available = presets.some(preset => preset.id === tone);
     const toneData = !available && isSoundId(tone) ? normalizeSound(raw.toneData, { allowOutOfRange: true }) : null;
     if (!Number.isFinite(t) || !tone) continue;
@@ -32,6 +34,12 @@ export function normalizeToneMarkers(markers, duration = Infinity, presets = rea
   return out.filter((marker, index) => !index || Math.abs(marker.t - out[index - 1].t) > 1e-6);
 }
 
+// A database tone can be gone the next time (another data folder, another machine), so the
+// saved project carries a copy of it. Other presets stay plain references.
+export function toneMarkersForSave(markers, presets = readAvailableSoundPresets()) {
+  return toneMarkersForExport(markers, presets).map((full, index) => full.tone.startsWith("official:") ? full : markers[index]);
+}
+
 // Materialize references only at export boundaries, without changing the project.
 export function toneMarkersForExport(markers, presets = readAvailableSoundPresets()) {
   return (markers || []).map(marker => {
@@ -40,13 +48,13 @@ export function toneMarkersForExport(markers, presets = readAvailableSoundPreset
   });
 }
 
-// New lanes use a current library preset. Existing references are never mapped
-// to replacement presets, including references to removed built-in tones.
+// New lanes start on an official tone, or on the app's own Crunch / Bass while the database
+// is not there. Existing references are never mapped to replacement presets.
 export function startTone(lane, presets = readAvailableSoundPresets()) {
   const bass = /bass/i.test(lane?.rocksmithArrangement || "")
     || (!lane?.rocksmithArrangement && /bass/i.test(lane?.instrument || ""));
-  const file = bass ? "file:bass-clean.json" : "file:guitar-crunch.json";
-  return presets.find(preset => preset.fileId === file)?.id
+  const wanted = [START_TONES[bass ? "bass" : "guitar"], bass ? "sound_base_bass" : "sound_base_crunch"];
+  return wanted.find(id => presets.some(preset => preset.id === id))
     || presets.find(preset => /^(Bass_|DI_Amp_BassDriver)/.test(preset.tone.GearList.Amp.Key) === !!bass)?.id || null;
 }
 

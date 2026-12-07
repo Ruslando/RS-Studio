@@ -7,7 +7,7 @@ import { markerIssues } from "./rocksmith-check.js";
 // to the current beat grid like phrase boundaries.
 
 import { stageUi } from "./constants.js";
-import { mmctx as minimapCtx, scroll, sctx, stage, toneMarkerDelete, toneMarkerPop, toneMarkerPopClose, toneMarkerPreset, toneMarkerTime } from "./dom.js";
+import { mmctx as minimapCtx, scroll, sctx, stage, toneMarkerDelete, toneMarkerPop, toneMarkerPopClose, toneMarkerTime } from "./dom.js";
 import { draw } from "./repaint.js";
 import { STATE_RESTORED, commitStructure, snapshotEdit } from "./edit-history.js";
 import { timeAt, xOf } from "./geometry.js";
@@ -19,7 +19,8 @@ import { PAINT } from "./stage-paint.js";
 import { normalizeToneMarkers, startTone, tonePresetLabel, tonePresetMissing } from "./tone-marker-core.js";
 import { S } from "./store.js";
 import { timingIdOf, withTiming } from "./timing.js";
-import { readAvailableSoundPresets } from "./sound-presets-core.js";
+import { readAvailableSoundPresets, readSoundLibrary, rememberOfficialTones, normalizeSound } from "./sound-presets-core.js";
+import { presetPicker, describePreset, tagPills } from "./preset-picker.js";
 
 const TONE_MARK_H = 22;
 const bandY = () => railBand("tone").y;
@@ -64,14 +65,14 @@ function changed(lane = activeToneLane()) {
 export function openToneMarkerPop(clientX, clientY, marker, lane = activeToneLane()) {
   editLaneId = lane?.id;
   editMarker = marker;
-  refreshPresetOptions(marker);
-  toneMarkerPreset.value = marker.tone;
+  refreshPresetCard(marker);
   toneMarkerTime.value = String(+Number(marker.t).toFixed(3));
   toneMarkerPop.hidden = false;
   placeFloating(toneMarkerPop, clientX, clientY);
 }
 
 export function closeToneMarkerPop() {
+  document.getElementById("toneMarkerPicker").hidePopover();
   toneMarkerPop.hidden = true;
   editMarker = null;
 }
@@ -98,12 +99,14 @@ export function addToneMarkerAtTime(time, clientX, clientY) {
   openToneMarkerPop(clientX, clientY, lane.toneMarkers.find((item) => item.id === marker.id) || marker);
 }
 
-function applyPreset() {
+function applyPreset(entry) {
   if (!editMarker) return;
-  editMarker.tone = toneMarkerPreset.value;
-  const preset = readAvailableSoundPresets().find(entry => entry.id === editMarker.tone);
-  if (preset) delete editMarker.toneData;
+  if (entry.id.startsWith("official:")) rememberOfficialTones([entry]);
+  editMarker.tone = entry.id;
+  if (readAvailableSoundPresets().some(preset => preset.id === entry.id)) delete editMarker.toneData;
   changed(editingLane());
+  refreshPresetCard();
+  document.getElementById("toneMarkerChange").focus();
 }
 
 function applyTime() {
@@ -211,23 +214,32 @@ function drawMinimapToneMarkers(at, mmctx = minimapCtx) {
   }
 }
 
-function refreshPresetOptions(marker = editMarker) {
-  toneMarkerPreset.replaceChildren();
+function refreshPresetCard(marker = editMarker) {
   const presets = readAvailableSoundPresets();
-  const missing = marker && tonePresetMissing(marker.tone, presets, marker.toneData);
   const current = presets.find(preset => preset.id === marker?.tone);
+  const carried = !current && marker?.toneData ? normalizeSound(marker.toneData, { allowOutOfRange: true }) : null;
+  const shown = current || (carried && { tone: carried });
+  const info = shown ? describePreset(shown) : null;
+  const missing = marker && tonePresetMissing(marker.tone, presets, marker.toneData);
+  document.getElementById("toneMarkerName").textContent = info?.title
+    || (marker ? `${missing ? "\u26a0 Missing preset: " : ""}${tonePresetLabel(marker.tone, marker.toneData)}` : "");
+  document.getElementById("toneMarkerArtist").textContent = info?.artist || "";
+  document.getElementById("toneMarkerTags").replaceChildren(...tagPills(info?.tags || []));
   const editButton = document.getElementById('toneMarkerEditPreset');
   editButton.disabled = !current && !marker?.toneData;
   editButton.title = editButton.disabled ? 'Choose an available preset first' : 'Open Tone Designer';
-  if (missing) {
-    const option = new Option(`\u26a0 Missing preset: ${tonePresetLabel(marker.tone, marker.toneData)}`, marker.tone);
-    option.disabled = true;
-    toneMarkerPreset.append(option);
-  } else if (marker?.toneData && !current) {
-    toneMarkerPreset.append(new Option(marker.toneData.Name, marker.tone));
-  }
-  for (const preset of presets) toneMarkerPreset.append(new Option(preset.tone.Name, preset.id));
-  if (marker) toneMarkerPreset.value = marker.tone;
+}
+
+// What the search shows without asking the server: your presets, the tone the project
+// itself carries, and the shipped ones.
+function localPresets() {
+  const all = readAvailableSoundPresets();
+  const yours = readSoundLibrary().map(entry => all.find(preset => preset.id === entry.id));
+  const own = new Set(yours.map(entry => entry.id));
+  const carried = editMarker?.toneData && !all.some(preset => preset.id === editMarker.tone)
+    && normalizeSound(editMarker.toneData, { allowOutOfRange: true });
+  return { yours, project: carried ? [{ id: editMarker.tone, tone: carried }] : [],
+    presets: all.filter(preset => !own.has(preset.id) && !preset.id.startsWith("official:")) };
 }
 
 export function init_tone_markers() {
@@ -270,11 +282,16 @@ export function init_tone_markers() {
     },
   });
   registerLaneField("toneMarkers", { normalize: normalizeToneMarkers });
-  refreshPresetOptions();
-  window.addEventListener("sound-presets-changed", () => { refreshPresetOptions(); draw(); });
-  toneMarkerPreset.addEventListener("change", () => {
-    applyPreset(); refreshPresetOptions();
-  });
+  const picker = presetPicker({ panel: document.getElementById("toneMarkerPicker"), groups: localPresets,
+    selected: () => editMarker?.tone, onPick: applyPreset,
+    place: panel => {   // beside the popover, on whichever side has room
+      const pop = toneMarkerPop.getBoundingClientRect();
+      const width = Math.min(420, innerWidth - 16), height = Math.min(480, innerHeight - 16);
+      const left = pop.right + 8 + width <= innerWidth ? pop.right + 8 : Math.max(8, pop.left - 8 - width);
+      const top = Math.max(8, Math.min(pop.top, innerHeight - height - 8));
+      Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    } });
+  window.addEventListener("sound-presets-changed", () => { if (editMarker) refreshPresetCard(); picker.refresh(); draw(); });
   toneMarkerTime.addEventListener("change", applyTime);
   toneMarkerDelete.addEventListener("click", () => {
     if (!editMarker) return;
