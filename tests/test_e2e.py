@@ -888,7 +888,8 @@ class EndToEndTests(unittest.TestCase):
         self.new_audio_project()
         page.click("#stemTabs .layer-add")
         option = page.locator('.stem-add-menu option[value="roformer"]')
-        expect(option).to_be_disabled()
+        # Not to_be_disabled: on an option inside a <label> it asks the select.
+        expect(option).to_have_js_property("disabled", True)
         expect(option).to_have_text("BS-RoFormer — Not downloaded")
         page.keyboard.press("Escape")
 
@@ -896,12 +897,12 @@ class EndToEndTests(unittest.TestCase):
         # stopped polling. No page reload or app restart is involved.
         ready = True
         page.click("#stemTabs .layer-add")
-        expect(option).to_be_enabled()
+        expect(option).to_have_js_property("disabled", False)
         page.locator('.stem-add-menu select[aria-label="Separation model"]').select_option("roformer")
         page.keyboard.press("Escape")
         ready = False
         page.click("#stemTabs .layer-add")
-        expect(option).to_be_disabled()
+        expect(option).to_have_js_property("disabled", True)
         page.keyboard.press("Escape")
 
         # Inventory rendering also publishes changes to existing picker data.
@@ -4384,11 +4385,13 @@ class EndToEndTests(unittest.TestCase):
             const {S} = await import('/store.js');
             const lane = S.state.editLanes[0];
             lane.notes = [{id:'same',start:0,end:2,pitch:57}];
+            lane.handHolds = [];
             S.voicingRevision++;
             (await import('/playback.js')).seekPlayback(0);
             (await import('/repaint.js')).draw();
         }""")
-        expect(checkbox).to_be_hidden()
+        page.wait_for_timeout(1000)   # disabled also while the suggestion is computed
+        expect(checkbox).to_be_disabled()
 
     def test_fretboard_hand_position_list(self):
         self.open_reference_project()
@@ -5290,11 +5293,11 @@ class EndToEndTests(unittest.TestCase):
         expect(amp).to_have_attribute("aria-pressed", "true")
         amp.focus()
         expect(amp).to_be_focused()
-        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowDown")
         reached = page.locator("#soundChain .sound-chain-item:focus")
         expect(reached).to_have_attribute("aria-pressed", "true")         # shown at once
         expect(amp).to_have_attribute("aria-pressed", "false")
-        press("ArrowLeft", amp)
+        press("ArrowUp", amp)
         knobs = page.locator("#soundDevices .sound-hidden-range")
         knobs.first.focus()
         value = knobs.first.input_value()
@@ -6205,6 +6208,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#soundPresetScope')).to_have_count(0)
         page.click('#soundPresetField')
         expect(self.preset_rows(group='This project')).to_have_count(0)
+        expect(page.locator('#soundPresetPanel :focus')).to_have_count(1)   # else Escape closes Settings
         page.keyboard.press('Escape')
         page.fill('#soundName', 'Live app bass')
         page.fill('#soundVolumeNumber', '7')
