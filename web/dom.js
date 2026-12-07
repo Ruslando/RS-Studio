@@ -52,7 +52,7 @@ export const fretboardEl = $("fretboard");
 const fretboardToggle = $("fretboardToggle");
 export const fretboardBusy = $("fretboardBusy"), fretboardBusyLabel = $("fretboardBusyLabel");
 export const fretboardStage = $("fretboardStage"), fretboardName = $("fretboardName");
-export const fretboardPin = $("fretboardPin"), fretboardAuto = $("fretboardAuto");
+export const fretboardAuto = $("fretboardAuto");
 export const fretboardShape = $("fretboardShape"), fretboardApply = $("fretboardApply");
 export const appbar = $("appbar");
 export const projTab = $("projTab"), projTabName = $("projTabName"), projDirtyDot = $("projDirtyDot");

@@ -25,7 +25,7 @@ import { panelControls, syncPanelControls } from "./canvas-controls.js";
 // Both mm → px scales are the same one, always.
 
 import { NO_FINGER, placeAt, slidLanding, slideInShift, slideSpan, fingerLabel, barreGroups, boardHalfWidthAt, boardLength, boardWidth, capoLine, dotCentre, fretCentre, fretDistance, fretboardFor, gripIndex, handAt, handColumns, ringingMarksAt, releasedStringsAt, stringContactAt, notePlacements, pickBox, shapeBox, stringOffsetAt } from "./fretboard-core.js";
-import { $, editorEl, fretboardApply, fretboardAuto, fretboardBusy, fretboardBusyLabel, fretboardEl, fretboardName, fretboardPanel, fretboardPin, fretboardShape, fretboardStage } from "./dom.js";
+import { $, editorEl, fretboardApply, fretboardAuto, fretboardBusy, fretboardBusyLabel, fretboardEl, fretboardName, fretboardPanel, fretboardShape, fretboardStage } from "./dom.js";
 import { UI_PAINT as PAINT, WASH } from "./stage-paint.js";
 import { rsStringKey } from "./string-colors.js";
 import { STAGE_ANCHORED, instrKey, stageMono, stageUi } from "./constants.js";
@@ -462,16 +462,8 @@ export function setFretboardEdit(on) {
   setFretboardAlts(editing);
   if (!editing) setFretboardShape(false);
   fretboardEl.style.cursor = "";
-  if (!editing) { hideSuggestion(); fretboardPin.hidden = true; }
+  if (!editing) hideSuggestion();
   layoutFretboard();
-  if (changed && motion.duration) {
-    $("fretboardControls").getAnimations().forEach(animation => animation.cancel());
-    $("fretboardControls").animate([
-      { opacity: .35, transform: "translateY(6px)" },
-      { opacity: 1, transform: "translateY(0)" },
-    ], { duration: motion.duration,
-      easing: getComputedStyle(document.documentElement).getPropertyValue("--ease-panel").trim() });
-  }
   draw();
 }
 
@@ -531,7 +523,8 @@ function resetGripFingers() {
 
 function syncShapeMode() {
   fretboardPanel.toggleAttribute("data-shaping", !!shaping);
-  fretboardShape.textContent = shaping ? "Cancel" : "Assign custom grip";
+  fretboardShape.textContent = shaping ? "Cancel" : "Custom grip";
+  $("fretboardGripHead").textContent = shaping ? "Custom grip" : "Grip";
   fretboardShape.title = shaping ? "Discard custom shape" : "Place every note of the chord by hand";
   if (shaping) fretboardShape.removeAttribute("aria-pressed");
   else fretboardShape.setAttribute("aria-pressed", "false");
@@ -654,14 +647,12 @@ export function setFretboardVisible(on) {
     fretboardBusy.hidden = true;
     $("fretboardHandPositions").hidden = true;
     hideSuggestion();
-    fretboardPin.hidden = true;
     editing = false; pendingHandColumn = null;
     fretboardPanel.removeAttribute("data-editing");
     fretboardPanel.removeAttribute("data-edit-blocked");
     altsOn = false; alts = null; altsJob = null;
     spots = null; spotHover = -1; shaping = null; boardHover = null;
     syncShapeMode();
-    fretboardShape.hidden = true;
     fretboardApply.hidden = true;
   }
   $("menuFretboardCheck").hidden = !visible;
@@ -1218,7 +1209,7 @@ function hideSuggestion() {
   suggestion?.controller.abort();
   suggestion = null;
   $("fretboardSuggestion").checked = false;
-  $("fretboardSuggestionLabel").hidden = true;
+  $("fretboardSuggestion").disabled = true;
   $("fretboardResetStatus").hidden = true;
 }
 
@@ -1245,7 +1236,7 @@ function syncSuggestion(lane, s) {
     const pose = index >= 0 ? handAt(columns, at.column.start, 0, s, false) : null;
     request.preview = pose ? { marks: pose.marks, seat: columns[index].seat } : null;
     request.differs = suggestionDiffers({ marks: focusGrip(lane, s)?.marks || [], seat: anchorFret(lane) }, request.preview);
-    $("fretboardSuggestionLabel").hidden = !request.differs;
+    $("fretboardSuggestion").disabled = !request.differs;
     drawFretboard();
   }).catch(() => {});
 }
@@ -1404,12 +1395,13 @@ export function drawFretboard() {
     spots = null; activeAlternative = null;
     hideSuggestion();
     fretboardBusy.hidden = true;
+    drawBundle(s, lane, held, chord, null, impossible);
     return;
   }
   const placing = shaping && !impossible ? drawShaping(ctx, s, scale, X, Y, lane) : null;
   // Something else is on offer: the grip in the hand steps back. See drawHand.
   if (!shaping) drawHand(ctx, s, scale, X, Y, lane, now, hovered || spot || suggestionVisible() ? "fade" : null);
-  drawBundle(ctx, s, scale, X, Y, lane, held, w, h, chord, placing, impossible);
+  drawBundle(s, lane, held, chord, placing, impossible);
   if (offering && at && !chord && gripsShown) drawNoteRings(ctx, lane);
   if (offering && chord && gripsShown) drawChordBoxes(ctx, lane);
   drawSuggestion(ctx, s, scale, X, Y, lane);
@@ -1451,43 +1443,45 @@ export function paintFretboardInto(canvas) {
   drawHand(ctx, s, scale, X, Y, lane, now, null, { onion: false });
 }
 
-// Reserve room for the controls only in edit mode, below the strings.
-function drawBundle(ctx, s, scale, X, Y, lane, held, width, height, chord, placing, unplayable = false) {
-  const playing = transportPlaying();
-  const shown = editing;
-  fretboardPin.hidden = !shown;
-  if (!shown) { hideSuggestion(); return; }
+// The card under the board. Outside edit mode and during playback it stays where it
+// is with its controls disabled, so the board never changes height under the user.
+function drawBundle(s, lane, held, chord, placing, unplayable = false) {
+  const live = editing && !transportPlaying();
   // Columns sounding at once (a held note under a moving line): which one is selected.
-  const voices = !playing && !shaping && lane ? soundingColumns(lane.notes, boardTime()) : [];
+  const voices = live && !shaping && lane ? soundingColumns(lane.notes, boardTime()) : [];
+  const several = voices.length > 1;
   const voice = voices.findIndex(c => c.notes.some(n => S.selection.has(n)));
-  $("fretboardVoices").hidden = voices.length < 2;
-  $("fretboardVoiceCount").textContent = `${voice < 0 ? "–" : voice + 1} / ${voices.length}`;
-  $("fretboardVoiceDown").disabled = voice === 0;
-  $("fretboardVoiceUp").disabled = voice === voices.length - 1;
-  const group = selectedPositions(lane);
-  const column = (editing) && !shaping && !playing ? pinnedColumn(lane) : null;
-  const selectedOverride = group.multiple && !group.error
-    && group.columns.some(c => c.notes.some(n => n.pos));
-  const overridden = (editing) && !shaping && !playing
-    && (group.multiple ? selectedOverride : !!column || !!held);
-  // While a shape is being built the bundle names the note being placed, which is
+  const count = $("fretboardVoiceCount");
+  const label = !several ? "1 / 1" : voice < 0 ? `– / ${voices.length}`
+    : `${noteName(Math.max(...voices[voice].notes.map(n => n.pitch)))} · ${voice + 1} / ${voices.length}`;
+  if (count.textContent !== label) count.textContent = label;   // runs every frame
+  $("fretboardVoiceDown").disabled = !several || voice === 0;
+  $("fretboardVoiceUp").disabled = !several || voice === voices.length - 1;
+  const group = live ? selectedPositions(lane) : null;
+  const overridden = live && !shaping && (group.multiple
+    ? !group.error && group.columns.some(c => c.notes.some(n => n.pos))
+    : !!pinnedColumn(lane) || !!held);
+  // While a shape is being built the card names the note being placed, which is
   // the one thing you need to know and the reason no sentence says what to do.
   fretboardName.hidden = !placing;
   if (placing) fretboardName.textContent = `${shaping.index + 1} / ${shaping.notes.length} · ${noteName(placing.pitch)}`;
   $("fretboardShapeNotes").hidden = !shaping;
   $("fretboardShapePrev").disabled = !shaping || shaping.index === 0;
   $("fretboardShapeNext").disabled = !shaping || shaping.index === shaping.notes.length - 1;
-  // Chords only: a lone note has every position on the board already.
-  fretboardShape.hidden = !(editing) || playing || (!chord && !shaping);
-  $("fretboardFingerReset").hidden = !editing || playing || !!shaping || unplayable || !(focusGrip(lane, s)?.marks || []).some((m) => m.note?.finger != null);
+  // "Show anyway" takes this button's place. Chords only: a lone note has every
+  // position on the board already.
+  fretboardShape.hidden = !fretboardShowAnyway.hidden && !shaping;
+  fretboardShape.disabled = !shaping && (!live || !chord || unplayable || !!group.error);
   fretboardShape.title = shaping ? "Discard custom shape" : unplayable ? "No grip for this chord"
-    : group.error || "Place every note of the chord by hand";
-  fretboardShape.disabled = unplayable || !!group.error;
+    : group?.error || "Place every note of the chord by hand";
+  const reset = $("fretboardFingerReset");
+  reset.hidden = !!shaping;
+  reset.disabled = !live || unplayable || !(focusGrip(lane, s)?.marks || []).some((m) => m.note?.finger != null);
   fretboardApply.hidden = !shaping;
   fretboardApply.disabled = !shaping || shaping.picked.size !== shaping.notes.length || !shaping.preview?.hand
-    || (group.multiple && !sharedShapeAllowed(lane, shaping.notes, shaping.picked));
-  fretboardAuto.hidden = !overridden;
-
+    || (group?.multiple && !sharedShapeAllowed(lane, shaping.notes, shaping.picked));
+  fretboardAuto.hidden = !!shaping;
+  fretboardAuto.disabled = !overridden;
 }
 
 // The grip, on top of everything. A finger holding a note down is a disc filled in
@@ -1789,16 +1783,15 @@ function gripBox(positions, scale, s, X, Y) {
     y0: Math.min(Y(mm.off0), Y(mm.off1)) - pad, y1: Math.max(Y(mm.off0), Y(mm.off1)) + pad };
 }
 
-// The bar's Name field: the chord's name as text, and Auto when it is not the
-// automatic one. A lone note or a two-note chord takes no name, so the field is not there.
+// The card's chord field: the name as text, and Auto when it is not the automatic
+// one. A lone note or a two-note chord takes no name, so the field is disabled.
 function updateChordField(lane, disabled) {
   const found = chordAtBoard(lane), chord = found?.nameable ? found : null, input = $("fretboardChordInput");
   chordShown = chord;
-  $("fretboardChordField").hidden = !chord;
   if (document.activeElement !== input) input.value = chord?.name || "";
-  input.placeholder = chord?.auto || "Name";
+  input.placeholder = chord ? chord.auto || "Name" : "–";
   input.disabled = disabled || !chord;
-  $("fretboardChordAuto").hidden = !chord?.own || !chord.auto;
+  $("fretboardChordAuto").disabled = disabled || !chord?.own || !chord.auto;
 }
 
 function drawChordBoxes(ctx, lane) {

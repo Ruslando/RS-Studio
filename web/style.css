@@ -610,26 +610,13 @@ body.row-resizing:not(.panel-snapping) #minimapClip { transition: none; }
 @media (prefers-reduced-motion: reduce) { #fretboardPanel { transition: none; } }
 
 #fretboardStage { flex: none; width: 100%; min-width: 0; position: relative; background: var(--stage); border-radius: var(--r-control); overflow: hidden; }
-#fretboardPin { position: absolute; z-index: 2; display: flex; align-items: center; gap: var(--s-pair); padding: var(--s-pair); background: var(--stage-chrome); border: 1px solid var(--stage-line); border-radius: var(--r-control); white-space: nowrap; }
-#fretboardPin[hidden] { display: none; }
-/* Quiet actions follow the board's themed text ladder; on states use the shared
-   selection treatment. */
-#fretboardPin .icon-btn, #fretboardPin .btn:not(.btn--primary) { background: transparent; border-color: transparent; color: var(--stage-hint); }
-#fretboardPin :is(.icon-btn, .btn:not(.btn--primary)):hover:not(:disabled) { background: var(--stage-chrome-hover); color: var(--stage-text); }
-#fretboardAuto { color: var(--stage-text); }
-/* Pressed controls use the same selection treatment as the rest of the app. */
-#fretboardPin :is(.icon-btn, .btn)[aria-pressed="true"] { background: var(--selection); color: var(--text); }
-#fretboardPin :is(.icon-btn, .btn)[aria-pressed="true"]:is(:hover, :active):not(:disabled) { background: var(--selection); color: var(--text); }
-/* Two pairs and the way back: same notes | other notes | reset. */
-#fretboardAuto { margin-left: var(--s-sibling); }
 #fretboardName { padding: 0 var(--s-pair); font: 600 var(--text-body)/1 var(--font-mono); color: var(--stage-text); }
 #fretboardResetStatus.busy::before { border-color: var(--stage-hint); border-top-color: var(--stage-text); }
 #fretboardResetStatus { position: absolute; top: var(--s-sibling); left: var(--s-sibling); right: var(--s-sibling); color: var(--stage-label); font-size: var(--text-data); text-align: center; pointer-events: none; }
 #fretboardWarning { position: absolute; z-index: 3; top: 50%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 48px); padding: 8px 12px; border-radius: var(--r-control); background: var(--stage); color: var(--stage-warn); font-size: var(--text-control); text-align: center; overflow-wrap: anywhere; pointer-events: none; }
 #fretboardPanel:not([data-edit-blocked]) #fretboardWarning { top: 8px; transform: translateX(-50%); }
 #fretboardWarning[data-error] { color: var(--stage-error); }
-#fretboardPanel[data-edit-blocked] :is(#fretboardSetup, #fretboardPin, #fretboardBusy, #fretboardResetStatus, #fretboardChevron),
-#fretboardPanel:not([data-editing]) :is(#fretboardSetup, #fretboardPin) { display: none; }
+#fretboardPanel[data-edit-blocked] :is(#fretboardBusy, #fretboardResetStatus, #fretboardChevron) { display: none; }
 
 #fretboardStage { opacity: 1; transform: translateY(0); transition: opacity var(--dur-panel) var(--ease-panel), transform var(--dur-panel) var(--ease-panel); }
 #fretboardPanel[data-collapsed] #fretboardStage {
@@ -1756,41 +1743,56 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
   #artifactsPanel, #artifactsContent { transition: none; }
 }
 
-/* One candidate at a time, with controls that remain inside a narrow board. */
-#fretboardPin { max-width: calc(100% - 8px); flex-wrap: wrap; }
 /* The chord's name: grows with the text, so a long name is never cut off. */
 #fretboardChordInput {
-  field-sizing: content; min-width: 7ch; max-width: 32ch; height: var(--h-control); padding: 0 8px; box-sizing: border-box;
+  field-sizing: content; min-width: 11ch; max-width: 32ch; height: 28px; padding: 0 8px; box-sizing: border-box;
   background: var(--surface-inset); border: 1px solid var(--line); border-radius: var(--r-control);
   color: var(--stage-text); font: 600 var(--text-control)/1 var(--font-ui);
 }
 #fretboardChordInput:focus { outline: none; border-color: var(--accent); }
 #fretboardChordInput:disabled { color: var(--stage-hint); }
-#fretboardChordAuto[hidden] { display: none; }
-#fretboardVoices { display: flex; align-items: center; gap: 4px; }
-#fretboardVoices[hidden] { display: none; }
-#fretboardVoiceCount { min-width: 7ch; text-align: center; color: var(--stage-text); font: 400 var(--text-data)/1 var(--font-mono); }
 
-#fretboardPin :is(#fretboardShape, #fretboardFingerReset):not(:disabled) { color: var(--stage-text); }
-
-/* One continuous toolbar. Use natural group widths; a large flex basis made
-   alternatives wrap even when all visible controls fitted on one line. */
-#fretboardControls {
-  flex: none; z-index: 2; display: flex; align-items: center; flex-wrap: nowrap; gap: 12px;
-  padding: 6px 12px; background: var(--stage); border-top: 1px solid var(--stage-line);
-  overflow-x: auto;
+/* The controls: a card floating under the fret numbers, in named groups. One row,
+   two by two when the panel is narrower than that row. */
+#fretboardControls { flex: none; z-index: 2; display: flex; justify-content: center; padding: 4px 12px 10px; background: var(--stage); }
+#fretboardPin {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 8px 12px; max-width: 100%;
+  padding: 8px 12px 10px; background: var(--panel); border: 1px solid var(--stage-line);
+  border-radius: var(--r-container); box-shadow: var(--e-float);
 }
-#fretboardPanel:not([data-editing]) #fretboardControls { border-top-color: transparent; background: transparent; }
-#fretboardSetup { display: flex; align-items: center; gap: 8px; flex: none; }
-#fretboardSetup > * { flex: none; }
-#fretboardChordField { display: flex; align-items: center; gap: 6px; border-left: 1px solid var(--stage-line); padding-left: 12px; }
-#fretboardSetup > :first-child { border-left: 0; padding-left: 0; }
-#fretboardChordLabel { color: var(--stage-label); font-size: var(--text-caption); }
-#fretboardPanel:not([data-editing]) #fretboardChordField { display: none; }
+.fb-group { display: flex; flex-direction: column; gap: 6px; }
+.fb-group + .fb-group { border-left: 1px solid var(--stage-line); padding-left: 12px; }
+.fb-head { color: var(--stage-hint); font: 600 12px/1 var(--font-ui); }
+.fb-row { display: flex; align-items: center; gap: 12px; height: 28px; }
+#fretboardChordField { gap: 4px; }
+.fb-joined, .fb-step { display: inline-flex; align-items: center; height: 28px; box-sizing: border-box; border: 1px solid var(--line-mark); border-radius: var(--r-control); }
+.fb-joined > button { height: 26px; border: 0; border-radius: 0; white-space: nowrap; }
+.fb-joined > button:not([hidden]) ~ button { border-left: 1px solid var(--stage-line); }
+.fb-joined > .icon-btn { width: 30px; }
+.fb-step > button { width: 24px; height: 26px; border: 0; }
+#fretboardPin button:disabled { opacity: .4; }
+.fb-step:not(:has(button:not(:disabled))) > span { color: var(--stage-hint); }
+#fretboardViewGroup .chk { gap: 6px; font-size: var(--text-data); }
+#fretboardVoiceCount { min-width: 11ch; text-align: center; color: var(--stage-text); font: 400 var(--text-data)/1 var(--font-mono); }
+#fretboardSuggestionLabel:has(:disabled) { color: var(--stage-hint); }
+#fretboardShapePrev svg, #fretboardShapeNext svg { transform: rotate(-90deg); }
+#fretboardPanel[data-shaping] :is(#fretboardSetup, #fretboardVoices) { display: none; }
+#fretboardPanel[data-shaping] #fretboardGripGroup { border-left: 0; padding-left: 0; }
+#fretboardPanel[data-collapsed] #fretboardControls { visibility: hidden; pointer-events: none; }
+#fretboardPanel { container-type: inline-size; }
+@container (max-width: 759px) {
+  #fretboardPin { display: grid; grid-template-columns: auto auto; justify-content: center; }
+  .fb-group + .fb-group { border-left: 0; padding-left: 0; }
+}
+@container (max-width: 439px) {
+  #fretboardPin { display: flex; }
+  .fb-head { display: none; }
+}
+
 /* The hand selector: a level row under the board, over the canvas fret numbers.
    Invisible until hovered or focused; the lane colour only tints it. */
 #fretboardHandPositions { position: absolute; inset: 0; pointer-events: none; z-index: 1; --hand-tint: color-mix(in srgb, var(--hand-hue) 14%, var(--stage)); }
-#fretboardHandPositions[hidden], #fretboardSuggestionLabel[hidden] { display: none; }
+#fretboardHandPositions[hidden] { display: none; }
 #fretboardHandPositions > button {
   position: absolute; box-sizing: border-box; height: 20px; min-width: 0; padding: 0;
   pointer-events: auto; border: 0; border-radius: 3px; background: var(--stage);
@@ -1807,23 +1809,6 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 #fretboardHandPositions > button.is-soft-limit:hover:not(:disabled) { background: color-mix(in srgb, var(--error) 28%, var(--stage)); }
 #fretboardHandPositions > button[aria-checked="true"] { background: var(--selection); color: var(--text); font-weight: 600; }
 #fretboardHandPositions > button[data-value="auto"] { font: 400 10px/20px var(--font-ui); }
-#fretboardControls #fretboardPin {
-  position: static; flex: 1 0 auto; min-width: max-content; max-width: none; flex-wrap: nowrap;
-  padding: 0; border: 0; border-radius: 0; background: transparent; gap: 12px;
-  overflow: visible;
-}
-#fretboardShapeActions, #fretboardInfluence { display: flex; align-items: center; gap: 4px; flex: none; }
-#fretboardShapeActions { flex-wrap: nowrap; }
-#fretboardInfluence { margin-left: auto; padding-left: 12px; border-left: 1px solid var(--stage-line); }
-#fretboardInfluence:not(:has(> :not([hidden]))) { display: none; }
-#fretboardShape { margin-left: 4px; }
-#fretboardShapeNotes { display: flex; align-items: center; gap: 4px; }
-#fretboardShapeNotes[hidden], #fretboardPanel[data-shaping] :is(#fretboardSetup, #fretboardInfluence) { display: none; }
-#fretboardPanel[data-shaping] #fretboardShape { color: var(--stage-text); }
-#fretboardShapePrev svg, #fretboardShapeNext svg { transform: rotate(-90deg); }
-#fretboardPanel[data-collapsed] #fretboardControls { visibility: hidden; pointer-events: none; }
-#fretboardPanel { container-type: inline-size; }
-
 :is(#repeatNavigator, #splitRepeatNavigator), #matchNavigator { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: var(--s-sibling); padding: 3px; border: 1px solid var(--line); border-radius: var(--r-compact); background: var(--surface-toolbar); }
 :is(#repeatNavigator, #splitRepeatNavigator)[hidden], #matchNavigator[hidden] { display: none; }
 :is(#repeatChangePosition, #splitRepeatChangePosition), :is(#repeatPosition, #splitRepeatPosition), #matchPosition { min-width: 7ch; text-align: center; color: var(--text); font: 400 var(--text-data)/1 var(--font-mono); }

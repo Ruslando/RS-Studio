@@ -1219,7 +1219,7 @@ class EndToEndTests(unittest.TestCase):
             for (const n of lane.notes) { n.chordName = 'Mine'; n.chordNameFor = '48,55'; }
             S.voicingRevision++; (await import('/repaint.js')).draw();
         }""")
-        expect(page.locator('#fretboardChordField')).to_be_hidden()
+        expect(page.locator('#fretboardChordInput')).to_be_disabled()
         page.wait_for_function("async () => (await import('/store.js')).S.chordLabels.length === 0")
         self.assertEqual(page.evaluate("""async () => {
             const { S } = await import('/store.js');
@@ -3665,14 +3665,14 @@ class EndToEndTests(unittest.TestCase):
         shot=Path(__file__).resolve().parents[1]/'.runs'/'custom-shape-navigation.png'
         page.locator('#fretboardPanel').screenshot(path=str(shot))
         page.locator('#fretboardShape').click()
-        expect(page.locator('#fretboardShape')).to_have_text('Assign custom grip')
+        expect(page.locator('#fretboardShape')).to_have_text('Custom grip')
         expect(page.locator('#fretboardSetup')).to_be_visible()
         self.assertEqual(page.evaluate("async () => JSON.stringify((await import('/store.js')).S.state.editLanes[0].notes)"), original)
         page.locator('#fretboardShape').click()
         pick(4,0);pick(3,5);pick(2,5)
         page.locator('#fretboardApply').click()
         expect(page.locator('#fretboardSetup')).to_be_visible()
-        expect(page.locator('#fretboardShape')).to_have_text('Assign custom grip')
+        expect(page.locator('#fretboardShape')).to_have_text('Custom grip')
         actual=page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].notes.find(n=>n.start===80&&n.pitch===45).pos")
         self.assertEqual((actual['string'],actual['fret']), (4,0))
         page.keyboard.press('Control+z')

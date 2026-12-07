@@ -561,38 +561,50 @@ if(dirty.size)later();}catch(e){}})();</script>
               <div id="splitFretDivider" class="splitter splitter--x" aria-hidden="true" hidden><svg class="splitter-dots" width="5" height="26" viewBox="0 0 5 26" fill="none"><circle cx="2.5" cy="5" r="1.4" fill="currentColor"/><circle cx="2.5" cy="13" r="1.4" fill="currentColor"/><circle cx="2.5" cy="21" r="1.4" fill="currentColor"/></svg></div>
             </div>
             <div id="fretboardControls" role="group" aria-label="Fretboard controls">
-              <div id="fretboardSetup" role="group" aria-label="Chord name">
-              <div id="fretboardChordField">
-                <span class="label" id="fretboardChordLabel">Name</span>
-                <input type="text" id="fretboardChordInput" maxlength="31" aria-labelledby="fretboardChordLabel" spellcheck="false">
-                <button type="button" id="fretboardChordAuto" class="btn btn--compact" hidden>Auto</button>
-              </div>
-              </div>
-              <button type="button" id="fretboardShowAnyway" class="btn btn--compact" hidden
-                     >Show anyway</button>
-              <!-- Fingering controls are visible only in edit mode. -->
-              <div id="fretboardPin" role="group" aria-label="Fingering" hidden>
-                <div id="fretboardShapeActions" role="group" aria-label="Shape">
-                <div id="fretboardVoices" role="group" aria-label="Notes sounding together" hidden>
-                  <button type="button" id="fretboardVoiceDown" class="icon-btn icon-btn--compact" aria-label="Lower voice" title="Lower voice (Down arrow)"><span data-ui-icon="chevronDown" aria-hidden="true"></span></button>
-                  <span id="fretboardVoiceCount" role="status" aria-live="polite">1 / 2</span>
-                  <button type="button" id="fretboardVoiceUp" class="icon-btn icon-btn--compact" aria-label="Higher voice" title="Higher voice (Up arrow)"><span data-ui-icon="chevronUp" aria-hidden="true"></span></button>
+              <!-- One card, four groups. A control that does not apply is disabled, not
+                   removed, so nothing moves between chords, modes or play and pause. -->
+              <div id="fretboardPin">
+                <div id="fretboardSetup" class="fb-group" role="group" aria-label="Chord">
+                  <span class="fb-head">Chord</span>
+                  <div class="fb-row" id="fretboardChordField">
+                    <input type="text" id="fretboardChordInput" maxlength="31" aria-label="Chord name" spellcheck="false" disabled>
+                    <button type="button" id="fretboardChordAuto" class="btn btn--compact" disabled>Auto</button>
+                  </div>
                 </div>
-                <div id="fretboardShapeNotes" role="group" aria-label="Custom shape notes" hidden>
-                  <button type="button" id="fretboardShapePrev" class="icon-btn icon-btn--compact" aria-label="Previous note" title="Previous note (Left arrow)"><span data-ui-icon="chevronUp" aria-hidden="true"></span></button>
-                  <span id="fretboardName" aria-live="polite" hidden></span>
-                  <button type="button" id="fretboardShapeNext" class="icon-btn icon-btn--compact" aria-label="Next note" title="Next note (Right arrow)"><span data-ui-icon="chevronDown" aria-hidden="true"></span></button>
+                <div id="fretboardGripGroup" class="fb-group" role="group" aria-label="Grip">
+                  <span class="fb-head" id="fretboardGripHead">Grip</span>
+                  <div class="fb-row">
+                    <div id="fretboardShapeNotes" class="fb-step" role="group" aria-label="Custom shape notes" hidden>
+                      <button type="button" id="fretboardShapePrev" class="icon-btn icon-btn--compact" aria-label="Previous note" title="Previous note (Left arrow)"><span data-ui-icon="chevronUp" aria-hidden="true"></span></button>
+                      <span id="fretboardName" aria-live="polite" hidden></span>
+                      <button type="button" id="fretboardShapeNext" class="icon-btn icon-btn--compact" aria-label="Next note" title="Next note (Right arrow)"><span data-ui-icon="chevronDown" aria-hidden="true"></span></button>
+                    </div>
+                    <div id="fretboardShapeActions" class="fb-joined">
+                      <button type="button" id="fretboardShowAnyway" class="btn btn--compact" hidden>Show anyway</button>
+                      <button type="button" id="fretboardShape" class="btn btn--compact" aria-pressed="false" disabled
+                              title="Place every note of the chord by hand">Custom grip</button>
+                      <button type="button" id="fretboardFingerReset" class="btn btn--compact" disabled>Reset fingering</button>
+                      <button type="button" id="fretboardAuto" class="icon-btn icon-btn--compact" title="Recalculate position" aria-label="Recalculate position" disabled><span data-ui-icon="return" aria-hidden="true"></span></button>
+                    </div>
+                    <button type="button" id="fretboardApply" class="btn btn--compact btn--primary" hidden>Done</button>
+                  </div>
                 </div>
-                <button type="button" id="fretboardShape" class="btn btn--compact" aria-pressed="false" hidden
-                        title="Place every note of the chord by hand">Assign custom grip</button>
-                <button type="button" id="fretboardFingerReset" class="btn btn--compact" hidden
-                       >Reset fingering</button>
-                <button type="button" id="fretboardApply" class="btn btn--compact btn--primary" hidden>Done</button>
-                <label class="chk" title="Show other grips"><input type="checkbox" id="fretboardGripsShown" checked /> Show grips</label>
+                <div id="fretboardVoices" class="fb-group" role="group" aria-label="Notes sounding together">
+                  <span class="fb-head">Voice</span>
+                  <div class="fb-row">
+                    <div class="fb-step">
+                      <button type="button" id="fretboardVoiceDown" class="icon-btn icon-btn--compact" aria-label="Lower voice" title="Lower voice (Down arrow)" disabled><span data-ui-icon="chevronDown" aria-hidden="true"></span></button>
+                      <span id="fretboardVoiceCount" role="status" aria-live="polite">1 / 1</span>
+                      <button type="button" id="fretboardVoiceUp" class="icon-btn icon-btn--compact" aria-label="Higher voice" title="Higher voice (Up arrow)" disabled><span data-ui-icon="chevronUp" aria-hidden="true"></span></button>
+                    </div>
+                  </div>
                 </div>
-                <div id="fretboardInfluence" role="group" aria-label="Override">
-                <label class="chk" id="fretboardSuggestionLabel" hidden><input type="checkbox" id="fretboardSuggestion" /> Show suggestion</label>
-                <button type="button" id="fretboardAuto" class="icon-btn icon-btn--compact" title="Recalculate position" aria-label="Recalculate position"><span data-ui-icon="return" aria-hidden="true"></span></button>
+                <div id="fretboardViewGroup" class="fb-group" role="group" aria-label="Show">
+                  <span class="fb-head">Show</span>
+                  <div class="fb-row">
+                    <label class="chk" title="Show other grips"><input type="checkbox" id="fretboardGripsShown" aria-label="Show grips" checked /> Grips</label>
+                    <label class="chk" id="fretboardSuggestionLabel"><input type="checkbox" id="fretboardSuggestion" aria-label="Show suggestion" disabled /> Suggestion</label>
+                  </div>
                 </div>
               </div>
             </div>
