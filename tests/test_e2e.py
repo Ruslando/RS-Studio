@@ -1285,6 +1285,7 @@ class EndToEndTests(unittest.TestCase):
         page.keyboard.press("Control+z")
         self.assertIsNone(page.evaluate(state)["typed"], "undone like any edit")
         # Delete gives the note back to the automatic fingering.
+        points = self.fretboard_hover_points(1.1)   # the board drawn again after the undo
         page.mouse.move(*points["note"])
         page.keyboard.press("2")
         self.assertEqual(page.evaluate(state)["typed"], 2)
