@@ -135,6 +135,8 @@ export function presetPicker({ panel, groups, selected, onPick, place }) {
       if (mine !== request) return;
       remote = { ...nothing(), tags: remote.tags, query }; status = error.message;
     }
+    // The list may be closed by now, and its presets gone with it. Opening renders again.
+    if (!panel.matches(":popover-open")) return;
     const focused = document.activeElement?.closest?.(".preset-row")?.dataset.id;
     render();
     if (focused) list.querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus();
