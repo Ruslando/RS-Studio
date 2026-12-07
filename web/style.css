@@ -511,11 +511,15 @@ body.artifact-drop-blocked, body.artifact-drop-blocked * { cursor: no-drop !impo
 .stem-row.muted .stem-name { color: var(--hint); }
 .stem-ctrls { flex-shrink: 0; }
 
-.stem-add-menu { position: fixed; min-width: 300px; z-index: var(--z-flyout); }
+.stem-add-menu { position: fixed; width: 300px; z-index: var(--z-flyout); }
 .stem-add-menu { display: flex; flex-direction: column; gap: var(--s-sibling); padding: var(--s-group); }
 .stem-add-menu.busy { flex-direction: row; align-items: center; color: var(--label); font: 400 var(--text-control)/1 var(--font-ui); }
 
-.stem-add-menu .sc-source-row { margin-top: 0; }
+/* One field a row, label left: side by side the model's name was cut off. */
+.stem-add-menu .sc-source-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-sibling) var(--s-group); margin-top: 0; }
+.stem-add-menu .sc-source-row label { display: contents; color: var(--label); font: 400 var(--text-control)/1 var(--font-ui); }
+.stem-add-menu .sc-source-row select { width: 100%; }
+.stem-add-menu .sc-go { grid-column: 1 / -1; justify-self: end; }
 .stem-add-menu .view-switch .mode { flex: 1; min-width: 0; }
 
 .stem-add-drop { margin: 0; text-align: center; justify-content: center; cursor: pointer; }

@@ -975,7 +975,12 @@ async function openAddStemMenu(anchor) {
       if (!selected || !stem) return;
       addStem(stem.id, stem.label, selected.id);
     });
-    row.append(backend, part, go);
+    const field = (text, select) => {
+      const label = document.createElement("label");
+      label.append(text, select);
+      return label;
+    };
+    row.append(field("Model", backend), field("Part", part), go);
     return row;
   };
 
@@ -1016,7 +1021,7 @@ async function openAddStemMenu(anchor) {
     sw.setAttribute("aria-label", "New audio source");
     sw.innerHTML = `
       <button type="button" class="mode ${mode === "separate" ? "active" : ""}" data-pick="separate"
-        ${available.length ? "" : "disabled title='No separation model is installed'"}>Separate from full song</button>
+        ${available.length ? "" : "disabled title='No separation model is installed'"}>Separate</button>
       <button type="button" class="mode ${mode === "upload" ? "active" : ""}" data-pick="upload">Upload my own</button>`;
     sw.querySelectorAll("[data-pick]").forEach((b) =>
       b.addEventListener("click", () => { mode = b.dataset.pick; render(); }));
