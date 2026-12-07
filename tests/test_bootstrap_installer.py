@@ -257,6 +257,16 @@ class InstallerTests(unittest.TestCase):
                           allow_local=True, probe=lambda *args: None, prepare=fake_environment)
         self.assertEqual(set(fetched), {"torch-2.0-py3-none-any.whl"})
 
+    def test_libraries_that_are_all_there_need_no_downloads(self):
+        wheels = self.destination / "downloads" / "wheels"   # made only by a download
+        def uv(arguments, *args):
+            if "--find-links" in arguments:
+                self.assertTrue(wheels.is_dir(), "uv fails on a --find-links folder that is not there")
+        with patch.object(installer, "run_uv", side_effect=uv) as run,                 patch.object(installer, "environment_python_version", return_value=self.payload["python"]):
+            installer.install_environment(self.destination, "core", self.destination / "envs" / "core", self.destination / "app",
+                                          wheels, self.payload, self.cancel, lambda *args, **detail: None)
+        run.assert_called()
+
     def test_new_release_downloads_only_changed_libraries(self):
         self.install()
         self.payload["runtimes"]["core"] = self.runtime("core.txt", {"numpy-1.0-py3-none-any.whl": b"numpy" * 40,
@@ -507,6 +517,14 @@ class InstallerTests(unittest.TestCase):
             self.assertFalse(Path(gone).exists(), gone)
         self.assertTrue(Path(new["ffmpeg_dir"]).exists(), "the same FFmpeg, still used")
         self.assertEqual((self.destination / "data/song.chart").read_text(), "my song")
+
+    def test_the_windows_program_in_the_same_folder_is_not_taken_for_the_old_launcher(self):
+        self.old_installation()
+        (self.destination / "resources").mkdir()
+        (self.destination / "resources/app.asar").write_bytes(b"window")
+        self.release("1.0.0", app="app-new")
+        self.install_kept(activate=True)
+        self.assertTrue((self.destination / "RS Studio.exe").exists())
 
     def test_offered_versions_start_at_the_first_with_the_format_guard(self):
         def published(tag, prerelease=False, draft=False):

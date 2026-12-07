@@ -655,6 +655,7 @@ def install_environment(root: Path, runtime: str, environment: Path, app: Path, 
     if environment_python_version(environment) != payload["python"]:
         run_uv(["venv", str(environment), "--python", payload["python"], "--managed-python", "--clear", "--no-project"],
                root, cancel, python_line)
+    wheels.mkdir(parents=True, exist_ok=True)   # nothing to download leaves it unmade, and uv reads it
     # uv shows no live progress here; count what it has unpacked into its cache
     # and what it has linked into the environment instead.
     required = {distribution_key(wheel["name"]) for wheel in payload["runtimes"][runtime]["wheels"]}
@@ -970,7 +971,8 @@ def collect(root: Path) -> list[str]:
     trash = root / "trash"
     shutil.rmtree(trash, ignore_errors=True)
     # The pywebview launcher of a version before 1.0, copied in by its setup; the window has its own.
-    for name in ("RS Studio.exe", "RS Studio"):
+    # In a folder that also holds the window's program, "RS Studio.exe" is the window.
+    for name in () if (root / "resources" / "app.asar").exists() else ("RS Studio.exe", "RS Studio"):
         try:
             (root / name).unlink(missing_ok=True)
         except OSError:
