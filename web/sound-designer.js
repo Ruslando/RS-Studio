@@ -376,7 +376,8 @@ function renderChain() {
       const subtitle = document.createElement("span"); subtitle.className = "sound-chain-subtitle";
       subtitle.textContent = slot === "Cabinet" ? definition.Category : slot === "Amp" ? gearInstrument(device.Key) : `${slot.at(-1)} · ${definition.Category}`;
       select.append(deviceIcon(prefix === "Amp" || prefix === "Cabinet" || prefix === "Rack" ? prefix : "Pedal"), title, subtitle);
-      select.addEventListener("click", () => { if (slot !== activeSlot) pickSlot(slot); }); card.append(select);
+      // Enter or Space (a click without a pointer) on the chosen device opens the device list.
+      select.addEventListener("click", event => { if (slot !== activeSlot) pickSlot(slot); else if (!event.detail) openGearPicker(); }); card.append(select);
       // Grip, replace and remove sit together at the row's right edge.
       const tools = document.createElement("span"); tools.className = "sound-chain-tools"; card.append(tools);
       const replace = button("", () => { if (slot !== activeSlot) pickSlot(slot); focusActiveCard(); openGearPicker(); });

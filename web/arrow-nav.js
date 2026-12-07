@@ -56,7 +56,8 @@ export function initSettingsArrows(modal) {
   // The footer floats over the page, so each part makes its own lines.
   const parts = [modal.querySelector(":scope > .dialog-header"), body, modal.querySelector(":scope > .dialog-footer")];
   const current = () => nav.querySelector(".active");
-  const lines = (root) => linesOf([...root.querySelectorAll(CONTROLS)].filter((el) => !nav.contains(el)));
+  const lines = (root, skip) => linesOf([...root.querySelectorAll(CONTROLS)]
+    .filter((el) => !nav.contains(el) && !(skip && el.closest(skip))));
   // A device in the signal chain shows its settings as soon as the arrows reach it.
   const reach = (el) => {
     el.focus();
@@ -99,9 +100,12 @@ export function initSettingsArrows(modal) {
     // A dialog or the open list of pitches floats over the page and is walked on its own.
     const over = el.closest(".tuning-pitch-picker");
     const areas = over ? [over] : pop ? [...pop.querySelectorAll(":scope > .dialog-header, :scope > .dialog-body")] : parts;
-    const all = areas.flatMap(lines), y = all.findIndex((line) => line.includes(el));
+    const [dx, dy] = step;
+    // The signal chain and the device beside it are two columns: up and down stay in their own.
+    const beside = dy && (el.closest("#soundChain") ? ".sound-rig-detail" : el.closest(".sound-rig-detail") && "#soundChain");
+    const all = areas.flatMap((area) => lines(area, beside)), y = all.findIndex((line) => line.includes(el));
     if (y < 0) { if (!pop) current().focus(); return; }
-    const [dx, dy] = step, x = all[y].indexOf(el);
+    const x = all[y].indexOf(el);
     if (dy) { if (all[y + dy]) land(all[y + dy], el); }
     else if (all[y][x + dx]) reach(all[y][x + dx]);
     else if (dx < 0 && !pop && !over) current().focus();
