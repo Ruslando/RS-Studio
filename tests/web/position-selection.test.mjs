@@ -153,3 +153,11 @@ const plan = (lane, selection, source, shape, maxFret = 22) => {
 }
 
 console.log('shared positions: exact pitches, effects, atomicity, Guided defaults, links and reset passed');
+
+// A finger typed on one marked chord goes to the same voice of every other one.
+const { sharedVoices, positionSelection: marked } = await import('../../web/position-selection.js');
+const chords = [0, 2].flatMap(start => [64, 59].map(pitch => ({ id: `${start}-${pitch}`, start, end: start + 1, pitch })));
+const both = marked({ notes: chords }, new Set(chords));
+assert.deepEqual(sharedVoices(both, chords[0]).map(n => n.id), ['0-64', '2-64']);
+assert.deepEqual(sharedVoices(marked({ notes: chords }, new Set(chords.slice(0, 2))), chords[1]), [chords[1]],
+  'one chord keeps the finger on its own note');

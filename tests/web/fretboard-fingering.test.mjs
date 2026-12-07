@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { matchKey } from '../../web/keymap.js';
+import { positionEditTargets } from '../../web/position-selection.js';
 
 // Exercise the board's actual keyboard handler without its canvas/audio setup.
 const source = readFileSync(new URL('../../web/fretboard.js', import.meta.url), 'utf8');
@@ -8,9 +9,10 @@ const functions = ['typeFinger', 'resetGripFingers'].map(name => {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0);
   return source.slice(start, source.indexOf('\n}', start) + 2);
-}).join('\n');
+}).join('\n') + '\n' + source.match(/const fingerTargets = [\s\S]+?;\r?\n/)[0];
 const create = new Function('deps', `const { visible, boardEditable, noteDrag, boardHover, board,
-  draftNoteFinger, settleFingerDraft, gripsFor, currentLane, focusGrip, laneSpec, matchKey } = deps;
+  draftNoteFinger, settleFingerDraft, gripsFor, currentLane, focusGrip, laneSpec, matchKey,
+  positionEditTargets, selectedPositions } = deps;
   ${functions}
   return { typeFinger, resetGripFingers };`);
 
@@ -21,6 +23,7 @@ function fixture(overrides = {}) {
   const deps = { matchKey, visible: true, boardEditable: () => true, noteDrag: null,
     boardHover: { mark }, board, currentLane: () => ({}), laneSpec: () => ({}),
     gripsFor: () => ({ voiced: positions }), focusGrip: () => board,
+    positionEditTargets, selectedPositions: () => ({ multiple: false }),
     draftNoteFinger(original, note, finger, voiced) {
       assert.equal(voiced, positions, 'use current positions for slide finger propagation');
       if (!original.has(note)) original.set(note, note.finger ?? null);
@@ -78,5 +81,11 @@ for (const property of [{ fret: 0 }, { dead: true }]) {
   assert.equal(f.note.finger, undefined);
   assert.equal(f.other.finger, undefined);
   assert.equal(f.commits.length, 3, 'resetting the whole chord is one edit');
+}
+{
+  const far = { finger: 2 };
+  const f = fixture({ selectedPositions: () => ({ multiple: true, columns: [{ notes: [far] }] }) });
+  f.resetGripFingers();
+  assert.equal(far.finger, undefined, 'reset covers every marked occurrence');
 }
 console.log('Hovered fretboard notes accept direct finger keys and reset in one edit');

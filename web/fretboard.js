@@ -512,12 +512,16 @@ function typeFinger(e) {
   return true;
 }
 
-// The grip on the board back to the engine's fingers, in one undo step.
+// What "Reset fingering" covers: the grip on the board, or every marked occurrence.
+const fingerTargets = (lane, s, group) => [...positionEditTargets(group,
+  (focusGrip(lane, s)?.marks || []).flatMap(m => m.note ? [m.note] : []))];
+
+// Those notes back to the engine's fingers, in one undo step.
 function resetGripFingers() {
   if (!boardEditable()) return;
-  const original = new Map(), positions = gripsFor(currentLane())?.voiced;
-  for (const m of focusGrip(currentLane(), laneSpec(currentLane()))?.marks || [])
-    if (m.note && m.note.finger != null) draftNoteFinger(original, m.note, null, positions);
+  const lane = currentLane(), original = new Map(), positions = gripsFor(lane)?.voiced;
+  for (const note of fingerTargets(lane, laneSpec(lane), selectedPositions(lane)))
+    if (note.finger != null) draftNoteFinger(original, note, null, positions);
   settleFingerDraft(original, true);
 }
 
@@ -1476,7 +1480,7 @@ function drawBundle(s, lane, held, chord, placing, unplayable = false) {
     : group?.error || "Place every note of the chord by hand";
   const reset = $("fretboardFingerReset");
   reset.hidden = !!shaping;
-  reset.disabled = !live || unplayable || !(focusGrip(lane, s)?.marks || []).some((m) => m.note?.finger != null);
+  reset.disabled = !live || unplayable || !fingerTargets(lane, s, group).some(note => note.finger != null);
   fretboardApply.hidden = !shaping;
   fretboardApply.disabled = !shaping || shaping.picked.size !== shaping.notes.length || !shaping.preview?.hand
     || (group?.multiple && !sharedShapeAllowed(lane, shaping.notes, shaping.picked));

@@ -5,7 +5,7 @@ import { columnOf } from "./column-context.js";
 export { columnOf };
 
 import { configureEditHistory, snapshotEdit, commit, commitStructure, undo, redo, updateUndoButtons } from "./edit-history.js";
-import { applySharedPositionPlan, mapPositionShape, positionSelection, resetSharedPositions, sharedPositionPlan } from "./position-selection.js";
+import { applySharedPositionPlan, mapPositionShape, positionSelection, resetSharedPositions, sharedPositionPlan, sharedVoices } from "./position-selection.js";
 import { isTablatureLane } from "./layer-role.js";
 // Note editing: undo/redo across all edit lanes, clipboard (incl. paste-as-reference),
 // the per-note effects (bend / harmonic / articulations / slide), the fingering
@@ -782,7 +782,8 @@ export function applyColumnAlternative(colNotes, choice, influence = null) {
 // THE PLAYER'S OWN FINGER: 0 the thumb, 1-4 index to pinky, null back to
 // the engine's. Taken as typed — the board and the exports show it even where no hand
 // could hold it, which is the player's call. Fretted slide chains share the edit
-// in either direction. Moves no note; a chosen index anchors the hand at its fret.
+// in either direction, and so do all marked occurrences of the note or chord.
+// Moves no note; a chosen index anchors the hand at its fret.
 //
 // Typed as a draft: shown at once, one undo step when it is kept, gone when it is not.
 // `original` is the draft's memory, Map(note -> finger before it).
@@ -791,7 +792,8 @@ const putFinger = (note, finger) => { if (finger == null) delete note.finger; el
 export function draftNoteFinger(original, note, finger, positions = null) {
   const lane = laneOf(note);
   if (!canEditLane(lane)) return;
-  const group = slideFingerGroup(lane.notes, note, n => positions ? positions.get(n) : n.pos);
+  const group = new Set(sharedVoices(positionSelection(lane, S.selection), note)
+    .flatMap(each => slideFingerGroup(lane.notes, each, n => positions ? positions.get(n) : n.pos)));
   let changed = false;
   for (const member of group) {
     if ((member.finger ?? null) === finger) continue;

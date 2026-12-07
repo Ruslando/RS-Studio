@@ -46,7 +46,7 @@ try {
     './voicing.js': { chordColumns, slideFingerGroup }, './tracing.js': { clearMatches: noop },
     './repaint.js': { draw: noop }, './save-state.js': { refreshSaveState: noop }, './tablature.js': { refreshTabIfOpen: noop },
     './ids.js': { nid: () => `hand${++uid}` }, './notify.js': { toast: noop },
-  }, { './util.js': true });
+  }, { './util.js': true, './position-selection.js': true });
   const draft = new Map(); edit.draftNoteFinger(draft, lane.notes[1], 3); edit.settleFingerDraft(draft, true);
   assert.deepEqual(lane.notes.map(n => n.finger), [3, 3], 'a finger entered in the later occurrence mirrors backwards');
   assert.equal(S.undoStack.length, 1);

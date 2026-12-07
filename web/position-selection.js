@@ -12,6 +12,14 @@ export function positionEditTargets(group, focusedNotes = []) {
   return new Set(group.multiple ? group.columns.flatMap(c => c.notes) : focusedNotes);
 }
 
+// The same voice as `note` in every occurrence a batch edit covers.
+export function sharedVoices(group, note) {
+  const source = group.multiple && !group.error && group.voices.find(notes => notes.includes(note));
+  if (!source) return [note];
+  const index = ordered(source).indexOf(note);
+  return group.voices.map(notes => ordered(notes)[index]);
+}
+
 // Batch edits contain either standalone single notes or complete chords.
 // Chord voices cannot be treated as standalone notes in this mode.
 export function positionSelection(lane, selection) {
