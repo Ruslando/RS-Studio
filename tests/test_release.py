@@ -57,7 +57,7 @@ class ReleaseTests(unittest.TestCase):
                     patch.object(release.shutil, "which", return_value="gh"), \
                     patch.object(release, "run", side_effect=lambda *cmd, **kw: branch if cmd[:2] == ("git", "rev-parse") else ""):
                 key.is_file.return_value = True
-                args = SimpleNamespace(version="0.5.0-rc.2", prerelease=preview, dry_run=False)
+                args = SimpleNamespace(version="0.5.0-rc.6", prerelease=preview, dry_run=False)
                 if allowed:
                     self.assertEqual(release.check(args), branch)
                 else:

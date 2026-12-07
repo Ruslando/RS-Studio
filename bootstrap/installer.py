@@ -49,10 +49,10 @@ PYPI = "https://pypi.org/simple"
 CUDA_DRIVER_MIN = (528, 33)
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-# The oldest version the launcher offers: the first made for the Electron window. The 0.x
+# The oldest version the launcher offers: the first made for the Electron window. Earlier
 # releases stay with the old setup. It also knows the project format, so it asks before
 # saving over a project from a newer version instead of losing what it lacks.
-FIRST_VERSION = "1.0.0-alpha"
+FIRST_VERSION = "0.5.0-rc.6"
 
 
 class InstallError(Exception):

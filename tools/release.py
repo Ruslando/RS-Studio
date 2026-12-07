@@ -91,6 +91,10 @@ def check(args) -> str:
     if parsed.is_devrelease and not args.prerelease:
         raise SystemExit("Development builds must use --preview or --prerelease.")
     check_version_metadata()
+    sys.path.insert(0, str(ROOT / "bootstrap"))
+    from installer import FIRST_VERSION
+    if parsed < Version(FIRST_VERSION):
+        raise SystemExit(f"The setup installs nothing below {FIRST_VERSION} (FIRST_VERSION in bootstrap/installer.py).")
     branch = run("git", "rev-parse", "--abbrev-ref", "HEAD", capture=True)
     if branch != "main" and not (args.prerelease and branch == "release-candidate"):
         raise SystemExit("Releases are made from main; previews may also use release-candidate.")
