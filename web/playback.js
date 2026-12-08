@@ -161,7 +161,7 @@ const audibleLanes = () => editLanes().filter((lane) => (!focus || focus.lanes.i
 let zone = null;   // () => { t0, t1 } | null
 export function setPlaybackZone(next) { zone = next; regionLoop.reset(); }
 export function playbackZone() { return zone?.() || null; }
-const loopRange = () => playbackZone() ? null : S.detectRegion || null;
+const loopRange = () => playbackZone() || S.loopOff ? null : S.detectRegion || null;
 const playbackEnd = () => Math.min(playbackZone()?.t1 ?? Infinity, regionLoop.end(loopRange()));
 
 function laneSynth(lane) {
@@ -798,6 +798,11 @@ export function init_playback() {
     if (next !== null) { seekPlayback(next); audio.play().catch(() => {}); }
   });
   playBtn.addEventListener("click", async () => { await ensureTone(); togglePlay(); });
+  $("loopToggle").addEventListener("click", () => {
+    S.loopOff = !S.loopOff;
+    $("loopToggle").setAttribute("aria-pressed", String(!S.loopOff));
+    regionLoop.reset();
+  });
   audio.addEventListener("play", () => {
     clockArmed = true; armSong = audio.currentTime;
     regionLoop.reset(); updateRegionLoop();

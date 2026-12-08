@@ -79,6 +79,20 @@ export function gridAt(t) {
   return cur;
 }
 
+// The bar in force at t, counted as the stage numbers its bar lines (draw.js
+// drawBarNumbers): from the grid's start, each tempo marker starting a new bar.
+// 0 in the lead-in before the grid.
+export function barNumberAt(t, segments = gridSegments()) {
+  let bar = 0;
+  for (let i = 0; i < segments.length && segments[i].t <= t + 1e-3; i++) {
+    const seg = segments[i], length = segBarSec(seg);
+    if (!(length > 0)) continue;
+    const end = segments[i + 1]?.t ?? Infinity;
+    bar += Math.min(Math.ceil((end - 1e-6 - seg.t) / length), Math.floor((t + 1e-3 - seg.t) / length) + 1);
+  }
+  return bar;
+}
+
 // segBeatSec/segBarSec live in bars.js — pure arithmetic the voicing worker and the
 // corpus tests need without the DOM this module reaches for. Re-exported so every
 // caller keeps importing the grid from the grid.

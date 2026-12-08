@@ -1017,6 +1017,87 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#folderExports")).to_have_text("C:/My exports")
         page.screenshot(path=".runs/folder-settings.png")
 
+    def test_top_bar_follows_the_playhead_and_opens_what_it_shows(self):
+        page = self.page
+        self.open_reference_project()
+        page.set_viewport_size({"width": 1440, "height": 900})
+        for cell, text in (("Bar", "1"), ("Bpm", "120"), ("Sig", "4/4"), ("Grid", "1/8"), ("Section", "–")):
+            expect(page.locator(f"#pb{cell} b")).to_have_text(text)
+        expect(page.locator("#pbTimeLabel")).to_have_text("00:00.000")
+        expect(page.locator("#pbPhrase")).to_be_disabled()   # no phrases yet
+        page.evaluate("""async () => {
+            const { S } = await import('/store.js');
+            S.state.sectionMarkers.unshift({ id: 'verse', t: 8, sectionType: 'verse', text: 'Verse', custom: true });
+            const lane = S.state.editLanes[0];
+            lane.phraseBoundaries = [{ id: 'riff', t: 8, name: 'riffA' }];
+            // A tempo marker inside a bar starts a new one, and bar times left from a score import do not count.
+            S.state.tempoMap = [{ t: 5, bpm: 120, tsNum: 4, tsDen: 4, subdiv: 2 }];
+            S.state.scoreBars = [{ seconds: 0 }, { seconds: 1 }];
+            (await import('/section-markers.js')).sectionMarkersChanged();
+        }""")
+        page.locator("#pbTimeLabel").dblclick()
+        page.fill("#pbTimeInput", "00:09")
+        page.keyboard.press("Enter")
+        expect(page.locator("#pbTimeLabel")).to_have_text("00:09.000")
+        expect(page.locator("#pbBar b")).to_have_text("6")
+        expect(page.locator("#pbSection b")).to_have_text("Verse")
+        expect(page.locator("#pbPhrase b")).to_have_text("riffA")
+        listed = page.locator('.ctxmenu[data-origin="playbar"]')
+        page.click("#pbSection")
+        expect(listed.locator(".ctxmenu-item")).to_have_count(2)   # Verse, and the project's End
+        page.click("#pbSection")
+        expect(listed).to_be_hidden()   # pressed again
+        page.click("#pbSection")
+        page.click("#pbBpm")            # one view at a time
+        expect(listed).to_be_hidden()
+        expect(page.locator("#markerPop")).to_be_visible()
+        page.click("#pbPhrase")
+        expect(page.locator("#markerPop")).to_be_hidden()
+        expect(listed.locator(".ctxmenu-item")).to_have_text(["riffA00:08"])
+        listed.locator(".ctxmenu-item").click()
+        expect(page.locator("#pbTimeLabel")).to_have_text("00:08.000")
+        expect(listed).to_be_hidden()
+        page.click("#pbBpm")
+        page.click("#pbBpm")
+        expect(page.locator("#markerPop")).to_be_hidden()
+        page.click("#pbBpm")
+        page.click("#pbSig")            # the other field, not closed
+        expect(page.locator("#markerTsNum")).to_be_visible()
+        expect(page.locator("#markerBpm")).to_be_hidden()
+        page.click("#markerPopClose")
+        parts = ("bpm", "ts", "subdiv", "time")
+        for cell, only in (("#pbBpm", "bpm"), ("#pbSig", "ts"), ("#pbGrid", "subdiv")):
+            page.click(cell)
+            for part in parts:
+                field = page.locator(f'#markerPop label[data-part="{part}"]').first
+                expect(field).to_be_visible() if part == only else expect(field).to_be_hidden()
+            page.click("#markerPopClose")
+        page.evaluate("async () => (await import('/markers.js')).openFirstMarkerPop()")
+        for part in parts:   # the flag itself still opens everything
+            expect(page.locator(f'#markerPop label[data-part="{part}"]').first).to_be_visible()
+        page.click("#markerPopClose")
+
+        # Loop off plays through a marked range; on, it comes back to its start.
+        def play_from_the_start_of_the_range():
+            page.evaluate("""async () => {
+                (await import('/store.js')).S.detectRegion = { t0: 9, t1: 9.6 };
+                (await import('/playback.js')).seekPlayback(9);
+            }""")
+            page.click("#play")
+            page.wait_for_timeout(1500)
+            page.click("#play")
+            return page.evaluate("async () => (await import('/playback.js')).playbackTime()")
+
+        self.assertLess(play_from_the_start_of_the_range(), 9.7)
+        page.click("#loopToggle")
+        expect(page.locator("#loopToggle")).to_have_attribute("aria-pressed", "false")
+        self.assertGreater(play_from_the_start_of_the_range(), 9.9)
+
+        for width in (1200, 1000, 720):   # narrower windows keep every field
+            page.set_viewport_size({"width": width, "height": 700})
+            for shown in ("#pbGrid", "#pbSig", "#pbBpm", "#metroToggle", "#artifactsToggle", "#play"):
+                expect(page.locator(shown)).to_be_in_viewport(ratio=1)
+
     def desktop_calls(self):
         return self.page.evaluate("() => window.desktopCalls")
 

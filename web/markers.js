@@ -284,7 +284,9 @@ export function drawMinimapMarkers(at, mmctx = minimapCtx) {
   }
 }
 
-export function openMarkerPop(clientX, clientY, seg, timing = S.state.liveTiming || SONG) {
+// `only` ("bpm", "ts" or "subdiv"): the top bar asks for one field of the marker.
+export function openMarkerPop(clientX, clientY, seg, timing = S.state.liveTiming || SONG, only = "") {
+  if (only) markerPop.dataset.only = only; else delete markerPop.dataset.only;
   endPopEdit();   // opening a popover starts a session, so close whichever was open
   editTiming = timing;
   editSeg = seg;

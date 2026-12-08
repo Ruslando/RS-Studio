@@ -256,6 +256,9 @@ function normalizedMarkers() {
   return normalizedCache;
 }
 
+// Every section, in song order, for the top bar's readout and list.
+export const sectionList = () => normalizedMarkers().list.map((marker) => ({ t: marker.t, name: markerText(marker) }));
+
 const activeSectionLane = () => (S.state?.editLanes || []).find((lane) => lane.active) || S.state?.editLanes?.[0] || null;
 
 function drawSectionMarkers() {

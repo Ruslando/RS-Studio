@@ -16,7 +16,7 @@ export function restrictContextMenuTo(action = null) {
 }
 
 export function hideNoteMenu({ scroll = false } = {}) {
-  if (scroll && noteMenuEl?.dataset.origin === "artifact") return;
+  if (scroll && ["artifact", "playbar"].includes(noteMenuEl?.dataset.origin)) return;
   if (noteMenuEl) noteMenuEl.hidden = true;
 }
 

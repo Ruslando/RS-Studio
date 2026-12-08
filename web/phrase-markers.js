@@ -158,6 +158,10 @@ export function phraseLabel(boundary, fallback = "Phrase") {
   return `${boundary.name || fallback}${boundary.solo ? " · Solo" : ""}`;
 }
 
+// The active layer's phrases, in song order, for the top bar's readout and list.
+export const phraseList = () => [...(activePhraseLane()?.phraseBoundaries || [])]
+  .sort((a, b) => a.t - b.t).map((boundary) => ({ t: boundary.t, name: phraseLabel(boundary) }));
+
 export function snapPhraseTime(value) {
   const duration = Number(S.state?.duration) || Number(S.state?.scoreDuration) || Infinity;
   const time = Math.max(0, Math.min(duration, Number(value) || 0));

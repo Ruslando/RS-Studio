@@ -39,6 +39,7 @@ export const S = {
   clipboardSrc: [],  // the live source note objects copied (so they can become instance 1)
   drag: null,
   marquee: null,
+  loopOff: false,      // the top bar's Loop button: play through the range instead
   detectRegion: null,  // { t0, t1 } Alt-dragged range for looping and Detect
   hoverNote: null,
   rulerHover: null,  // pitch under the cursor on the pitch ruler (click to audition)

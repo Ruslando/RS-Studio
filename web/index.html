@@ -267,17 +267,24 @@ if(dirty.size)later();}catch(e){}})();</script>
       </div>
     </nav>
 
+    <div id="projTabs">
+      <div class="proj-title" id="projTab" hidden>
+        <span class="pt-name" id="projTabName"></span>
+        <span class="pt-dot" id="projDirtyDot" title="Unsaved changes" hidden></span>
+      </div>
+    </div>
     <span id="status"></span>
   </div>
 
 
-        <span class="sep-v" aria-hidden="true"></span>
-        <div class="group transport-cluster">
-          <button id="previousMarker" class="icon-btn icon-btn--compact" aria-label="Previous marker" title="Previous marker (Ctrl+←)" disabled><span data-ui-icon="previousMarker" aria-hidden="true"></span></button>
-          <button id="play" class="icon-btn icon-btn--compact play-btn" aria-label="Play / pause" title="Play / pause (Space)"><span data-ui-icon="play" aria-hidden="true"></span></button>
-          <button id="nextMarker" class="icon-btn icon-btn--compact" aria-label="Next marker" title="Next marker (Ctrl+→)" disabled><span data-ui-icon="nextMarker" aria-hidden="true"></span></button>
-          <span id="time" class="ro" hidden>0:00 / 0:00</span>
-          <select id="speed" class="speed-chip" title="Playback speed">
+        <div id="playbar" role="group" aria-label="Playback and position">
+          <div class="pb-cell pb-tight">
+            <button id="previousMarker" class="icon-btn icon-btn--compact" aria-label="Previous marker" title="Previous marker (Ctrl+←)" disabled><span data-ui-icon="previousMarker" aria-hidden="true"></span></button>
+            <button id="play" class="icon-btn icon-btn--compact play-btn" aria-label="Play / pause" title="Play / pause (Space)"><span data-ui-icon="play" aria-hidden="true"></span></button>
+            <button id="nextMarker" class="icon-btn icon-btn--compact" aria-label="Next marker" title="Next marker (Ctrl+→)" disabled><span data-ui-icon="nextMarker" aria-hidden="true"></span></button>
+          </div>
+          <div class="pb-cell pb-tight">
+            <select id="speed" class="speed-chip" title="Playback speed">
             <option value="0.25">0.25×</option>
             <option value="0.5">0.5×</option>
             <option value="0.75">0.75×</option>
@@ -285,21 +292,25 @@ if(dirty.size)later();}catch(e){}})();</script>
             <option value="1.25">1.25×</option>
             <option value="1.5">1.5×</option>
           </select>
-          <label id="metroToggle" class="metro-toggle metro-toggle--compact" title="Metronome">
+          </div>
+          <button type="button" class="pb-cell pb-name" id="pbSection" disabled><i aria-hidden="true"></i><b></b></button>
+          <button type="button" class="pb-cell pb-name" id="pbPhrase" disabled><i aria-hidden="true"></i><b></b></button>
+          <div class="pb-cell" id="pbBar"><span class="pb-key">Bar</span><b></b></div>
+          <div class="pb-cell" id="pbTime"><span class="pb-key">Time</span><span id="pbClock"><button type="button" id="pbTimeLabel" class="pb-time" title="Double-click to enter a time">00:00.000</button><input id="pbTimeInput" class="pb-time" type="text" aria-label="Seek to time" placeholder="mm:ss" spellcheck="false" autocomplete="off" hidden /></span></div>
+          <button type="button" class="pb-cell" id="pbBpm" title="Tempo marker at the playhead"><span class="pb-key">BPM</span><b></b></button>
+          <button type="button" class="pb-cell" id="pbSig" title="Tempo marker at the playhead"><span class="pb-key">Sig</span><b></b><span class="pb-chevron" data-ui-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span></button>
+          <button type="button" class="pb-cell" id="pbGrid" title="Tempo marker at the playhead"><span class="pb-key">Grid</span><b></b><span class="pb-chevron" data-ui-icon="chevronDown" data-icon-size="12" aria-hidden="true"></span></button>
+          <div class="pb-cell pb-tight">
+            <button type="button" id="loopToggle" class="icon-btn icon-btn--compact" aria-pressed="true" aria-label="Loop" title="Loop the marked range"><span data-ui-icon="loop" aria-hidden="true"></span></button>
+            <label id="metroToggle" class="metro-toggle metro-toggle--compact" title="Metronome">
             <input type="checkbox" id="metro" class="metro-input" aria-label="Metronome" />
             <span data-ui-icon="metronome" aria-hidden="true"></span>
           </label>
-          <!-- The overview is the scrubber now; this linear slider stays for its
-               progress plumbing but is hidden. -->
+          </div>
+          <span id="time" class="ro" hidden>0:00 / 0:00</span>
           <input type="range" id="seek" min="0" max="1000" value="0" hidden />
         </div>
-        <div id="projTabs">
-      <div class="proj-title" id="projTab" hidden>
-        <span class="pt-name" id="projTabName"></span>
-        <span class="pt-dot" id="projDirtyDot" title="Unsaved changes" hidden></span>
-      </div>
-    </div>
-<span class="sep-v"></span><div class="group workspace-controls"><button type="button" class="icon-btn" id="findRepeatsBtn"
+<div class="group workspace-controls"><button type="button" class="icon-btn" id="findRepeatsBtn"
                   title="Compare repeated passages" aria-label="Compare view" aria-pressed="false">
             <span data-ui-icon="compare" aria-hidden="true"></span>
           </button><button type="button" class="icon-btn" id="sidebarToggle" data-panel-toggle="sidebar" aria-expanded="true"
@@ -706,14 +717,14 @@ if(dirty.size)later();}catch(e){}})();</script>
     </div>
     <div class="dp-body">
       <div class="pop-pair">
-        <label class="field-group block">Tempo
+        <label class="field-group block" data-part="bpm">Tempo
           <span class="tempo-input-group">
             <span class="pop-field"><input type="number" id="markerBpm" min="20" max="320" step="any" /><span class="pop-unit">BPM</span></span>
             <button id="tap" type="button" class="icon-btn" title="Tap tempo" aria-label="Tap tempo"><span data-ui-icon="tap" aria-hidden="true"></span></button>
           </span>
           <button type="button" class="field-revert" data-revert="bpm" aria-label="Revert" hidden><span data-ui-icon="return" aria-hidden="true"></span></button>
         </label>
-        <label class="field-group block">Time signature
+        <label class="field-group block" data-part="ts">Time signature
           <div class="sp-row">
             <input type="number" id="markerTsNum" min="1" max="32" step="1" />
             <span class="sp-slash">/</span>
@@ -722,8 +733,8 @@ if(dirty.size)later();}catch(e){}})();</script>
           <button type="button" class="field-revert" data-revert="ts" aria-label="Revert" hidden><span data-ui-icon="return" aria-hidden="true"></span></button>
         </label>
       </div>
-      <output id="tapInfo" class="tap-tempo-readout" aria-live="polite" hidden></output>
-      <label class="field-group block">Grid division
+      <output id="tapInfo" data-part="bpm" class="tap-tempo-readout" aria-live="polite" hidden></output>
+      <label class="field-group block" data-part="subdiv">Grid division
         <select id="markerSubdiv">
           <option value="1">1/4 (beat)</option>
           <option value="2">1/8</option>
@@ -735,10 +746,10 @@ if(dirty.size)later();}catch(e){}})();</script>
         </select>
           <button type="button" class="field-revert" data-revert="subdiv" aria-label="Revert" hidden><span data-ui-icon="return" aria-hidden="true"></span></button>
       </label>
-      <label class="field-group block" id="markerSubdivCustomWrap" hidden>Custom (per beat)
+      <label class="field-group block" id="markerSubdivCustomWrap" data-part="subdiv" hidden>Custom (per beat)
         <input type="number" id="markerSubdivCustom" min="1" max="64" step="1" value="2" />
       </label>
-      <label class="field-group block">Position
+      <label class="field-group block" data-part="time">Position
         <span class="pop-field"><input type="number" id="markerTime" min="0" step="0.01" /><span class="pop-unit">s</span></span>
           <button type="button" class="field-revert" data-revert="time" aria-label="Revert" hidden><span data-ui-icon="return" aria-hidden="true"></span></button>
       </label>

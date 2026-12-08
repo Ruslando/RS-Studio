@@ -35,6 +35,7 @@ import { edgeOf } from "./interaction.js";
 import { hoveredStageNote, localXY, pickNote, pickNoteEdge } from "./stage-hit-test.js";
 import { activeLane, canEditLane, laneOf } from "./lanes.js";
 import { auditionNote, playbackTime, transportPlaying } from "./playback.js";
+import { syncPlayBar } from "./play-bar.js";
 import { drawReferences, refBadgeAt, refBoxEdgeAt, refEdgeCursor, refLockAt } from "./references.js";
 import { motifGroups, motifName } from "./motifs.js";
 import { shapeGroups, shapeLabel, shapeLabelAt } from "./shapes.js";
@@ -817,6 +818,7 @@ function paintNoteBody(n, { x, y, w, rowH, curve, active, glow, laneAlpha, motio
 // The frame itself. Registered with repaint.js at boot; everything else asks for
 // a paint through draw()/drawNow() there and never imports this module.
 function paintFrame({ panels = true } = {}) {
+  syncPlayBar(playbackTime());
   renderRepeatNavigator();
   if (panels) renderArtifacts();
   beginNoteMotionFrame(S.state, S.drag);

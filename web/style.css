@@ -345,7 +345,41 @@ main { flex: 1; min-height: 0; overflow: hidden; background: var(--workspace-gro
 .group { display: flex; gap: var(--s-sibling); align-items: center; }
 .sep-v { width: 1px; height: var(--h-compact); flex-shrink: 0; background: var(--line); }
 
-.transport-cluster { gap: var(--s-sibling); }
+/* The top bar: files left, one field for playback and position in the middle, view switches right. */
+#transport.toolbar { display: grid; grid-template-columns: minmax(120px, 1fr) auto minmax(max-content, 1fr); gap: var(--s-row); }
+#transport > #appbar { grid-column: 1; gap: var(--s-row); }
+#appbar > #projTabs { justify-content: flex-start; }
+@media (max-width: 1100px) { #appbar > #projTabs { display: none; } }   /* no room for more than a stub */
+#transport > .workspace-controls { grid-column: 3; grid-row: 1; justify-self: end; }
+#playbar { grid-column: 2; width: max-content; display: flex; align-items: stretch; height: 36px; background: var(--surface-inset); border: 1px solid var(--line); border-radius: var(--r-control); }
+.pb-cell { position: relative; display: flex; align-items: center; gap: var(--s-sibling); padding: 0 10px; }
+.pb-cell + .pb-cell::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 1px; background: var(--line); }
+button.pb-cell { height: auto; min-height: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+button.pb-cell:hover:not(:disabled) { background: var(--control-hover); }
+.pb-tight { gap: var(--s-pair); padding: 0 var(--s-pair); }
+.pb-key, .pb-chevron { color: var(--hint); font: 400 var(--text-caption)/1.2 var(--font-ui); }
+.pb-chevron { display: flex; }
+.pb-cell b { color: var(--text); font: 500 var(--text-data)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: left; }
+#pbBar b { min-width: 3ch; }
+/* A fixed width, so the bar holds still while the playhead moves from one name to the next. */
+.pb-name b { width: 56px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-ui); }
+.pb-name i { flex: none; width: 3px; height: 14px; background: var(--stage-section); }
+#pbPhrase i { background: var(--stage-phrase); }
+.pb-time { height: auto; min-height: 0; width: 10ch; padding: 0; border: 0; border-radius: var(--r-compact); background: transparent; box-shadow: none; color: var(--text); font: 500 var(--text-data)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; text-align: left; }
+input.pb-time { background: var(--control); }
+#pbClock { display: flex; }
+.pb-tight-fit .pb-cell { gap: var(--s-pair); padding: 0 5px; }
+.pb-tight-fit .pb-tight { padding: 0 1px; }
+.pb-tight-fit .pb-chevron { display: none; }
+.pb-tight-fit .pb-name b { width: 44px; }
+.pb-bare :is(#pbTime, #pbSig, #pbGrid) .pb-key { display: none; }
+#transport.pb-own-row > #playbar { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+#markerPop[data-only="bpm"] [data-part]:not([data-part="bpm"]),
+#markerPop[data-only="ts"] [data-part]:not([data-part="ts"]),
+#markerPop[data-only="subdiv"] [data-part]:not([data-part="subdiv"]),
+#markerPop[data-only] #markerDelete { display: none !important; }
+#markerPop[data-only] .pop-pair { display: block; }
+#titlebar .proj-title { position: absolute; left: 50%; transform: translateX(-50%); max-width: 40%; color: var(--titlebar-fg); font: 500 var(--text-control)/1 var(--font-ui); }
 
 #time {
   width: 15ch; flex: 0 0 15ch; text-align: center;
@@ -1099,6 +1133,8 @@ button.keymap-hold[aria-pressed="true"], button.keymap-hold[aria-pressed="true"]
   position: fixed; z-index: var(--z-context); min-width: 172px;
 
 }
+.ctxmenu[data-origin="playbar"] { max-height: min(420px, 60vh); overflow-y: auto; }   /* a long song has many phrases */
+.ctxmenu[data-origin="playbar"] .ctxmenu-item { flex: none; }
 body.tour-active .ctxmenu:not([hidden]) { z-index: var(--z-tour-menu); }
 .ctxmenu-label {
   padding: var(--s-sibling) var(--s-row) var(--s-pair); color: var(--hint);
