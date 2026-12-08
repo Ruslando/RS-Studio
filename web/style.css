@@ -754,6 +754,12 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
 .sp-note { color: var(--label); font: 400 var(--text-body)/1.5 var(--font-ui); margin: 0; }
 
 .sp-note[hidden] { display: none; }
+#spGeneral > .sound-section { margin-bottom: var(--s-row); }
+#spGeneral .folder-setting:last-child { margin-bottom: 0; }
+#spGeneral .preview-setting > legend::after { display: none; }   /* the section's own rule is enough */
+.folder-setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-pair) var(--s-sibling); margin-bottom: var(--s-row); }
+.folder-setting > span { grid-column: 1 / -1; }
+.folder-path { height: var(--h-control); line-height: calc(var(--h-control) - 2px); padding: 0 var(--s-row); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface-inset); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; user-select: text; }
 
 /* Settings → Keyboard shortcuts: the page fills the pane, so the list scrolls under its filters and column heads. */
 #spKeys:not([hidden]) { height: 100%; min-height: 0; gap: var(--s-row); }
@@ -1608,7 +1614,7 @@ body.tour-active #actionConfirmBackdrop:not([hidden]) { z-index: var(--z-tour-co
   .project-pitch-row { grid-template-columns: 96px minmax(0, 1fr); gap: var(--s-sibling); }
 }
 #settingsModal.settings-window:has(#spTunings:not([hidden])) { height: min(740px, calc(100dvh - var(--titlebar-h) - 2 * var(--s-section))); }
-#settingsModal.settings-window:has(:is(#spSounds, #spTrace):not([hidden])) { height: min(800px, calc(100dvh - var(--titlebar-h) - 2 * var(--s-section))); }
+#settingsModal.settings-window:has(:is(#spSounds, #spTrace, #spGeneral):not([hidden])) { height: min(800px, calc(100dvh - var(--titlebar-h) - 2 * var(--s-section))); }
 .settings-nav { flex: 0 0 190px; display: flex; flex-direction: column; gap: var(--s-pair); padding: var(--s-row); background: var(--surface-toolbar); border-right: 1px solid var(--line); overflow: auto; }
 .settings-layout > .dialog-body { min-width: 0; padding: var(--s-section); }
 @media (max-width: 1100px) {

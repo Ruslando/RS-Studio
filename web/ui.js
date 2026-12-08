@@ -28,8 +28,9 @@ import { applyCoverChange, coverStatus, latinFields, metadataPayload, normalizeM
 import { setTuning } from "./project.js";
 import { refreshSaveState } from "./save-state.js";
 import { renderModels, stopModelPolling } from "./models.js";
+import { initFolders, renderFolders } from "./folders.js";
 import { S } from "./store.js";
-import { exportRocksmith, fillRocksmithSettings } from "./rocksmith-export.js";
+import { exportRocksmith, fillAuthorSetting } from "./rocksmith-export.js";
 import { exportModernGp, exportTab, setView } from "./tablature.js";
 import { runFindSimilar } from "./tracing.js";
 import { detectTempoMap } from "./tempo-detect.js";
@@ -56,8 +57,8 @@ const menubarEl = $("menubar");
 //    dropdown (Trace for now; more sections will swap into its body later).
 const settingsModalBackdrop = $("settingsModalBackdrop"), settingsModalClose = $("settingsModalClose");
 
-// One modal, panes swapped by `section` ("trace" | "project" | "keys" | "appearance" | "models").
-const SP_TITLES = { trace: "Editor options", project: "Project details", keys: "Keyboard shortcuts", appearance: "Appearance", models: "Components", tunings: "Tunings" };
+// One modal, panes swapped by `section` ("trace" | "project" | "keys" | "general" | "models").
+const SP_TITLES = { trace: "Editor options", project: "Project details", keys: "Keyboard shortcuts", general: "General", models: "Components", tunings: "Tunings" };
 // Rule 20: the primary names the work. A settings window applies; an editor saves.
 let spSection = "trace";
 
@@ -110,11 +111,10 @@ function showSettingsPane(section) {
   if (editorPane) for (const sec of $("spTrace").querySelectorAll(".sound-section")) setSection(sec, true);   // the sidebar chooses the section; none stays folded
   $("spProject").hidden = section !== "project";
   $("spKeys").hidden = section !== "keys";
-  $("spAppearance").hidden = section !== "appearance";
+  $("spGeneral").hidden = section !== "general";
   $("spModels").hidden = section !== "models";
   $("spTunings").hidden = section !== "tunings";
   $("spSounds").hidden = section !== "sounds";
-  $("spExport").hidden = section !== "export";
   $("settingsModalTitle").textContent = section === "project" ? SP_TITLES.project : "Settings";
   $("settingsApply").textContent = "Apply";
   $("settingsApply").disabled = false;   // renderProjectSettings disables it with no project open
@@ -132,6 +132,7 @@ function showSettingsPane(section) {
   if (section === "models") renderModels();
   if (section === "tunings" && !tuningDraftOpen()) beginTuningDraft(tuningSelect);
   if (section === "sounds") beginSoundDraft();
+  if (section === "general") renderFolders();
   if (section === "keys") openKeymap();
   if (editorPane) refreshEditorPreviews();
   setTimelineScrollPreviewVisible(section === "trace");
@@ -144,7 +145,7 @@ export function openSettingsModal(section = "trace", selectTuning = null) {
   dropTuningDraft();
   dropSoundDraft();
   tuningSelect = selectTuning;
-  fillRocksmithSettings();   // the export window may have saved new values since
+  fillAuthorSetting();   // the export window may have saved a new one since
   showSettingsPane(section);
   settingsModalBackdrop.hidden = false;
   snapshotSettings();
@@ -464,6 +465,7 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   };
   window.addEventListener('cw-keymap-changed', syncShortcutHints);
   syncShortcutHints();
+  initCollapsibleSections($("spGeneral"), 'rs-studio.general-sections.collapsed');
   initCollapsibleSections($("spTrace"), 'rs-studio.editor-sections.collapsed', () => {
     refreshEditorPreviews();
     setTimelineScrollPreviewVisible(!$("spTrace").hidden && !$("spectrogramSettings").hasAttribute('data-collapsed'));
@@ -512,6 +514,7 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
     input.closest('.stepper').append(nudge);
   }
   initKeymapEditor();
+  initFolders();
   document.querySelectorAll("[data-settings-pane]").forEach((button) =>
     button.addEventListener("click", () => switchSettingsPane(button.dataset.settingsPane)));
   initSettingsArrows($("settingsModal"));
@@ -524,7 +527,7 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   setTool("pan");
   fillSettingsMenu($("settingsMenu"));
   wireMenuAnchors(menubarEl, updateUndoButtons);
-  $("welcomeSettingsBtn").addEventListener("click", () => openSettingsModal("appearance"));
+  $("welcomeSettingsBtn").addEventListener("click", () => openSettingsModal("general"));
   wireMenuAnchors($("welcome"), updateUndoButtons);
   document.addEventListener("click", (e) => {
     if (!inTourCard(e.target) && !e.target.closest(".menu-anchor")) closeMenus();

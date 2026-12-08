@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld("desktop", {
   // save_file writes it there afterwards.
   choose_save: (name) => ipcRenderer.invoke("choose-save", name),
   save_file: (id, bytes) => ipcRenderer.invoke("save-file", id, bytes),
+  // Folders (Settings): pick one for the projects (null when cancelled); the export folder,
+  // after "choose" if asked to.
+  choose_folder: (start) => ipcRenderer.invoke("choose-folder", start),
+  export_folder: (action) => ipcRenderer.invoke("export-folder", action),
   // .chart files RS Studio was opened with: callback(name, bytes), now and later.
   on_open_file: (callback) => {
     ipcRenderer.on("open-file", (_event, name, bytes) => callback(name, bytes));

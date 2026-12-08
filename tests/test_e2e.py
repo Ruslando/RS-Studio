@@ -585,8 +585,8 @@ class EndToEndTests(unittest.TestCase):
     @contextmanager
     def expect_export(self, timeout=30000):
         """The file an export produces: yields what Playwright's expect_download does (.value with
-        .path() and .suggested_filename). In the Electron window an export asks where to save first and
-        writes the file there, so the question is answered here and the file read from that folder."""
+        .path() and .suggested_filename). In the Electron window an export is written into the export
+        folder, so that is set here and the file read from it."""
         if not ELECTRON_SHELL:
             with self.page.expect_download(timeout=timeout) as download:
                 yield download
@@ -594,9 +594,9 @@ class EndToEndTests(unittest.TestCase):
         from tests.test_electron_shell import main_eval
 
         folder = Path(tempfile.mkdtemp(prefix="export-", dir=self.data))
-        main_eval(self.electron_inspect, f"""(() => {{ const path = process.mainModule.require('node:path');
-            electron.dialog.showSaveDialogSync = (_window, options) =>
-                path.join({json.dumps(str(folder))}, path.basename(options.defaultPath)); }})()""")
+        main_eval(self.electron_inspect, f"""process.mainModule.require('node:fs').writeFileSync(
+            process.mainModule.require('node:path').join(electron.app.getPath('userData'), 'export-folder.txt'),
+            {json.dumps(str(folder))})""")
         result = SimpleNamespace(value=None)
         yield result
         deadline, sizes = time.monotonic() + timeout / 1000, None
@@ -975,6 +975,47 @@ class EndToEndTests(unittest.TestCase):
                 quit: () => window.desktopCalls.push('quit'),
             };
         })()""")
+
+    @unittest.skipIf(ELECTRON_SHELL, "stands in for the window's folder pickers")
+    def test_folder_settings_move_the_projects_and_show_the_export_folder(self):
+        page = self.page
+        target = self.data / "moved projects"
+        self.addCleanup(shutil.rmtree, target, ignore_errors=True)
+        self.addCleanup(lambda: page.request.post(self.url + "api/folders", data={"projects": None, "move": True}))
+        page.add_init_script(f"""(() => {{ let exports = 'C:/Users/me/Downloads';
+            window.desktop = {{
+                choose_folder: async () => {json.dumps(str(target))},
+                export_folder: async (action) => {{
+                    if (action === 'choose') exports = 'C:/My exports'; return exports; }},
+                app_update: () => Promise.resolve({{ state: 'idle' }}), quit: () => {{}},
+            }}; }})()""")
+        page.reload()
+        self.open_reference_project()
+        self.open_settings("general")
+        page.fill("#setRsAuthor", "Charter")
+        self.apply_settings_and_close()
+        page.keyboard.press("Control+e")
+        expect(page.locator("#rsAuthor")).to_have_value("Charter")
+        page.click("#rsExportClose")
+        self.open_settings("general")
+        expect(page.locator("#folderProjectsChange")).to_be_disabled()   # a project is open
+        page.click("#settingsModalClose")
+        page.click("#homeBtn")
+        rows = page.locator("#recentList .lib-row")
+        expect(rows.first).to_be_visible()
+        before = rows.count()
+        page.click("#welcomeSettingsBtn")
+        expect(page.locator("#folderProjects")).to_contain_text(".runs")
+        page.click("#folderProjectsChange")
+        page.get_by_role("button", name="Move", exact=True).click()
+        expect(page.locator("#folderProjects")).to_have_text(str(target))
+        expect(rows).to_have_count(before)
+        self.assertTrue((target / self.reference_job / "project.json").is_file())
+
+        expect(page.locator("#folderExports")).to_have_text("C:/Users/me/Downloads")
+        page.click("#folderExportsChange")
+        expect(page.locator("#folderExports")).to_have_text("C:/My exports")
+        page.screenshot(path=".runs/folder-settings.png")
 
     def desktop_calls(self):
         return self.page.evaluate("() => window.desktopCalls")
@@ -2447,7 +2488,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#settingsModalBackdrop')).to_be_visible()
         expect(page.locator('#settingsApply')).to_be_hidden()
         page.check('#fretboardAnimations')
-        page.click('[data-settings-pane="appearance"]')
+        page.click('[data-settings-pane="general"]')
         page.locator('.preview-choice:has(input[value=dark])').click()
         page.click('#settingsModalClose')
         page.click('#welcomeSettingsBtn')
@@ -2855,7 +2896,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#soundChain [data-slot="Amp"]')).to_be_focused()
         # Saving another settings pane must reveal the preset blocking Save.
         page.fill("#soundName", "")
-        page.click('[data-settings-pane="appearance"]')
+        page.click('[data-settings-pane="general"]')
         page.click("#settingsApply")
         expect(page.locator("#spSounds")).to_be_visible()
         expect(page.locator("#soundName")).to_be_focused()
@@ -2868,7 +2909,7 @@ class EndToEndTests(unittest.TestCase):
         value = page.get_by_role("spinbutton", name="Amp Loudness 1 value", exact=True)
         value.fill("101")
         page.locator('#soundChain [data-slot="Cabinet"]').click()
-        page.click('[data-settings-pane="appearance"]'); page.click("#settingsApply")
+        page.click('[data-settings-pane="general"]'); page.click("#settingsApply")
         expect(page.locator("#spSounds")).to_be_visible()
         expect(value).to_be_focused()
         expect(value).to_have_value("101")
@@ -5212,17 +5253,23 @@ class EndToEndTests(unittest.TestCase):
             expect(target).to_be_focused()
 
         page.click("#welcomeSettingsBtn")
-        expect(nav("appearance")).to_be_focused()
+        expect(nav("general")).to_be_focused()
         press("ArrowDown", nav("keys"))
         expect(page.locator("#spKeys")).to_be_visible()
-        press("ArrowUp", nav("appearance"))
-        expect(page.locator("#spAppearance")).to_be_visible()
+        press("ArrowUp", nav("general"))
+        expect(page.locator("#spGeneral")).to_be_visible()
 
-        chosen = page.locator('#spAppearance input[type="radio"]:checked')
+        chosen = page.locator('#spGeneral input[type="radio"]:checked')
         before = chosen.input_value()
-        press("ArrowRight", chosen)
+        toggle = page.locator('#spGeneral [aria-controls="generalSectionAppearance"]')
+        press("ArrowRight", toggle)
+        page.keyboard.press("Enter")
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        page.keyboard.press("Enter")
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        press("ArrowDown", chosen)
         self.assertEqual(before, "system")
-        other = page.locator('#spAppearance input[name="theme"][value="dark"]')
+        other = page.locator('#spGeneral input[name="theme"][value="dark"]')
         press("ArrowRight", other)
         expect(other).not_to_be_checked()   # the arrows only move
         page.keyboard.press("Enter")
@@ -5236,7 +5283,7 @@ class EndToEndTests(unittest.TestCase):
         self.assertNotEqual(scale.input_value(), value)
         page.keyboard.press("Enter")
         value = scale.input_value()
-        press("ArrowLeft", nav("appearance"))   # closed again: left leaves the page
+        press("ArrowLeft", nav("general"))   # closed again: left leaves the page
         self.assertEqual(scale.input_value(), value)
 
         nav("trace").focus()
@@ -5249,18 +5296,23 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#settingsModal")).to_be_visible()
 
         # A changed setting brings up Apply, below the page.
-        nav("export").focus()
+        nav("fretboard").focus()
         page.keyboard.press("Enter")
-        expect(page.locator("#setRsAuthor")).to_be_focused()
-        press("ArrowDown", page.locator("#setRsMac"))
+        animation, onion = page.locator("#fretboardAnimations"), page.locator("#fretboardOnionEnabled")
+        animation.focus()
         page.keyboard.press("Enter")
-        expect(page.locator("#setRsMac")).to_be_checked()
-        press("ArrowDown", page.locator("#setRsPsarcOnly"))
+        expect(animation).not_to_be_checked()
+        press("ArrowDown", onion)
+        previous, following = page.locator("#onionAlphaPrev"), page.locator("#onionAlphaNext")
+        press("ArrowDown", previous)
+        press("ArrowDown", following)
         press("ArrowDown", page.locator("#settingsCancel"))
         press("ArrowRight", page.locator("#settingsApply"))
-        press("ArrowUp", page.locator("#setRsPsarcOnly"))
-        press("ArrowUp", page.locator("#setRsMac"))
-        press("ArrowLeft", nav("export"))
+        press("ArrowUp", following)
+        press("ArrowUp", previous)
+        press("ArrowUp", onion)
+        press("ArrowUp", animation)
+        press("ArrowLeft", nav("fretboard"))
         page.keyboard.press("Escape")
         expect(page.locator("#settingsModal")).to_be_hidden()
         expect(page.locator("#welcomeSettingsBtn")).to_be_focused()

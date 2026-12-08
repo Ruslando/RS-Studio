@@ -431,24 +431,44 @@ function startServer(command, { fallback = false } = {}) {
 
 // Where a file goes: asked with the file's name, starting in the folder the last one
 // went to (a Rocksmith DLC folder, usually). The path, or null when the question is cancelled.
-function askWhere(name) {
-  const remembered = path.join(app.getPath("userData"), "download-folder.txt");
-  let folder = app.getPath("downloads");
-  try { folder = fs.readFileSync(remembered, "utf8").trim() || folder; } catch { /* first one */ }
-  const extension = path.extname(name).slice(1);
-  const target = dialog.showSaveDialogSync(win, {
-    title: "Save " + name, defaultPath: path.join(folder, name),
-    filters: extension ? [{ name: extension.toUpperCase() + " file", extensions: [extension] }] : [],
-  });
-  if (!target) return null;
-  try { fs.writeFileSync(remembered, path.dirname(target)); } catch { /* only a convenience */ }
+// Where exports go, without a question: the folder chosen in Settings, else Downloads.
+const exportFolderFile = () => path.join(app.getPath("userData"), "export-folder.txt");
+function exportFolder() {
+  try {
+    const chosen = fs.readFileSync(exportFolderFile(), "utf8").trim();
+    if (chosen) return chosen;
+  } catch { /* none chosen */ }
+  return app.getPath("downloads");
+}
+function pickFolder(title, start) {
+  return dialog.showOpenDialogSync(win, { title, defaultPath: start || undefined,
+    properties: ["openDirectory", "createDirectory"] })?.[0] || null;
+}
+// Never over a file that is there: "Song (2).psarc".
+function freeName(folder, name) {
+  const { name: stem, ext } = path.parse(name);
+  let target = path.join(folder, name);
+  for (let n = 2; fs.existsSync(target); n++) target = path.join(folder, `${stem} (${n})${ext}`);
   return target;
+}
+
+function destinationFor(name) {
+  const folder = exportFolder();
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    return freeName(folder, name);
+  } catch { /* not there now (a drive): ask */ }
+  const extension = path.extname(name).slice(1);
+  return dialog.showSaveDialogSync(win, {
+    title: "Save " + name, defaultPath: path.join(app.getPath("downloads"), name),
+    filters: extension ? [{ name: extension.toUpperCase() + " file", extensions: [extension] }] : [],
+  }) || null;
 }
 
 // What the page did not ask for itself (a plain download link) is asked here, when it arrives.
 // Exports ask first instead, through choose_save, and are written once they are built.
 function saveDownload(item) {
-  const target = askWhere(item.getFilename());
+  const target = destinationFor(item.getFilename());
   if (target) item.setSavePath(target);
   else item.cancel();
 }
@@ -600,11 +620,22 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.handle("choose-save", (event, name) => {
     if (!fromApp(event)) return null;
-    const target = askWhere(path.basename(String(name)));
+    const target = destinationFor(path.basename(String(name)));
     if (!target) return null;
     const id = randomUUID();
     destinations.set(id, target);
     return { id, name: path.basename(target) };
+  });
+  ipcMain.handle("choose-folder", (event, start) =>
+    fromApp(event) ? pickFolder("Choose the projects folder", String(start || "")) : null);
+  // The export folder is set only by the window's own folder picker, never by a path the page names.
+  ipcMain.handle("export-folder", (event, action) => {
+    if (!fromApp(event)) return null;
+    if (action === "choose") {
+      const picked = pickFolder("Choose the export folder", exportFolder());
+      if (picked) fs.writeFileSync(exportFolderFile(), picked);
+    }
+    return exportFolder();
   });
   ipcMain.handle("save-file", async (event, id, bytes) => {
     const target = fromApp(event) && destinations.get(id);

@@ -115,7 +115,29 @@ _FROZEN = getattr(sys, "frozen", False)
 _RES_ROOT = resource_root()
 _DATA_ROOT = data_root()
 WEB_DIR = _RES_ROOT / "web"
-RUNS_DIR = _DATA_ROOT / ".runs"
+DEFAULT_RUNS_DIR = _DATA_ROOT / ".runs"
+_FOLDERS_FILE = _DATA_ROOT / "folders.json"   # where the user moved their projects (Settings)
+
+
+def _chosen_projects_dir() -> Path | None:
+    try:
+        return Path(json.loads(_FOLDERS_FILE.read_text(encoding="utf-8"))["projects"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _starting_projects_dir() -> Path:
+    chosen = _chosen_projects_dir()
+    if chosen:
+        try:
+            chosen.mkdir(parents=True, exist_ok=True)
+            return chosen
+        except OSError:
+            pass   # a drive that is not there: the default serves until it is back
+    return DEFAULT_RUNS_DIR
+
+
+RUNS_DIR = _starting_projects_dir()
 _CONFIG_ROOT = (Path(os.environ["APPDATA"]) if os.name == "nt" and os.environ.get("APPDATA")
                 else Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")) / "rs-studio"
 _SETUP_MARKER = _CONFIG_ROOT / "setup-complete"
@@ -1704,7 +1726,7 @@ def api_project_save(job: str, payload: dict = Body(...), overwrite: bool = Fals
 def api_project_delete(job: str) -> JSONResponse:
     """Remove one cached project's job dir. Saved `.chart` files are untouched."""
     d = _job_dir(job)  # validates the id (ID_RE) — blocks path traversal
-    if d.exists():
+    if (d / "project.json").is_file():
         shutil.rmtree(d, ignore_errors=True)
     return JSONResponse({"ok": True})
 
@@ -1752,17 +1774,80 @@ def api_project_export(job: str, payload: dict = Body(default={}), overwrite: bo
 
 @app.post("/api/cache/clear")
 def api_cache_clear() -> JSONResponse:
-    """Wipe every cached project under `.runs/`. Saved `.chart` files are untouched."""
-    removed = 0
-    if RUNS_DIR.exists():
-        for child in RUNS_DIR.iterdir():
-            if child.is_dir():
-                shutil.rmtree(child, ignore_errors=True)
-            else:
-                child.unlink(missing_ok=True)
-            removed += 1
+    """Wipe every cached project in the projects folder. Saved `.chart` files are untouched."""
+    projects = _project_dirs(RUNS_DIR)   # the folder is the user's to choose: nothing else in it goes
+    for project in projects:
+        shutil.rmtree(project, ignore_errors=True)
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    return JSONResponse({"ok": True, "removed": removed})
+    return JSONResponse({"ok": True, "removed": len(projects)})
+
+
+def _project_dirs(folder: Path) -> list[Path]:
+    if not folder.is_dir():
+        return []
+    return [d for d in folder.iterdir() if ID_RE.match(d.name) and (d / "project.json").is_file()]
+
+
+def _folders_state() -> dict:
+    chosen = _chosen_projects_dir()
+    return {"projects": str(RUNS_DIR), "default": str(DEFAULT_RUNS_DIR), "isDefault": RUNS_DIR == DEFAULT_RUNS_DIR,
+            "missing": str(chosen) if chosen and chosen != RUNS_DIR else None}
+
+
+@app.get("/api/folders")
+def api_folders() -> dict:
+    return _folders_state()
+
+
+@app.post("/api/folders")
+def api_folders_set(payload: dict = Body(...)) -> dict:
+    """Use another projects folder (`projects`: its path, or null for the default), moving
+    the projects there when `move`, or leaving them where they are.
+
+    The app deletes inside its projects folder, so it only takes one that is empty or
+    holds nothing but projects; otherwise it makes its own inside the chosen one.
+    """
+    global RUNS_DIR
+    value = payload.get("projects")
+    chosen = DEFAULT_RUNS_DIR if value is None else Path(str(value))
+    if not chosen.is_absolute():
+        raise HTTPException(status_code=400, detail="Choose a folder")
+    old, target = RUNS_DIR, chosen.resolve()
+    try:
+        if value is not None and target.is_dir() and any(not (d / "project.json").is_file() for d in target.iterdir()):
+            target = target / "RS Studio Projects"
+        if target != old.resolve():
+            if target.is_relative_to(old.resolve()):
+                raise HTTPException(status_code=400, detail="Choose a folder outside the current projects folder")
+            install = os.environ.get("RS_STUDIO_INSTALL_ROOT")
+            if install and target.is_relative_to(Path(install).resolve()) and not target.is_relative_to(_DATA_ROOT.resolve()):
+                raise HTTPException(status_code=400, detail="Updates delete files in that folder. Choose another one")
+            target.mkdir(parents=True, exist_ok=True)
+            moving = _project_dirs(old) if payload.get("move") else []
+            if any((target / d.name).exists() for d in moving):
+                raise HTTPException(status_code=409, detail="That folder already holds some of these projects")
+            # Copy all, then switch, then delete: a failure on the way leaves everything where it was.
+            copies = []
+            try:
+                for project in moving:
+                    copies.append(target / project.name)
+                    shutil.copytree(project, copies[-1])
+                if value is None:
+                    _FOLDERS_FILE.unlink(missing_ok=True)
+                else:
+                    temporary = _FOLDERS_FILE.with_suffix(".tmp")
+                    temporary.write_text(json.dumps({"projects": str(target)}), encoding="utf-8")
+                    os.replace(temporary, _FOLDERS_FILE)
+            except OSError:
+                for copy in copies:
+                    shutil.rmtree(copy, ignore_errors=True)
+                raise
+            RUNS_DIR = DEFAULT_RUNS_DIR if value is None else target
+            for project in moving:
+                shutil.rmtree(project, ignore_errors=True)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Cannot use that folder: {exc}") from exc
+    return _folders_state()
 
 
 @app.get("/api/models")

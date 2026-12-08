@@ -572,23 +572,9 @@ function renderRsIssues(changedRow = null) {
 // The ticked layers' errors and warnings with an occurrence neither fixed nor ignored.
 const rsOpenIssues = () => rsPickedLanes().flatMap((lane) => [...rocksmithIssueKinds([lane])]
   .filter(([, issue]) => issueTone(issue) !== "note").map(([key]) => key));
-// The Export page in Settings edits the same stored values the window starts
-// from, live like the other pages (Cancel re-fires the inputs to undo).
-const RS_SETTINGS = [["setRsAuthor", LS_AUTHOR], ["setRsMac", LS_MAC], ["setRsPsarcOnly", LS_PSARC_ONLY]];
-
-export function fillRocksmithSettings() {
-  const get = (key) => { try { return localStorage.getItem(key); } catch { return null; } };   // blocked: defaults
-  $("setRsAuthor").value = get(LS_AUTHOR) || "";
-  $("setRsMac").checked = get(LS_MAC) === "1";
-  $("setRsPsarcOnly").checked = get(LS_PSARC_ONLY) === "1";
-}
-
-function initRocksmithSettings() {
-  for (const [id, key] of RS_SETTINGS) {
-    const el = $(id);
-    el.addEventListener(el.type === "checkbox" ? "change" : "input", () => rememberPref(key,
-      el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value.trim()));
-  }
+// Settings > General holds the author the export window starts with.
+export function fillAuthorSetting() {
+  try { $("setRsAuthor").value = localStorage.getItem(LS_AUTHOR) || ""; } catch { /* storage blocked: empty */ }
 }
 
 export function exportRocksmith() {
@@ -713,8 +699,8 @@ async function submitRocksmithExport() {
 }
 
 export function init_rocksmith_export() {
+  $("setRsAuthor").addEventListener("input", (event) => rememberPref(LS_AUTHOR, event.target.value.trim()));
   initPreviewClip();
-  initRocksmithSettings();
   $("rocksmithExportForm").addEventListener("submit", (e) => { e.preventDefault(); submitRocksmithExport(); });
   $("rsExportClose").addEventListener("click", closeRocksmithExportModal);
   $("rsArrangements").addEventListener("change", (e) => renderRsIssues(e.target.closest(".rs-arr-row")));

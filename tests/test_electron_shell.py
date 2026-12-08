@@ -144,6 +144,7 @@ class ElectronShellTests(unittest.TestCase):
         self.page.set_default_timeout(15000)
         self.page.wait_for_selector("#welcomeOpen")
         self.page.emulate_media(color_scheme="dark")   # the theme follows the system until one is picked
+        self.set_export_folder(self.data / "downloads")   # never the real Downloads folder
 
     def _stop_electron(self):
         if self.electron.poll() is None:
@@ -152,6 +153,16 @@ class ElectronShellTests(unittest.TestCase):
 
     def main_eval(self, expression):
         return main_eval(self.inspect, expression)
+
+    def set_export_folder(self, folder):
+        self.main_eval(f"""process.mainModule.require('node:fs').writeFileSync(
+            process.mainModule.require('node:path').join(electron.app.getPath('userData'), 'export-folder.txt'),
+            {json.dumps(str(folder))})""")
+
+    def lose_export_folder(self):
+        """One that cannot be made: the window then asks where to save."""
+        (self.data / "a-file").write_text("")
+        self.set_export_folder(self.data / "a-file" / "exports")
 
     def windows(self):
         return self.main_eval("electron.BrowserWindow.getAllWindows().length")
@@ -297,26 +308,17 @@ class ElectronShellTests(unittest.TestCase):
         chooser.value.set_files(audio)
         page.wait_for_selector("#npSongTitle", state="visible", timeout=60000)
 
-    def test_downloads_go_where_the_save_dialog_says(self):
-        target = self.data / "exports" / "song_p.psarc"
-        target.parent.mkdir()
+    def test_downloads_go_into_the_export_folder(self):
         # Playwright takes over downloads when it attaches; give them back to the window.
         self.browser.new_browser_cdp_session().send("Browser.setDownloadBehavior", {"behavior": "default"})
-        self.main_eval(f"""(() => {{ globalThis.asked = [];
-            electron.dialog.showSaveDialogSync = (window, options) => {{ asked.push(options.defaultPath); return {json.dumps(str(target))}; }};
-        }})()""")
-        save = """async () => { const { downloadProjectBlob } = await import('/notify.js');
-            downloadProjectBlob(new Blob(['psarc bytes']), 'song_p.psarc'); }"""
-        self.page.evaluate(save)
+        self.page.evaluate("""async () => { const { downloadProjectBlob } = await import('/notify.js');
+            downloadProjectBlob(new Blob(['psarc bytes']), 'song_p.psarc'); }""")
+        target = self.data / "downloads" / "song_p.psarc"
         _until(lambda: target.is_file() and target.read_bytes() == b"psarc bytes", 10, "the download was not saved")
-        self.assertEqual(Path(self.main_eval("globalThis.asked")[0]).name, "song_p.psarc")
-        target.unlink()
-        self.page.evaluate(save)   # the next one starts in the folder the last one went to
-        _until(lambda: len(self.main_eval("globalThis.asked")) == 2, 10)
-        self.assertEqual(Path(self.main_eval("globalThis.asked")[1]), target)
 
     def stub_save_dialog(self, answer):
         """The destination question answers `answer` (a path, or None for cancel) and notes when it was asked."""
+        self.lose_export_folder()
         self.main_eval(f"""(() => {{ globalThis.asked = [];
             electron.dialog.showSaveDialogSync = () => {{ asked.push(Date.now()); return {json.dumps(answer)}; }}; }})()""")
 
@@ -334,6 +336,19 @@ class ElectronShellTests(unittest.TestCase):
             self.page.fill("#npArtist", "E2E Artist")
         self.page.click("#go")
         self.page.wait_for_selector("#lanes:has-text('8 notes')")
+
+    def test_a_chosen_export_folder_takes_exports_without_asking(self):
+        folder = self.data / "my exports"
+        folder.mkdir()
+        self.main_eval(f"""(() => {{ globalThis.asked = [];
+            electron.dialog.showOpenDialogSync = () => [{json.dumps(str(folder))}];
+            electron.dialog.showSaveDialogSync = () => {{ asked.push(1); return undefined; }}; }})()""")
+        save = """async () => { const chosen = await window.desktop.choose_save('a_p.psarc');
+            await window.desktop.save_file(chosen.id, new Uint8Array([1]).buffer); return chosen.name; }"""
+        self.assertEqual(self.page.evaluate("() => window.desktop.export_folder('choose')"), str(folder))
+        self.assertEqual([self.page.evaluate(save), self.page.evaluate(save)], ["a_p.psarc", "a_p (2).psarc"])
+        self.assertEqual(sorted(file.name for file in folder.iterdir()), ["a_p (2).psarc", "a_p.psarc"])
+        self.assertEqual(self.main_eval("globalThis.asked"), [], "never asked")
 
     def test_save_file_writes_only_to_a_destination_the_shell_chose(self):
         target = self.data / "out" / "a_p.psarc"
@@ -373,6 +388,7 @@ class ElectronShellTests(unittest.TestCase):
                 self.skipTest("no audio converter (Wwise) on this machine: the Rocksmith package was not built")
         out = self.data / "dlc"
         out.mkdir()
+        self.lose_export_folder()
         self.main_eval(f"""(() => {{ const path = process.mainModule.require('node:path'); globalThis.asked = [];
             electron.dialog.showSaveDialogSync = (_window, options) => {{ asked.push(options.defaultPath);
                 return path.join({json.dumps(str(out))}, path.basename(options.defaultPath)); }}; }})()""")

@@ -1012,7 +1012,7 @@ if(dirty.size)later();}catch(e){}})();</script>
           <span id="settingsModalTitle">Trace options</span></span>
         <button id="settingsModalClose" class="sp-x" title="Close (Esc)" aria-label="Close"><span data-ui-icon="close" data-icon-size="14" aria-hidden="true"></span></button>
       </div>
-<div class="settings-layout"><nav id="settingsNav" class="settings-nav" aria-label="Settings categories"><span class="nav-group">General</span><button type="button" class="navigation-item" data-settings-pane="appearance">Appearance</button><button type="button" class="navigation-item" data-settings-pane="keys">Keyboard shortcuts</button><span class="nav-group">Editor</span><button type="button" class="navigation-item" data-settings-pane="trace">Spectrogram</button><button type="button" class="navigation-item" data-settings-pane="fretboard">Fretboard</button><span class="nav-group">Library</span><button type="button" class="navigation-item" data-settings-pane="models">Components</button><button type="button" class="navigation-item" data-settings-pane="tunings">Tunings</button><button type="button" class="navigation-item" data-settings-pane="sounds">Tone presets</button><span class="nav-group">Export</span><button type="button" class="navigation-item" data-settings-pane="export">Rocksmith export</button></nav>      <div class="dialog-body">
+<div class="settings-layout"><nav id="settingsNav" class="settings-nav" aria-label="Settings categories"><span class="nav-group">Application</span><button type="button" class="navigation-item" data-settings-pane="general">General</button><button type="button" class="navigation-item" data-settings-pane="keys">Keyboard shortcuts</button><button type="button" class="navigation-item" data-settings-pane="models">Components</button><span class="nav-group">Editor</span><button type="button" class="navigation-item" data-settings-pane="trace">Spectrogram</button><button type="button" class="navigation-item" data-settings-pane="fretboard">Fretboard</button><span class="nav-group">Library</span><button type="button" class="navigation-item" data-settings-pane="tunings">Tunings</button><button type="button" class="navigation-item" data-settings-pane="sounds">Tone presets</button></nav>      <div class="dialog-body">
         <div class="sp-pane" id="spSounds" hidden><div class="pane-intro"><h2>Tone presets</h2></div>
           <section class="sound-section" data-section="preset">
           <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="soundSectionPreset"><span class="sound-section-title">Preset</span><span id="soundDraftStatus" class="sp-note" role="status"></span><span id="soundPresetSummary" class="sp-note sound-section-summary"></span></button>
@@ -1226,7 +1226,10 @@ if(dirty.size)later();}catch(e){}})();</script>
           </section>
         </div>
         <!-- Appearance: system / dark / light theme selector (persisted across runs). -->
-        <div class="sp-pane" id="spAppearance" hidden><div class="pane-intro"><h2>Appearance</h2></div>
+        <div class="sp-pane" id="spGeneral" hidden><div class="pane-intro"><h2>General</h2></div>
+          <section class="sound-section" data-section="appearance">
+            <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="generalSectionAppearance"><span class="sound-section-title">Appearance</span></button>
+            <div class="sound-section-body" id="generalSectionAppearance"><div class="sound-section-inner">
           <fieldset class="preview-setting">
             <legend>Theme</legend>
           <div class="preview-choices theme-choices">
@@ -1245,6 +1248,32 @@ if(dirty.size)later();}catch(e){}})();</script>
           </div>
           </fieldset>
           <label class="field-slider"><span class="label">Interface scale</span><input id="uiScale" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Interface scale" /><output class="ro" id="uiScaleValue" for="uiScale">1x</output></label>
+            </div></div>
+          </section>
+          <section class="sound-section" data-section="folders">
+            <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="generalSectionFolders"><span class="sound-section-title">Folders</span></button>
+            <div class="sound-section-body" id="generalSectionFolders"><div class="sound-section-inner">
+          <div class="folder-setting">
+            <span>Projects</span>
+            <output id="folderProjects" class="folder-path"></output>
+            <button type="button" id="folderProjectsChange" aria-label="Browse for the projects folder" hidden>Browse…</button>
+          </div>
+          <p class="sp-note" id="folderProjectsNote" role="status" hidden></p>
+          <div class="folder-setting">
+            <span>Exports</span>
+            <output id="folderExports" class="folder-path"></output>
+            <button type="button" id="folderExportsChange" aria-label="Browse for the export folder" hidden>Browse…</button>
+          </div>
+            </div></div>
+          </section>
+          <section class="sound-section" data-section="author">
+            <button type="button" class="sound-section-toggle" aria-expanded="true" aria-controls="generalSectionAuthor"><span class="sound-section-title">Author</span></button>
+            <div class="sound-section-body" id="generalSectionAuthor"><div class="sound-section-inner">
+          <label class="field-group block">Name
+            <input type="text" id="setRsAuthor" maxlength="100" autocomplete="name" />
+          </label>
+            </div></div>
+          </section>
         </div>
         <!-- Models: what the separators and detectors actually run on. Rule 21's
              form sub-list — each row carries its own controls and the group
@@ -1331,13 +1360,6 @@ if(dirty.size)later();}catch(e){}})();</script>
         </div>
         <!-- The Rocksmith export window starts from these, for every project, and
              saves what it exported with back here. -->
-        <div class="sp-pane" id="spExport" hidden><div class="pane-intro"><h2>Rocksmith export</h2></div>
-          <label class="field-group block">Author
-            <input type="text" id="setRsAuthor" maxlength="100" autocomplete="name" />
-          </label>
-          <label class="chk"><input type="checkbox" id="setRsMac" /> Include Mac</label>
-          <label class="chk"><input type="checkbox" id="setRsPsarcOnly" /> Only the CDLC file (.psarc)</label>
-        </div>
         <div class="sp-pane" id="spKeys" hidden><div class="pane-intro"><h2>Keyboard shortcuts</h2>
           <button type="button" id="keymapReset" class="danger" hidden>Reset to defaults</button>
           <div class="keymap-tabs" role="tablist">
