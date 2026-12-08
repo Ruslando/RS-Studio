@@ -1291,6 +1291,15 @@ body.tour-active .ctxmenu-item:disabled:hover { background: transparent; }
 .gp-import-track-kind { color: var(--label); font: 400 var(--text-control)/1 var(--font-ui); }
 .gp-import-status { margin: 0; color: var(--label); font: 400 var(--text-body)/1.5 var(--font-ui); }
 .confirm-msg { color: var(--text); margin: 0; font: 400 var(--text-body)/1.5 var(--font-ui); white-space: pre-line; }
+.markdown { overflow-wrap: anywhere; }
+.markdown > * { margin: 0 0 var(--s-sibling); }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown h3 { margin-top: var(--s-section); font: 600 var(--text-body)/1.5 var(--font-ui); }
+.markdown > h3:first-child { margin-top: 0; }
+.markdown ul { padding-left: 18px; }
+.markdown li + li { margin-top: 4px; }
+.markdown a { color: var(--accent); }
+.markdown code { font-family: var(--font-mono); }
 
 #rocksmithExportForm { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #rocksmithExportForm .dialog-body { flex: 1 1 auto; min-height: 0; }

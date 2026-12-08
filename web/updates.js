@@ -19,6 +19,41 @@ async function requestJSON(path, options = {}) {
 const fetchUpdate = (signal) => requestJSON("/api/update", { signal });
 const MANUAL = "This copy runs from source. Update it with git pull.";
 
+// The release notes' Markdown, as GitHub shows it: headings, bullets, paragraphs, bold,
+// code and links. Built as nodes, never as HTML.
+function inline(text) {
+  return text.split(/(\*\*.+?\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/).map((part, i) => {
+    if (!(i % 2)) return part;
+    const link = part.match(/^\[(.+)\]\((.+)\)$/), code = part.startsWith("`");
+    const node = document.createElement(link ? "a" : code ? "code" : "strong");
+    if (link) Object.assign(node, { href: link[2], target: "_blank", rel: "noreferrer" });
+    node.append(...(link ? [link[1]] : code ? [part.slice(1, -1)] : inline(part.slice(2, -2))));
+    return node;
+  });
+}
+
+function markdown(source) {
+  const blocks = [];   // [tag, text], null for a blank line
+  for (const line of source.split(/\r?\n/)) {
+    const marked = line.match(/^(#{1,6}|\s*[-*])\s+(.*)/), last = blocks.at(-1);
+    if (!line.trim()) blocks.push(null);
+    else if (marked) blocks.push([marked[1].startsWith("#") ? "h3" : "li", marked[2]]);
+    else if (last && last[0] !== "h3") last[1] += " " + line.trim();   // a wrapped line
+    else blocks.push(["p", line.trim()]);
+  }
+  const box = document.createElement("div");
+  box.className = "markdown";
+  let list = null;
+  for (const [tag, text] of blocks.filter(Boolean)) {
+    const node = document.createElement(tag);
+    node.append(...inline(text));
+    if (tag !== "li") { list = null; box.append(node); continue; }
+    if (!list) box.append(list = document.createElement("ul"));
+    list.append(node);
+  }
+  return box;
+}
+
 function showUpdate(data) {
   const latest = data.available ? data : null;
   const button = $("welcomeUpdateBtn"), label = latest ? `Update available: ${latest.latest}` : "Check for updates";
@@ -90,9 +125,11 @@ async function openUpdate() {
           if (signal.aborted || generation !== checkGeneration) return;
           offered = data;
           showUpdate(data);
-          const message = data.available
-            ? (data.notes || `Installed: ${data.current}`) + (data.supported ? "" : `\n\n${MANUAL}`)
-            : "You are up to date.";
+          let message = "You are up to date.";
+          if (data.available) {
+            message = markdown(data.notes || `Installed: ${data.current}`);
+            if (!data.supported) message.append(...markdown(MANUAL).children);
+          }
           update({ title: data.available ? `RS Studio ${data.latest}` : "Updates", message,
             confirmLabel: data.available && data.supported ? "Update now" : "Close",
             confirmDisabled: !!(data.available && data.supported && !data.can_install) });

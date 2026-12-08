@@ -25,7 +25,7 @@ export function confirmChoice({ title, message, confirmLabel, cancelLabel = "Can
     const previousFocus = document.activeElement;
     rememberModalOpener(actionConfirmModal, previousFocus);
     actionConfirmTitle.textContent = title;
-    actionConfirmMsg.textContent = message;
+    actionConfirmMsg.replaceChildren(message || "");   // text, or a node
     actionConfirmMsg.hidden = !message;
     actionConfirmAccept.textContent = confirmLabel;
     actionConfirmAccept.disabled = false;
@@ -43,7 +43,7 @@ export function confirmChoice({ title, message, confirmLabel, cancelLabel = "Can
     const update = (state) => {
       if (done) return;
       if (state.title !== undefined) actionConfirmTitle.textContent = state.title;
-      if (state.message !== undefined) actionConfirmMsg.textContent = state.message;
+      if (state.message !== undefined) actionConfirmMsg.replaceChildren(state.message);
       if (state.confirmLabel !== undefined) actionConfirmAccept.textContent = state.confirmLabel;
       if (state.confirmDisabled !== undefined) actionConfirmAccept.disabled = state.confirmDisabled;
     };

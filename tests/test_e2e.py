@@ -1113,7 +1113,8 @@ class EndToEndTests(unittest.TestCase):
             preview = state['channel'] == 'preview'
             route.fulfill(json={'supported': True, 'current': '0.3.0-alpha',
                 'latest': '0.5.0-rc.1' if preview else '0.3.0-alpha', 'available': preview,
-                'notes': 'Preview release notes', 'can_install': True})
+                'notes': '## Preview\r\n\r\n- **Release** notes, [online](https://example.com)\r\n  and wrapped.\r\n- <b>No HTML</b>',
+                'can_install': True})
         page.route('**/api/update', update_feed)
         page.reload()
         page.click('#welcomeUpdateBtn')
@@ -1127,7 +1128,11 @@ class EndToEndTests(unittest.TestCase):
         page.locator('#actionConfirmModal').screenshot(path=str(shots / 'updates-current.png'))
         page.select_option('#updateDialogChannel', 'preview')
         expect(page.locator('#actionConfirmTitle')).to_have_text('RS Studio 0.5.0-rc.1')
-        expect(page.locator('#actionConfirmMsg')).to_have_text('Preview release notes')
+        notes = page.locator('#actionConfirmMsg .markdown')
+        expect(notes.locator('h3')).to_have_text('Preview')
+        expect(notes.locator('li')).to_have_text(['Release notes, online and wrapped.', '<b>No HTML</b>'])
+        expect(notes.locator('strong')).to_have_text('Release')
+        expect(notes.locator('a')).to_have_attribute('href', 'https://example.com')
         expect(page.locator('#actionConfirmAccept')).to_have_text('Update now')
         page.locator('#actionConfirmModal').screenshot(path=str(shots / 'updates-available.png'))
         self.assertEqual(page.locator('#updateDialogChannel').count(), 1)
