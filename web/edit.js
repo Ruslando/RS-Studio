@@ -41,7 +41,7 @@ import { overlapsRefBox, spanAt, boxOfNote, lockedReferenceSnapshot, lockedRefer
 import { laneClock } from "./reference-clock.js";
 import { markMotif, motifGroups, motifToExtend, unmarkMotif } from "./motifs.js";
 import { SHAPE_KINDS, markShape, remintShapes, shapeGroups, unmarkShape } from "./shapes.js";
-import { artifactName, beginArtifactRename } from "./artifact-names.js";
+import { beginArtifactRename } from "./artifact-names.js";
 import { beginChordRename } from "./chord-rename.js";
 import { chordOfNote } from "./chord-names.js";
 import { splitEvenly, splitNote } from "./slice.js";
@@ -314,6 +314,7 @@ export async function doPaste({ mode, at, shift = 0, refShift = 0 } = {}) {
     return note;
   });
   remintShapes(clip.map((c, k) => [c, added[k]]), shapeId);
+  if (shift) for (const note of added) delete note.shapeName;   // a grip's name is its chord, now another
   lane.notes.push(...added);
   if (!shift && clip.some(c => c.handAnchor != null)) pasteHandAnchors(lane, clip, placed, nid);
   if (asReference) linkPasteAsReference(added, lane, refShift);
@@ -1257,18 +1258,21 @@ export function openRefMenu(clientX, clientY, occ, { origin = "editor" } = {}) {
   placeCtxMenu(m, clientX, clientY);
 }
 
-export function openMotifMenu(clientX, clientY, id, lane) {
+// The artifact pane's menu on a motif, arpeggio or handshape, whose shown instance is selected.
+export function openGroupMenu(clientX, clientY, kind, lane, id, title) {
   const menu = ensureCtxMenu(); menu.innerHTML = "";
   menu.dataset.origin = "artifact";
   buildMenu(menu, [
-    {label: artifactName("motif", lane, id), header: true},
-    {label: "Rename", fn: () => beginArtifactRename("motif", lane, id, { left: clientX, top: clientY, width: 0, height: 0 })},
+    {label: title, header: true},
+    {label: "Rename", fn: () => beginArtifactRename(kind === "motif" ? "motif" : "shape", lane, id,
+      { left: clientX, top: clientY, width: 0, height: 0 })},
     {sep: true},
     {label: "Copy", fn: doCopy},
     {label: "Cut", fn: () => { doCopy(); doDelete(); }},
     {sep: true},
     {label: "Delete marked notes", fn: doDelete},
-    {label: "Unmark motif (keep notes)", fn: unmarkSelectedMotifs},
+    kind === "motif" ? {label: "Unmark motif (keep notes)", fn: unmarkSelectedMotifs}
+      : {label: `Remove ${SHAPE_KINDS[kind].toLowerCase()} (keep notes)`, fn: () => unmarkSelectedShapes(kind)},
   ]);
   recordMenuOpen();
   placeCtxMenu(menu, clientX, clientY);

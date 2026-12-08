@@ -15,9 +15,9 @@ import { moveViewportTo, stopViewportMotion } from "./viewport-motion.js";
 import { initArtifactsPanel } from "./artifacts-panel.js";
 import { paintArtifactPreviews, referencePreview, resetArtifactPreviews, stopArtifactPreview, stopArtifactPreviewFor, removeArtifactPreview } from "./artifact-preview.js";
 
-import { clipOf, doCopy, doPaste, openRefMenu, openMotifMenu, placeClip } from "./edit.js";
+import { clipOf, doCopy, doPaste, openRefMenu, openGroupMenu, placeClip } from "./edit.js";
 
-import { artifactName, beginArtifactRename, laneMotifs } from './artifact-names.js';
+import { artifactName, beginArtifactRename, laneGroups } from './artifact-names.js';
 import { initMarkerArtifacts, renderMarkerArtifacts, clearMarkerArtifacts, syncMarkerButtons, syncMarkerRowSelection } from './marker-artifacts.js';
 import { checkResults } from "./rocksmith-results.js";
 import { initRocksmithIssues, renderRocksmithIssues, scheduleCheck } from './rocksmith-check.js';
@@ -64,6 +64,10 @@ function paneKey(markers) {
 }
 const sameKey = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
 
+// Each kind's list and count in the pane.
+const LISTS = { reference: ['artifactList', 'artifactCount'], motif: ['motifList', 'motifCount'],
+  arpeggio: ['arpeggioList', 'arpeggioCount'], handshape: ['handshapeList', 'handshapeCount'] };
+
 export function renderArtifacts() {
   if (!$('artifactList')) return;
   // The transport's marker buttons and the export check run whether or not the pane shows.
@@ -72,28 +76,30 @@ export function renderArtifacts() {
   if (!key || sameKey(key, shownKey)) return;
   shownKey = key;
   syncPaneFolds();
-  const references = [], motifs = [];
+  const references = [], groups = { motif: [], arpeggio: [], handshape: [] };
   if (S.state) {
     // Only the active layer's artifacts: the pane follows the edit target.
     const active = activeLane();
     eachRefGroup((lane, ref) => { if (lane === active) references.push({lane, ref, kind:'reference'}); });
-    for (const ref of laneMotifs(active).keys()) motifs.push({lane: active, ref, kind:'motif'});
+    for (const kind in groups)
+      for (const ref of laneGroups(active, kind).keys()) groups[kind].push({lane: active, ref, kind});
   }
   references.sort((a,b) => a.ref-b.ref);
-  const entries = [...references, ...motifs];
+  const entries = [...references, ...Object.values(groups).flat()];
   const liveKeys = new Set(entries.map(({lane, ref, kind}) => `${kind}:${lane.id}:${ref}`));
   for (const [key, row] of rows) if (!liveKeys.has(key)) {
     removeArtifactPreview(row.querySelector('.artifact-preview')); row.remove(); rows.delete(key);
   }
-  for (const [countId, collection] of [['artifactCount',references],['motifCount',motifs]]) {
+  for (const [kind, collection] of Object.entries({reference: references, ...groups})) {
+    const countId = LISTS[kind][1];
     if ($(countId).textContent !== String(collection.length)) $(countId).textContent = String(collection.length);
     // An empty list is not shown at all, header included.
     const head = $(countId).closest('.side-header');
     head.classList.toggle('is-empty', !collection.length); head.nextElementSibling.classList.toggle('is-empty', !collection.length);
   }
-  const orders = {reference:0, motif:0};
+  const orders = {reference:0, motif:0, arpeggio:0, handshape:0};
   for (const {lane, ref, kind} of entries) {
-    const list = $(kind === 'motif' ? 'motifList' : 'artifactList');
+    const list = $(LISTS[kind][0]);
     const order = orders[kind]++;
     const rowKey = `${kind}:${lane.id}:${ref}`;
     if (rows.has(rowKey)) {
@@ -111,9 +117,13 @@ export function renderArtifacts() {
     name.addEventListener('dblclick', event => {
       event.stopPropagation();
       const currentLane = S.state?.editLanes.find(item => item.id === lane.id);
-      if (canEditLane(currentLane)) beginArtifactRename(kind, currentLane, ref, name.getBoundingClientRect());
+      if (!canEditLane(currentLane)) return;
+      // An arpeggio's or handshape's name is a chord: it renames the instance shown.
+      const grip = kind === 'arpeggio' || kind === 'handshape' ? shownInstance(currentLane) : null;
+      beginArtifactRename(grip ? 'shape' : kind, currentLane, grip ? grip.id : ref, name.getBoundingClientRect());
     });
     row.dataset[kind] = String(ref);
+    const shownInstance = currentLane => laneGroups(currentLane, kind).get(ref)?.[Number(occurrences.dataset.instance || 1) - 1];
     // The whole head is the disclosure, like a sidebar section header.
     const toggle = document.createElement('button'); toggle.type = 'button';
     toggle.className = 'artifact-row-head artifact-reference-toggle';
@@ -142,11 +152,11 @@ export function renderArtifacts() {
     row.append(bar);
     const occurrences = referencePreview(lane, ref, index => {
       const currentLane = S.state.editLanes.find(item => item.id === lane.id);
-      if (kind === 'motif') {
-        const notes = laneMotifs(currentLane).get(ref)?.[index]?.notes;
+      if (kind !== 'reference') {
+        const notes = laneGroups(currentLane, kind).get(ref)?.[index]?.notes;
         if (notes?.length) revealArtifact(currentLane, noteBounds(notes), notes);
       } else jumpToReference(currentLane, ref, index);
-    }, kind === 'motif');
+    }, kind);
     occurrences.id = `artifact-occurrences-${kind}-${lane.id}-${ref}`;
     toggle.setAttribute('aria-controls', occurrences.id);
     const syncCollapse = () => {
@@ -165,11 +175,11 @@ export function renderArtifacts() {
       event.preventDefault(); event.stopPropagation(); stopArtifactPreview(); stopViewportMotion();
       const currentLane = S.state?.editLanes.find(item => item.id === lane.id);
       if (!currentLane || !canEditLane(currentLane)) return;
-      if (kind === 'motif') {
-        const instance = laneMotifs(currentLane).get(ref)?.[Number(occurrences.dataset.instance || 1) - 1];
+      if (kind !== 'reference') {
+        const instance = shownInstance(currentLane);
         if (!instance) return;
         activateLane(currentLane); setSelection(new Set(instance.notes)); draw();
-        openMotifMenu(event.clientX, event.clientY, instance.id, currentLane); return;
+        openGroupMenu(event.clientX, event.clientY, kind, currentLane, instance.id, name.textContent); return;
       }
       const group = currentLane?.refBoxes?.[ref];
       if (!group?.anchors?.length || !canEditLane(currentLane)) return;
@@ -227,9 +237,9 @@ function syncPitchLock(row, lane, ref) {
 }
 
 // The notes of a reference's displayed occurrence (with that occurrence's
-// shift), or of a motif's displayed instance.
+// shift), or of a motif's, arpeggio's or handshape's displayed instance.
 function artifactNotes({kind, lane, ref, position}) {
-  if (kind === 'motif') return {notes: laneMotifs(lane).get(ref)?.[position]?.notes || [], shift: 0};
+  if (kind !== 'reference') return {notes: laneGroups(lane, kind).get(ref)?.[position]?.notes || [], shift: 0};
   const group = lane.refBoxes?.[ref];
   if (!group?.anchors?.length) return {notes: [], shift: 0};
   const order = group.anchors.map((a, i) => i).sort((p, q) => group.anchors[p] - group.anchors[q]);
@@ -246,7 +256,7 @@ function artifactNotes({kind, lane, ref, position}) {
 function dropPlacement(item, notes, x, y, lane) {
   const first = [...notes].sort((a, b) => a.start - b.start || a.pitch - b.pitch)[0];
   const t = timeAt(x);
-  if (item.kind !== 'motif' && !lane.refBoxes?.[item.ref]?.transposable) return { t, shift: 0 };
+  if (item.kind === 'reference' && !lane.refBoxes?.[item.ref]?.transposable) return { t, shift: 0 };
   const spec = S.state.spec, lo = Math.min(...notes.map(n => n.pitch)), hi = Math.max(...notes.map(n => n.pitch));
   const shift = Math.max(spec.midi_low - lo, Math.min(spec.midi_high - hi, Math.round(pitchAt(y)) - first.pitch));
   return { t, shift };
@@ -326,14 +336,16 @@ export function init_artifacts() {
   initArtifactsPanel();
   initMarkerArtifacts();
   initRocksmithIssues();
-  for (const [toggleId, bodyId, name] of [['artifactReferencesToggle','artifactReferencesBody','references'],['artifactMotifsToggle','artifactMotifsBody','motifs']])
+  for (const name of ['references', 'motifs', 'arpeggios', 'handshapes']) {
+    const id = 'artifact' + name[0].toUpperCase() + name.slice(1), toggleId = id + 'Toggle', bodyId = id + 'Body';
     paneFold(name, $(toggleId), $(bodyId), name, stopArtifactPreview);
+  }
   audio.addEventListener("play", stopArtifactPreview);
   window.addEventListener("cw-transport", event => { if (event.detail === "play") stopArtifactPreview(); });
   const clear = () => {
     shownKey = null;
     clearMarkerArtifacts();
-    resetArtifactPreviews(); rows.clear(); $('artifactList').replaceChildren(); $('motifList').replaceChildren();
+    resetArtifactPreviews(); rows.clear(); for (const [list] of Object.values(LISTS)) $(list).replaceChildren();
   };
   window.addEventListener('cw-project-opened', () => { clear(); renderArtifacts(); });
   window.addEventListener('cw-project-closed', clear);

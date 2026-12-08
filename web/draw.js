@@ -38,7 +38,7 @@ import { auditionNote, playbackTime, transportPlaying } from "./playback.js";
 import { syncPlayBar } from "./play-bar.js";
 import { drawReferences, refBadgeAt, refBoxEdgeAt, refEdgeCursor, refLockAt } from "./references.js";
 import { motifName } from "./motifs.js";
-import { laneMotifs } from "./artifact-names.js";
+import { laneGroups } from "./artifact-names.js";
 import { shapeGroups, shapeLabel, shapeLabelAt } from "./shapes.js";
 import { laneChords } from "./chord-names.js";
 import { drawEffectTags } from "./effect-tag-paint.js";
@@ -233,7 +233,7 @@ function drawMotifs(vx0, vx1) {
     // spread per comparison, so O(n log n) allocations every frame, on a path
     // that runs on every mousemove over the stage. Two of the four bounds were
     // then recomputed a third time inside the loop body.
-    const instances = [...laneMotifs(lane)].flatMap(([ref, list]) => {
+    const instances = [...laneGroups(lane, "motif")].flatMap(([ref, list]) => {
       const title = motifName(ref, list);
       return list.map(instance => ({ ...instance, title }));
     });
@@ -380,11 +380,11 @@ function drawDropPreview() {
   if (preview.box) {   // a reference: its own box shape, as the stage will draw it
     x0 = xOf(preview.box.t0); x1 = xOf(preview.box.t1); y0 = yOf(preview.box.pHi); y1 = yOf(preview.box.pLo) + h;
   }
-  const motif = preview.kind === "motif", pad = motif ? 4 : 0;
+  const mark = { motif: PAINT.motif, arpeggio: PAINT.arpeggio, handshape: PAINT.shape }[preview.kind], pad = mark ? 4 : 0;
   // Over another reference the drop is refused, and the frame says so.
-  sctx.strokeStyle = preview.blocked ? PAINT.error : motif ? PAINT.motif : PAINT.ref; sctx.lineWidth = 2;
+  sctx.strokeStyle = preview.blocked ? PAINT.error : mark || PAINT.ref; sctx.lineWidth = 2;
   sctx.globalAlpha = 1;
-  if (motif) sctx.setLineDash([6, 4]);
+  if (preview.kind === "motif") sctx.setLineDash([6, 4]);
   sctx.strokeRect(x0 - pad, y0 - pad, x1 - x0 + 2 * pad, y1 - y0 + 2 * pad);
   sctx.restore();
 }

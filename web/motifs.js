@@ -61,11 +61,12 @@ function shapeOf(notes, beatAt) {
 const sameShape = (a, b) => a.length === b.length
   && a.every(([pitch, beat], i) => pitch === b[i][0] && Math.abs(beat - b[i][1]) <= BEAT_TOLERANCE);
 
+// Instances (id -> notes) of motifs, arpeggios or handshapes by their shape:
 // ref (the lowest-numbered instance's id) -> [{ id, notes }], in the order they are played.
-export function motifShapes(notes, beatAt) {
+export function byShape(groups, beatAt) {
   const number = id => Number(id.split("_").at(-1));
   const found = [];
-  for (const [id, members] of [...motifGroups(notes)].sort((a, b) => number(a[0]) - number(b[0]))) {
+  for (const [id, members] of [...groups].sort((a, b) => number(a[0]) - number(b[0]))) {
     const shape = shapeOf(members, beatAt), instance = { id, notes: members };
     const motif = found.find(item => sameShape(item.shape, shape));
     if (motif) motif.instances.push(instance); else found.push({ ref: id, shape, instances: [instance] });
@@ -73,6 +74,8 @@ export function motifShapes(notes, beatAt) {
   const start = instance => Math.min(...instance.notes.map(note => note.start));
   return new Map(found.map(({ ref, instances }) => [ref, instances.sort((a, b) => start(a) - start(b))]));
 }
+
+export const motifShapes = (notes, beatAt) => byShape(motifGroups(notes), beatAt);
 
 export function markMotif(notes, id) {
   if (!validMotifId(id)) return;

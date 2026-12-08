@@ -6244,6 +6244,30 @@ class EndToEndTests(unittest.TestCase):
         tuning = [64, 59, 55, 50, 45, 40]
         self.assertTrue(all(pos is None or tuning[pos['string']] + pos['fret'] == p for _, p, pos in placed))
 
+    def test_arpeggios_and_handshapes_are_artifacts_grouped_by_shape(self):
+        self.open_reference_project()
+        page = self.page
+        page.evaluate("""async () => {
+            const {S} = await import('/store.js');
+            const {markShape} = await import('/shapes.js');
+            const {shapeId} = await import('/ids.js');
+            const notes = [...S.state.editLanes[0].notes].sort((a, b) => a.start - b.start);
+            markShape(notes.slice(0, 2), shapeId(), 'handshape');
+            (await import('/repaint.js')).draw();
+        }""")
+        row = page.locator('#handshapeList .artifact-row')
+        expect(row).to_have_count(1)
+        expect(page.locator('#arpeggioList .artifact-row')).to_have_count(0)
+        # Dragged elsewhere: the same handshape once more, a shape of its own on the stage.
+        self.start_artifact_drag(row.locator('.artifact-name'), 13, 60)
+        page.mouse.up()
+        expect(row.locator('.artifact-count-chip')).to_have_text('×2')
+        expect(row).to_have_count(1)
+        row.click(button='right')
+        page.locator('.ctxmenu').get_by_text('Remove handshape (keep notes)', exact=True).click()
+        expect(row.locator('.artifact-count-chip')).to_have_text('')
+        expect(row).to_have_count(1)
+
     def test_motifs_are_only_note_labels_and_live_artifacts(self):
         self.open_reference_project()
         page = self.page

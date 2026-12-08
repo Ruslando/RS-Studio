@@ -1,9 +1,10 @@
 // Renaming a reference, motif or grip shape, from its artifact row or its label on the stage.
 // One undoable step; an empty name returns to the numbered default.
 import { commit, snapshotEdit } from "./edit-history.js";
-import { motifLabel, motifName, motifShapes, renameMotif } from "./motifs.js";
+import { byShape, motifGroups, motifLabel, motifName, renameMotif } from "./motifs.js";
+import { paneValue } from "./artifact-state.js";
 import { laneClock } from "./reference-clock.js";
-import { renameShape, shapeChord, shapeDefaultName, shapeGroups, shapeTakesName } from "./shapes.js";
+import { SHAPE_KINDS, renameShape, shapeChord, shapeDefaultName, shapeGroups, shapeTakesName } from "./shapes.js";
 import { refreshSaveState } from "./save-state.js";
 import { refName } from "./references.js";
 import { draw } from "./repaint.js";
@@ -11,13 +12,23 @@ import { toast } from "./notify.js";
 
 const shapeNotes = (lane, id) => shapeGroups(lane.notes).get(id) || [];
 
-export const laneMotifs = (lane) => lane?.notes.some((n) => n.motifId)
-  ? motifShapes(lane.notes, laneClock(lane).beatAt) : new Map();
+// A layer's motifs, arpeggios or handshapes (`kind`), each with its instances (byShape).
+export function laneGroups(lane, kind) {
+  const groups = !lane ? new Map() : kind === "motif" ? motifGroups(lane.notes)
+    : new Map([...shapeGroups(lane.notes)].filter(([, notes]) => notes[0].shapeKind === kind));
+  return groups.size ? byShape(groups, laneClock(lane).beatAt) : groups;
+}
 // The motif an instance belongs to: [ref, instances].
-const motifOf = (lane, id) => [...laneMotifs(lane)].find(([, list]) => list.some((m) => m.id === id)) || [id, []];
+const motifOf = (lane, id) => [...laneGroups(lane, "motif")].find(([, list]) => list.some((m) => m.id === id)) || [id, []];
 
-export const artifactName = (kind, lane, ref) => kind === "motif" ? motifName(...motifOf(lane, ref))
-  : kind === "shape" ? shapeChord(shapeNotes(lane, ref)) : refName(lane.refBoxes?.[ref], ref);
+export function artifactName(kind, lane, ref) {
+  if (kind === "motif") return motifName(...motifOf(lane, ref));
+  if (kind === "shape") return shapeChord(shapeNotes(lane, ref));
+  if (kind === "reference") return refName(lane.refBoxes?.[ref], ref);
+  // An arpeggio's or handshape's row: the chord of the instance it shows, else its place in the list.
+  const grips = laneGroups(lane, kind), shown = grips.get(ref)?.[Number(paneValue(lane.id, `instance:${kind}:${ref}`)) || 0];
+  return (shown && shapeChord(shown.notes)) || `${SHAPE_KINDS[kind]} #${[...grips.keys()].indexOf(ref) + 1}`;
+}
 
 function setName(kind, lane, ref, name) {
   const prev = snapshotEdit();

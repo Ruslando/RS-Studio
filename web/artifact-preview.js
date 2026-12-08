@@ -14,18 +14,20 @@ import { dpr, fmtTime, noteName } from "./util.js";
 let audition = null;
 const previews = new Map();
 import { motifLabel } from './motifs.js';
-import { artifactName as names, laneMotifs } from './artifact-names.js';
-const artifactName = preview => names(preview.motif ? 'motif' : 'reference', preview.lane, preview.ref);
+import { artifactName as names, laneGroups } from './artifact-names.js';
+const artifactName = preview => names(preview.kind, preview.lane, preview.ref);
+// A reference's occurrences are boxes in the song; the other kinds are the instances' own notes.
+const isReference = preview => preview.kind === 'reference';
 function groupFor(lane, preview) {
-  if (!preview.motif) return lane?.refBoxes?.[preview.ref];
-  const instances = laneMotifs(lane).get(preview.ref);
+  if (isReference(preview)) return lane?.refBoxes?.[preview.ref];
+  const instances = laneGroups(lane, preview.kind).get(preview.ref);
   if (!instances) return null;
   const boxes = instances.map(instance => noteBounds(instance.notes));
   return {boxes, anchors: boxes.map(box => box.t0)};
 }
-const memberNotes = (preview, box, lane = preview.lane) => preview.motif
-  ? laneMotifs(lane).get(preview.ref)?.[box.index]?.notes || [] : notesInBox(box, lane.notes);
-const instanceName = preview => `instance:${preview.motif ? 'motif' : 'reference'}:${preview.ref}`;
+const memberNotes = (preview, box, lane = preview.lane) => isReference(preview)
+  ? notesInBox(box, lane.notes) : laneGroups(lane, preview.kind).get(preview.ref)?.[box.index]?.notes || [];
+const instanceName = preview => `instance:${preview.kind}:${preview.ref}`;
 
 function syncPreviewState(preview, playing) {
   preview.root.toggleAttribute('data-playing', playing);
@@ -84,15 +86,17 @@ function updateOccurrence(preview) {
   const position = Math.min(Number(paneValue(lane.id, instanceName(preview))) || 0, occurrences.length - 1);
   setPaneValue(lane.id, instanceName(preview), position);
   preview.position = position;
-  const index = occurrences[position].index, o = preview.motif ? null : occurrenceBox(group, index, laneClock(lane));
-  const bounds = preview.motif ? group.boxes[index] : o;
+  const index = occurrences[position].index;
+  const bounds = isReference(preview) ? occurrenceBox(group, index, laneClock(lane)) : group.boxes[index];
   preview.box = { ...bounds, index, t0: Math.max(0, bounds.t0), t1: Math.min(S.state.duration, bounds.t1) };
-  const shift = preview.motif ? 0 : shiftOf(group, index);
+  const shift = isReference(preview) ? shiftOf(group, index) : 0;
   preview.root.dataset.instance = String(position + 1);
   preview.label.textContent = `${position + 1} / ${occurrences.length} · ${fmtTime(preview.box.t0)}–${fmtTime(preview.box.t1)}${shift ? ` · ${shift > 0 ? '+' : '−'}${Math.abs(shift)}` : ''}`;
   preview.root.dataset.count = String(occurrences.length);
   const chip = preview.root.closest('.artifact-row')?.querySelector('.artifact-count-chip');
   if (chip) chip.textContent = occurrences.length > 1 ? `×${occurrences.length}` : '';
+  const title = preview.root.closest('.artifact-row')?.querySelector('.artifact-name');
+  if (title) title.textContent = artifactName(preview);   // an arpeggio's chord is the shown instance's
   syncWhere(preview, occurrences, position);
   preview.previous.disabled = position === 0;
   preview.next.disabled = position === occurrences.length - 1;
@@ -164,9 +168,10 @@ export function resetArtifactPreviews() {
   stopArtifactPreview(); previews.clear();
 }
 
-export function referencePreview(lane, ref, moveTo, motif = false) {
+export function referencePreview(lane, ref, moveTo, kind = 'reference') {
   const root = document.createElement('section'); root.className = 'artifact-preview artifact-occurrences';
-  root.setAttribute('aria-label', `${motif ? motifLabel(ref) : `Reference #${ref}`} preview`);
+  const heading = kind === 'reference' ? `Reference #${ref}` : kind === 'motif' ? motifLabel(ref) : names(kind, lane, ref);
+  root.setAttribute('aria-label', `${heading} preview`);
   const label = document.createElement('div'); label.className = 'artifact-time artifact-preview-title';
   label.setAttribute('aria-live', 'polite');
   const stage = document.createElement('div'); stage.className = 'artifact-preview-stage';
@@ -178,7 +183,7 @@ export function referencePreview(lane, ref, moveTo, motif = false) {
   where.className = 'artifact-where'; bar.className = 'artifact-where-bar'; ends.className = 'artifact-where-ends';
   const start = document.createElement('span'); start.textContent = fmtTime(0); ends.append(start, end); where.append(bar, ends);
   where.bar = bar;
-  const preview = {lane, ref, motif, root, label, stage, previous, next, play, where, ticks: [], end, geometry: '', position: 0, box: null, key: '', image: null};
+  const preview = {lane, ref, kind, root, label, stage, previous, next, play, where, ticks: [], end, geometry: '', position: 0, box: null, key: '', image: null};
   const change = delta => {
     stopArtifactPreviewFor(root);
     setPaneValue(preview.lane.id, instanceName(preview), preview.position + delta);
