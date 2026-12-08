@@ -1137,7 +1137,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#updateDialogChannel')).to_have_count(0)
         page.reload()
         page.click('#welcomeSettingsBtn')
-        for pane in ['appearance', 'trace', 'tunings', 'sounds', 'keys', 'models']:
+        for pane in ['general', 'trace', 'tunings', 'sounds', 'keys', 'models']:
             page.click(f'[data-settings-pane="{pane}"]')
             self.assertEqual(page.locator('#settingsModal .pane-intro p').count(), 0)
         expect(page.locator('#settingsApply')).to_be_hidden()
@@ -2983,6 +2983,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#soundName")).to_be_focused()
         expect(page.locator("#soundValidation")).to_contain_text("preset name")
         page.fill("#soundName", "Repaired preset")
+        page.mouse.move(0, 0)   # off the error message, which stays while hovered and can cover Apply
         self.apply_settings_and_close()
         expect(page.locator("#settingsModalBackdrop")).to_be_hidden()
         # Validation of a knob on a non-active device must reveal and focus it.
@@ -2995,6 +2996,7 @@ class EndToEndTests(unittest.TestCase):
         expect(value).to_be_focused()
         expect(value).to_have_value("101")
         value.fill("42")
+        page.mouse.move(0, 0)
         self.apply_settings_and_close()
         expect(page.locator("#settingsModalBackdrop")).to_be_hidden()
 
@@ -4646,7 +4648,7 @@ class EndToEndTests(unittest.TestCase):
         page.evaluate('() => new Promise(resolve => setTimeout(resolve, 150))')
         self.assertEqual(follow.evaluate('(canvas) => canvas.toDataURL()'), paused)
         self.assertEqual(page.locator('input[name=playbackScrollMode]').count(), 2)
-        page.click('[data-settings-pane=appearance]')
+        page.click('[data-settings-pane=general]')
         expect(preview).to_have_attribute('data-running', 'false')
         page.click('[data-settings-pane=trace]')
         expect(preview).to_have_attribute('data-running', 'false')
@@ -6478,7 +6480,7 @@ class EndToEndTests(unittest.TestCase):
         page.click('#toneMarkerEditPreset')
         expect(page.locator('#soundPresetField')).to_be_enabled()
         page.fill('#soundName', 'Discarded project edit')
-        page.click('[data-settings-pane=appearance]')
+        page.click('[data-settings-pane=general]')
         self.open_tone_presets()
         expect(page.locator('#soundName')).to_have_value('Discarded project edit')
         page.click('#settingsModalClose')
@@ -8108,7 +8110,7 @@ class EndToEndTests(unittest.TestCase):
         shots = Path(__file__).resolve().parents[1] / 'design-shots'
         shots.mkdir(exist_ok=True)
         page.locator('#settingsModal').screenshot(path=str(shots / 'tuning-string-rows-dark.png'))
-        page.click('[data-settings-pane=appearance]')
+        page.click('[data-settings-pane=general]')
         page.locator('.preview-choice:has(input[value=light])').click()
         page.click('[data-settings-pane=tunings]')
         page.locator('#settingsModal').screenshot(path=str(shots / 'tuning-string-rows-light.png'))
@@ -8142,13 +8144,13 @@ class EndToEndTests(unittest.TestCase):
                 });
                 return {initial, heights, end: modal.getBoundingClientRect().height};
             }''', pane)
-        # The window opens on Appearance, the shortest page; each page has the height its content needs.
-        grown = sample('tunings')
-        self.assertGreater(grown['end'], grown['initial'])
-        self.assertTrue(any(grown['initial'] + 1 < h < grown['end'] - 1 for h in grown['heights']))
-        shrunk = sample('appearance')
-        self.assertAlmostEqual(shrunk['end'], grown['initial'], delta=1)
+        # The window opens on General, one of the tall pages; each page has its own height.
+        shrunk = sample('tunings')
+        self.assertLess(shrunk['end'], shrunk['initial'])
         self.assertTrue(any(shrunk['end'] + 1 < h < shrunk['initial'] - 1 for h in shrunk['heights']))
+        grown = sample('general')
+        self.assertAlmostEqual(grown['end'], shrunk['initial'], delta=1)
+        self.assertTrue(any(grown['initial'] + 1 < h < grown['end'] - 1 for h in grown['heights']))
         page.emulate_media(reduced_motion='reduce')
         self.open_tone_presets()
         page.wait_for_function('document.querySelector("#settingsModal").getBoundingClientRect().height >= 799')

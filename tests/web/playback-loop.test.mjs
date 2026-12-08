@@ -36,7 +36,7 @@ try {
   const noop = () => {};
   const dom = Object.fromEntries(['editorEl', 'metroOn', 'playBtn', 'scroll', 'seek', 'speedSel', 'timeEl'].map(key => [key, new Target()]));
   const playback = await mockImport(new URL('../../web/playback.js', import.meta.url), {
-    './dom.js': { ...dom, audio, $: () => null },
+    './dom.js': { ...dom, audio, $: () => new Target() },
     './store.js': { S }, './repaint.js': { draw: noop, drawNow: noop },
     "./grid-read.js": { gridSegments: () => [], gridAt: () => ({ bpm: 120 }) },
     './lanes.js': { editLanes: () => [lane], releaseLaneSynth: noop, applyLaneVolume: noop },
