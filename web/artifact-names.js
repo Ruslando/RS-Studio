@@ -1,7 +1,8 @@
 // Renaming a reference, motif or grip shape, from its artifact row or its label on the stage.
 // One undoable step; an empty name returns to the numbered default.
 import { commit, snapshotEdit } from "./edit-history.js";
-import { motifLabel, motifName, renameMotif } from "./motifs.js";
+import { motifLabel, motifName, motifShapes, renameMotif } from "./motifs.js";
+import { laneClock } from "./reference-clock.js";
 import { renameShape, shapeChord, shapeDefaultName, shapeGroups, shapeTakesName } from "./shapes.js";
 import { refreshSaveState } from "./save-state.js";
 import { refName } from "./references.js";
@@ -10,12 +11,17 @@ import { toast } from "./notify.js";
 
 const shapeNotes = (lane, id) => shapeGroups(lane.notes).get(id) || [];
 
-export const artifactName = (kind, lane, ref) => kind === "motif" ? motifName(lane.notes, ref)
+export const laneMotifs = (lane) => lane?.notes.some((n) => n.motifId)
+  ? motifShapes(lane.notes, laneClock(lane).beatAt) : new Map();
+// The motif an instance belongs to: [ref, instances].
+const motifOf = (lane, id) => [...laneMotifs(lane)].find(([, list]) => list.some((m) => m.id === id)) || [id, []];
+
+export const artifactName = (kind, lane, ref) => kind === "motif" ? motifName(...motifOf(lane, ref))
   : kind === "shape" ? shapeChord(shapeNotes(lane, ref)) : refName(lane.refBoxes?.[ref], ref);
 
 function setName(kind, lane, ref, name) {
   const prev = snapshotEdit();
-  if (kind === "motif") renameMotif(lane.notes, ref, name);
+  if (kind === "motif") renameMotif(motifOf(lane, ref)[1], name);
   else if (kind === "shape") renameShape(lane.notes, ref, name);
   else if (lane.refBoxes?.[ref]) {
     if (name) lane.refBoxes[ref].name = name; else delete lane.refBoxes[ref].name;
@@ -35,7 +41,7 @@ export function beginArtifactRename(kind, lane, ref, rect) {
   input.value = artifactName(kind, lane, ref);
   // A shape's default is its chord, so clearing the field or typing that chord
   // returns to the automatic name.
-  input.placeholder = kind === "motif" ? motifLabel(ref)
+  input.placeholder = kind === "motif" ? motifLabel(motifOf(lane, ref)[0])
     : kind === "shape" ? shapeDefaultName(shapeNotes(lane, ref)) : `Reference #${ref}`;
   input.setAttribute("aria-label", "Name");
   input.style.left = rect.left + "px"; input.style.top = rect.top + rect.height / 2 + "px";

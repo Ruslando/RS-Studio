@@ -17,8 +17,7 @@ import { paintArtifactPreviews, referencePreview, resetArtifactPreviews, stopArt
 
 import { clipOf, doCopy, doPaste, openRefMenu, openMotifMenu, placeClip } from "./edit.js";
 
-import { motifGroups } from './motifs.js';
-import { artifactName, beginArtifactRename } from './artifact-names.js';
+import { artifactName, beginArtifactRename, laneMotifs } from './artifact-names.js';
 import { initMarkerArtifacts, renderMarkerArtifacts, clearMarkerArtifacts, syncMarkerButtons, syncMarkerRowSelection } from './marker-artifacts.js';
 import { checkResults } from "./rocksmith-results.js";
 import { initRocksmithIssues, renderRocksmithIssues, scheduleCheck } from './rocksmith-check.js';
@@ -78,7 +77,7 @@ export function renderArtifacts() {
     // Only the active layer's artifacts: the pane follows the edit target.
     const active = activeLane();
     eachRefGroup((lane, ref) => { if (lane === active) references.push({lane, ref, kind:'reference'}); });
-    if (active) for (const [ref] of motifGroups(active.notes)) motifs.push({lane: active, ref, kind:'motif'});
+    for (const ref of laneMotifs(active).keys()) motifs.push({lane: active, ref, kind:'motif'});
   }
   references.sort((a,b) => a.ref-b.ref);
   const entries = [...references, ...motifs];
@@ -144,7 +143,7 @@ export function renderArtifacts() {
     const occurrences = referencePreview(lane, ref, index => {
       const currentLane = S.state.editLanes.find(item => item.id === lane.id);
       if (kind === 'motif') {
-        const notes = motifGroups(currentLane?.notes).get(ref);
+        const notes = laneMotifs(currentLane).get(ref)?.[index]?.notes;
         if (notes?.length) revealArtifact(currentLane, noteBounds(notes), notes);
       } else jumpToReference(currentLane, ref, index);
     }, kind === 'motif');
@@ -167,10 +166,10 @@ export function renderArtifacts() {
       const currentLane = S.state?.editLanes.find(item => item.id === lane.id);
       if (!currentLane || !canEditLane(currentLane)) return;
       if (kind === 'motif') {
-        const notes = motifGroups(currentLane.notes).get(ref);
-        if (!notes?.length) return;
-        activateLane(currentLane); setSelection(new Set(notes)); draw();
-        openMotifMenu(event.clientX, event.clientY, ref, currentLane); return;
+        const instance = laneMotifs(currentLane).get(ref)?.[Number(occurrences.dataset.instance || 1) - 1];
+        if (!instance) return;
+        activateLane(currentLane); setSelection(new Set(instance.notes)); draw();
+        openMotifMenu(event.clientX, event.clientY, instance.id, currentLane); return;
       }
       const group = currentLane?.refBoxes?.[ref];
       if (!group?.anchors?.length || !canEditLane(currentLane)) return;
@@ -228,9 +227,9 @@ function syncPitchLock(row, lane, ref) {
 }
 
 // The notes of a reference's displayed occurrence (with that occurrence's
-// shift), or of a motif.
+// shift), or of a motif's displayed instance.
 function artifactNotes({kind, lane, ref, position}) {
-  if (kind === 'motif') return {notes: motifGroups(lane.notes).get(ref) || [], shift: 0};
+  if (kind === 'motif') return {notes: laneMotifs(lane).get(ref)?.[position]?.notes || [], shift: 0};
   const group = lane.refBoxes?.[ref];
   if (!group?.anchors?.length) return {notes: [], shift: 0};
   const order = group.anchors.map((a, i) => i).sort((p, q) => group.anchors[p] - group.anchors[q]);

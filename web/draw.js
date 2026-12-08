@@ -37,7 +37,8 @@ import { activeLane, canEditLane, laneOf } from "./lanes.js";
 import { auditionNote, playbackTime, transportPlaying } from "./playback.js";
 import { syncPlayBar } from "./play-bar.js";
 import { drawReferences, refBadgeAt, refBoxEdgeAt, refEdgeCursor, refLockAt } from "./references.js";
-import { motifGroups, motifName } from "./motifs.js";
+import { motifName } from "./motifs.js";
+import { laneMotifs } from "./artifact-names.js";
 import { shapeGroups, shapeLabel, shapeLabelAt } from "./shapes.js";
 import { laneChords } from "./chord-names.js";
 import { drawEffectTags } from "./effect-tag-paint.js";
@@ -232,7 +233,11 @@ function drawMotifs(vx0, vx1) {
     // spread per comparison, so O(n log n) allocations every frame, on a path
     // that runs on every mousemove over the stage. Two of the four bounds were
     // then recomputed a third time inside the loop body.
-    const groups = [...motifGroups(lane.notes)].map(([id, notes]) => {
+    const instances = [...laneMotifs(lane)].flatMap(([ref, list]) => {
+      const title = motifName(ref, list);
+      return list.map(instance => ({ ...instance, title }));
+    });
+    const groups = instances.map(({ id, notes, title }) => {
       let t0 = Infinity, t1 = -Infinity, pLo = Infinity, pHi = -Infinity;
       for (const n of notes) {
         if (n.start < t0) t0 = n.start;
@@ -240,9 +245,9 @@ function drawMotifs(vx0, vx1) {
         if (n.pitch < pLo) pLo = n.pitch;
         if (n.pitch > pHi) pHi = n.pitch;
       }
-      return { id, notes, t0, t1, pLo, pHi };
+      return { id, title, t0, t1, pLo, pHi };
     }).sort((a, b) => a.t0 - b.t0);
-    groups.forEach(({ id, t0, t1, pLo, pHi }) => {
+    groups.forEach(({ id, title, t0, t1, pLo, pHi }) => {
       const x0 = xOf(t0) - ZONE_PADDING;
       const x1 = xOf(t1) + ZONE_PADDING;
       if (x0 > vx1 || x1 < vx0) return;
@@ -253,7 +258,7 @@ function drawMotifs(vx0, vx1) {
       sctx.save();
       sctx.globalAlpha = hovered ? 1 : lane === active ? 0.95 : 0.55;
       paintZoneFrame(sctx, { x: x0, y: y0, width: x1 - x0, height: y1 - y0, color: PAINT.motif, emphasized: hovered });
-      const label = paintZoneLabel(sctx, { title: motifName(lane.notes, id), x0, x1, y0, left: vx0, right: vx1,
+      const label = paintZoneLabel(sctx, { title, x0, x1, y0, left: vx0, right: vx1,
         top: scroll.scrollTop + railsBottom() + 2, color: PAINT.motif, halo: halo() });
       if (label) S.motifLabels.push({ lane, id, ...label });
       sctx.restore();

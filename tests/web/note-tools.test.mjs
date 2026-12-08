@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { BEND_PRESETS, bendAt, bendCurve, bendPeak, bendShape, normalizeCurve } from "../../web/bend.js";
 import { analyzeChord, detectChord } from "../../web/chords.js";
 import { effectSig, refOccurrences } from "../../web/reference-core.js";
-import { markMotif, migrateMotifs, motifGroups, unmarkMotif, normalizeMotifIds, motifLabel, motifToExtend } from "../../web/motifs.js";
+import { markMotif, migrateMotifs, motifGroups, unmarkMotif, normalizeMotifIds, motifLabel, motifToExtend, motifShapes, motifName } from "../../web/motifs.js";
 import { lineXAtRow, splitEvenly, splitNote } from "../../web/slice.js";
 
 // ---- slicing --------------------------------------------------------------
@@ -212,4 +212,17 @@ console.log("note-tools: ok");
   assert.equal(fxValue({ fx: { hammer: "dest" } }, "hammer", false), undefined);
   assert.equal(fxValue({}, "hammer", true), true);
   assert.equal(fxOn({ fx: { hammer: "dest" } }, "hammer"), true);
+}
+
+// Instances of one shape are one motif, whatever their time and pitch (a clock of one beat a second).
+{
+  const pair = (motifId, at, root, drift = 0, interval = 7) =>
+    [{ motifId, pitch: root, start: at }, { motifId, pitch: root + interval, start: at + drift }];
+  const notes = [...pair("motif_v2_1", 9, 40), ...pair("motif_v2_2", 0, 45, 0.05),   // earlier, a hair off the grid
+    ...pair("motif_v2_3", 4, 40, 0.5), ...pair("motif_v2_4", 12, 40, 0, 6)];         // another rhythm, another interval
+  notes[2].motifName = "Power chord";
+  const found = motifShapes(notes, (time) => time);
+  assert.deepEqual([...found].map(([ref, list]) => [ref, list.map((m) => m.id)]),
+    [["motif_v2_1", ["motif_v2_2", "motif_v2_1"]], ["motif_v2_3", ["motif_v2_3"]], ["motif_v2_4", ["motif_v2_4"]]]);
+  assert.equal(motifName("motif_v2_1", found.get("motif_v2_1")), "Power chord");
 }

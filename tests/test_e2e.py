@@ -6212,7 +6212,8 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#motifList .artifact-row')).to_have_count(1)
         motif = [n for n in page.evaluate(starts, 8) if n[0] < 9.9]   # the marked notes
         self.drag_artifact('#motifList .artifact-row', 22.5)
-        expect(page.locator('#motifList .artifact-row')).to_have_count(2)
+        expect(page.locator('#motifList .artifact-count-chip')).to_have_text('×2')   # the same motif once more
+        expect(page.locator('#motifList .artifact-row')).to_have_count(1)
         dropped = sorted(page.evaluate("""async () => [...(await import('/store.js')).S.selection].map(n => n.start)"""))
         self.assertAlmostEqual(dropped[-1] - dropped[0], (motif[-1][0] - motif[0][0]) / 2, places=6)
 
@@ -6232,7 +6233,9 @@ class EndToEndTests(unittest.TestCase):
         # Drag it to 0:13 (clear of any reference box), three semitones above its first note.
         self.start_artifact_drag(row.locator('.artifact-name'), 13, original[0] + 3)
         page.mouse.up()
-        expect(row).to_have_count(2)
+        # Another time and pitch, the same shape: one motif with two instances.
+        expect(row.locator('.artifact-count-chip')).to_have_text('×2')
+        expect(row).to_have_count(1)
         placed = page.evaluate("""async () => [...(await import('/store.js')).S.selection]
             .sort((a, b) => a.start - b.start).map(n => [n.start, n.pitch, n.pos ?? null])""")
         self.assertAlmostEqual(placed[0][0], 13, delta=0.3)
@@ -6266,13 +6269,13 @@ class EndToEndTests(unittest.TestCase):
         motif.click(button='right')
         page.locator('.ctxmenu').get_by_text('Copy', exact=True).click()
         self.assertEqual(page.evaluate("async () => (await import('/store.js')).S.clipboard.length"), 2)
-        # A copy receives its own marking and neither motif constrains fingering.
+        # A copy is the same motif once more, and the marking constrains no fingering.
         page.evaluate("""async () => {
             (await import('/playback.js')).seekPlayback(20);
             await (await import('/edit.js')).doPaste({mode:'copy'});
         }""")
-        expect(page.locator('#motifList .artifact-row')).to_have_count(2)
-        expect(page.locator('#motifList .artifact-name')).to_have_text(['Motif #1', 'Motif #2'])
+        expect(page.locator('#motifList .artifact-count-chip')).to_have_text('×2')
+        expect(page.locator('#motifList .artifact-name')).to_have_text(['Motif #1'])
         page.evaluate("""async () => {
             const {S, setSelection} = await import('/store.js');
             const lane = S.state.editLanes[0], note = lane.notes.find(n => n.start === 8);

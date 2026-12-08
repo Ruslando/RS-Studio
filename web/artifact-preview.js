@@ -13,18 +13,18 @@ import { dpr, fmtTime, noteName } from "./util.js";
 
 let audition = null;
 const previews = new Map();
-import { motifGroups, motifLabel } from './motifs.js';
-import { artifactName as names } from './artifact-names.js';
+import { motifLabel } from './motifs.js';
+import { artifactName as names, laneMotifs } from './artifact-names.js';
 const artifactName = preview => names(preview.motif ? 'motif' : 'reference', preview.lane, preview.ref);
 function groupFor(lane, preview) {
   if (!preview.motif) return lane?.refBoxes?.[preview.ref];
-  const notes = motifGroups(lane?.notes).get(preview.ref);
-  if (!notes?.length) return null;
-  const box = noteBounds(notes);
-  return {rt0: 0, rt1: box.t1 - box.t0, anchors: [box.t0], pLo: box.pLo, pHi: box.pHi};
+  const instances = laneMotifs(lane).get(preview.ref);
+  if (!instances) return null;
+  const boxes = instances.map(instance => noteBounds(instance.notes));
+  return {boxes, anchors: boxes.map(box => box.t0)};
 }
 const memberNotes = (preview, box, lane = preview.lane) => preview.motif
-  ? motifGroups(lane.notes).get(preview.ref) || [] : notesInBox(box, lane.notes);
+  ? laneMotifs(lane).get(preview.ref)?.[box.index]?.notes || [] : notesInBox(box, lane.notes);
 const instanceName = preview => `instance:${preview.motif ? 'motif' : 'reference'}:${preview.ref}`;
 
 function syncPreviewState(preview, playing) {
@@ -85,10 +85,8 @@ function updateOccurrence(preview) {
   setPaneValue(lane.id, instanceName(preview), position);
   preview.position = position;
   const index = occurrences[position].index, o = preview.motif ? null : occurrenceBox(group, index, laneClock(lane));
-  preview.box = preview.motif
-    ? { index, t0: Math.max(0, occurrences[position].anchor + group.rt0),
-      t1: Math.min(S.state.duration, occurrences[position].anchor + group.rt1), pLo: group.pLo, pHi: group.pHi }
-    : { ...o, index, t0: Math.max(0, o.t0), t1: Math.min(S.state.duration, o.t1) };
+  const bounds = preview.motif ? group.boxes[index] : o;
+  preview.box = { ...bounds, index, t0: Math.max(0, bounds.t0), t1: Math.min(S.state.duration, bounds.t1) };
   const shift = preview.motif ? 0 : shiftOf(group, index);
   preview.root.dataset.instance = String(position + 1);
   preview.label.textContent = `${position + 1} / ${occurrences.length} · ${fmtTime(preview.box.t0)}–${fmtTime(preview.box.t1)}${shift ? ` · ${shift > 0 ? '+' : '−'}${Math.abs(shift)}` : ''}`;

@@ -39,9 +39,9 @@ import { refreshSaveState } from "./save-state.js";
 import { songEnd } from "./project-position-core.js";
 import { overlapsRefBox, spanAt, boxOfNote, lockedReferenceSnapshot, lockedReferenceFault, toggleRefEditLock, deleteRefGroup, deleteRefOccurrence, detachRefGroup, detachSelection, nextRef, noteBounds, occurrenceNotes, reconcileReferences, dropFingering, refMenuEntry, refName, setBeatShape, setRefPitchLock, wholeBoxOf } from "./references.js";
 import { laneClock } from "./reference-clock.js";
-import { markMotif, motifGroups, motifName, motifToExtend, unmarkMotif } from "./motifs.js";
+import { markMotif, motifGroups, motifToExtend, unmarkMotif } from "./motifs.js";
 import { SHAPE_KINDS, markShape, remintShapes, shapeGroups, unmarkShape } from "./shapes.js";
-import { beginArtifactRename } from "./artifact-names.js";
+import { artifactName, beginArtifactRename } from "./artifact-names.js";
 import { beginChordRename } from "./chord-rename.js";
 import { chordOfNote } from "./chord-names.js";
 import { splitEvenly, splitNote } from "./slice.js";
@@ -1261,7 +1261,7 @@ export function openMotifMenu(clientX, clientY, id, lane) {
   const menu = ensureCtxMenu(); menu.innerHTML = "";
   menu.dataset.origin = "artifact";
   buildMenu(menu, [
-    {label: motifName(lane.notes, id), header: true},
+    {label: artifactName("motif", lane, id), header: true},
     {label: "Rename", fn: () => beginArtifactRename("motif", lane, id, { left: clientX, top: clientY, width: 0, height: 0 })},
     {sep: true},
     {label: "Copy", fn: doCopy},

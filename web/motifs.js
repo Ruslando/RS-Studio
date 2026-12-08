@@ -1,12 +1,17 @@
 // Motifs only label authored notes. They impose no fingering, timing, pitch,
 // chord, or repeat constraints and remain meaningful with a single member.
+// Notes sharing a motifId are one instance; instances of the same shape are one
+// motif (motifShapes), whatever their time, pitch and place on the neck.
 const validMotifId = value => typeof value === "string" && /^motif_(?:legacy_|v2_)?\d+$/.test(value);
 export const motifLabel = id => `Motif #${id.split("_").at(-1)}`;
 // A motif's own name rides on its notes (motifName), so save, undo and deletion
-// need nothing extra; any member carrying one names the whole motif.
-export const motifName = (notes, id) => notes?.find(note => note.motifId === id && note.motifName)?.motifName || motifLabel(id);
-export function renameMotif(notes, id, name) {
-  for (const note of notes) if (note.motifId === id) { if (name) note.motifName = name; else delete note.motifName; }
+// need nothing extra; any member of any instance carrying one names the motif.
+export const motifName = (ref, instances) =>
+  instances.flatMap(instance => instance.notes).find(note => note.motifName)?.motifName || motifLabel(ref);
+export function renameMotif(instances, name) {
+  for (const instance of instances) for (const note of instance.notes) {
+    if (name) note.motifName = name; else delete note.motifName;
+  }
 }
 
 // The first format used the note/lane counter as its visible number. Upgrade
@@ -44,6 +49,29 @@ export function motifGroups(notes) {
     groups.get(note.motifId).push(note);
   }
   return groups;
+}
+
+// The shape is the intervals and the rhythm in beats, not the notes' lengths.
+const BEAT_TOLERANCE = 1 / 8;   // a copy snapped to the grid keeps its rhythm
+function shapeOf(notes, beatAt) {
+  const marks = notes.map(note => [note.pitch, beatAt(note.start)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const first = Math.min(...marks.map(mark => mark[1]));
+  return marks.map(([pitch, beat]) => [pitch - marks[0][0], beat - first]);
+}
+const sameShape = (a, b) => a.length === b.length
+  && a.every(([pitch, beat], i) => pitch === b[i][0] && Math.abs(beat - b[i][1]) <= BEAT_TOLERANCE);
+
+// ref (the lowest-numbered instance's id) -> [{ id, notes }], in the order they are played.
+export function motifShapes(notes, beatAt) {
+  const number = id => Number(id.split("_").at(-1));
+  const found = [];
+  for (const [id, members] of [...motifGroups(notes)].sort((a, b) => number(a[0]) - number(b[0]))) {
+    const shape = shapeOf(members, beatAt), instance = { id, notes: members };
+    const motif = found.find(item => sameShape(item.shape, shape));
+    if (motif) motif.instances.push(instance); else found.push({ ref: id, shape, instances: [instance] });
+  }
+  const start = instance => Math.min(...instance.notes.map(note => note.start));
+  return new Map(found.map(({ ref, instances }) => [ref, instances.sort((a, b) => start(a) - start(b))]));
 }
 
 export function markMotif(notes, id) {
