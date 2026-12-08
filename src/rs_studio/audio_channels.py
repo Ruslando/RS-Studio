@@ -21,18 +21,19 @@ PAN = {'left': 'c0', 'right': 'c1', 'side': '0.5*c0-0.5*c1'}
 
 
 def channel_assets(source: Path, channel: str, *, spectrogram: bool = False,
-                   view: str = 'energy', cents: float = 0.0) -> tuple[Path, Path | None]:
+                   view: str = 'energy', cents: float = 0.0, stale: bool = False) -> tuple[Path, Path | None]:
     """The channel's audio and, with `spectrogram`, its image in `view`.
 
-    The image is None when the project's stored one fits: stereo, energy, and no
-    `cents` offset (stored spectrograms are always rendered at A440).
+    The image is None when the project's stored one fits: stereo, energy, no
+    `cents` offset (stored spectrograms are always rendered at A440), and not
+    `stale` (rendered over an older pitch range).
     """
     if channel not in ('stereo', 'left', 'right', 'side'):
         raise ValueError('Unknown audio channel')
     from . import pipeline
     if view not in pipeline.SPECTROGRAM_VIEWS:
         raise ValueError('Unknown spectrogram view')
-    if channel == 'stereo' and view == 'energy' and not cents:
+    if channel == 'stereo' and view == 'energy' and not cents and not stale:
         return source, None
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     cache = source.parent / 'channel-cache'
@@ -46,7 +47,7 @@ def channel_assets(source: Path, channel: str, *, spectrogram: bool = False,
             raise ValueError('Channel selection requires mono or stereo audio')
         if channels == 1:
             channel = 'stereo'  # ponytail: mono has no side signal; shows the mono audio instead
-            if view == 'energy' and not cents:
+            if view == 'energy' and not cents and not stale:
                 return source, None
     stat = source.stat()
     key = hashlib.sha256(f'{source.name}:{stat.st_size}:{stat.st_mtime_ns}:{channel}'.encode()).hexdigest()[:24]
@@ -66,6 +67,7 @@ def channel_assets(source: Path, channel: str, *, spectrogram: bool = False,
     if not spectrogram:
         return audio, None
     name = (key if view == 'energy' else f'{key}.{view}') + (f'.{cents:+.1f}ct' if cents else '')
+    name += f'.m{pipeline.MIDI_LOW}'  # an image of another pitch range must not be reused
     image = cache / f'{name}.png'
     with _lock_for(image):
         if not image.exists():

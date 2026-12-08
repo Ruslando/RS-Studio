@@ -56,12 +56,12 @@ def beat_this_checkpoint() -> Path:
 # --- Display / analysis constants -------------------------------------------
 # One CQT bin per semitone. The range covers most guitar/bass material so the
 # spectrogram rows line up exactly with MIDI pitches for note overlay. The floor
-# is C1 (32.7 Hz) so bass fundamentals are visible — a 4-string bass's open E1
-# (41 Hz) and A1 (55 Hz) sit below C2, so a higher floor clips them and only
-# their octave-up harmonics show, leading to notes traced an octave too high.
-MIDI_LOW = 24   # C1
+# is A0 (27.5 Hz), the lowest string of any tuning the app ships (5-string drop A):
+# a higher floor hides a low fundamental, so only its harmonics show and notes get
+# traced an octave too high.
+MIDI_LOW = 21   # A0
 MIDI_HIGH = 96  # C7
-N_BINS = MIDI_HIGH - MIDI_LOW + 1  # inclusive -> 73 semitone bins (C1..C7)
+N_BINS = MIDI_HIGH - MIDI_LOW + 1  # inclusive -> 76 semitone bins (A0..C7)
 BINS_PER_OCTAVE = 12
 HOP_LENGTH = 512
 SAMPLE_RATE = 22050
@@ -659,12 +659,13 @@ def detect_notes_torchcrepe(audio_path: Path) -> tuple[list[dict], str | None]:
             return [], None
         audio_t = torch.from_numpy(audio)[None]  # (1, samples)
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        # CREPE's model spans ~C1..C7; clamp the search to our display range so it
-        # matches the spectrogram. fmax must stay strictly *below* torchcrepe's
+        # CREPE's model spans ~C1..C7; clamp the search to what it and the display
+        # both cover. fmin must not go below C1: torchcrepe turns it into a negative
+        # bin index, which masks nearly every bin. fmax must stay strictly *below* torchcrepe's
         # MAX_FMAX (2006 Hz) — passing the ceiling exactly pins the decoder to the
         # top bin and returns zero periodicity (no notes). midi_to_hz(MIDI_HIGH)
         # is already above 2006, so the cap below is what actually applies.
-        fmin = float(librosa.midi_to_hz(MIDI_LOW))
+        fmin = float(librosa.midi_to_hz(max(MIDI_LOW, 24)))
         fmax = min(float(librosa.midi_to_hz(MIDI_HIGH)), float(torchcrepe.MAX_FMAX) - 1.0)
         # Bound CNN activations independently of the Viterbi decoding window.
         # Keeping the old 2048-frame decoder window preserves its temporal context.

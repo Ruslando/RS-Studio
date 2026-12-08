@@ -564,7 +564,7 @@ export async function applyProject(data, { preferSavedView = true, retainEdits =
     selectStem(savedStem || S.state.stems[0].id);
   } else {
     const pitches = S.state.editLanes.flatMap((lane) => lane.notes.map((note) => Number(note.pitch))).filter(Number.isFinite);
-    const low = pitches.length ? Math.max(0, Math.min(...pitches) - 12) : 24;
+    const low = pitches.length ? Math.max(0, Math.min(...pitches) - 12) : 21;
     const high = pitches.length ? Math.min(127, Math.max(...pitches) + 12) : 96;
     S.state.spec = { midi_low: low, midi_high: high, duration: S.state.duration };
     S.spectImg = null;

@@ -69,9 +69,23 @@ class ChannelPersistenceTests(unittest.TestCase):
              patch.object(server, '_project_file_or_404', side_effect=lambda job, path, label: Path(path)), \
              patch('rs_studio.audio_channels.channel_assets', return_value=(Path('right.flac'), Path('right.png'))) as assets:
             self.assertEqual(server.api_spectrogram('test', 'mix', 'right').path, Path('right.png'))
-            assets.assert_called_once_with(Path('mix.wav'), 'right', spectrogram=True, view='energy', cents=0.0)
+            assets.assert_called_once_with(Path('mix.wav'), 'right', spectrogram=True, view='energy', cents=0.0, stale=False)
             assets.return_value = (Path('mix.wav'), None)
             self.assertEqual(server.api_spectrogram('test', 'mix', 'left').path, Path('mix.png'))
+
+    def test_project_from_an_older_pitch_range_is_served_on_the_current_grid(self):
+        from rs_studio import pipeline, server
+        manifest = {'job': 'oldrange', 'stems': [{'id': 'mix', 'name': 'Mix', 'audio_rel': 'mix.wav',
+                    'spectrogram': {'image': 'mix.png', 'midi_low': 24, 'midi_high': 96}}]}
+        with patch.object(server, '_read_manifest', return_value=manifest), \
+             patch.object(server, '_project_file_or_404', side_effect=lambda job, path, label: Path(path)), \
+             patch('rs_studio.audio_channels.channel_assets', return_value=(Path('mix.wav'), Path('new.png'))) as assets:
+            spec = server._response_from_manifest(manifest)['stems'][0]['spectrogram']
+            self.assertEqual((spec['midi_low'], spec['midi_high']), (pipeline.MIDI_LOW, pipeline.MIDI_HIGH))
+            self.assertIn(f'low={pipeline.MIDI_LOW}', spec['url'])
+            self.assertEqual(server.api_spectrogram('oldrange', 'mix').path, Path('new.png'))
+            self.assertTrue(assets.call_args.kwargs['stale'])
+        self.assertEqual(manifest['stems'][0]['spectrogram']['midi_low'], 24, 'the project file is not rewritten')
 
     def test_saved_view_roundtrip(self):
         from rs_studio import server

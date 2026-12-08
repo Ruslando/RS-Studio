@@ -25,7 +25,7 @@ class PitchViewTests(unittest.TestCase):
                 meta = pipeline.compute_spectrogram(audio, png, view=view)
                 tile = intensity_tile(png, audio, 40, 1)  # mid-note, away from the abrupt start
                 rows = np.frombuffer(tile[8:], '<u2')  # one column, highest pitch first
-                per = meta['height'] // 73  # fine view: 3 rows per semitone, middle one on the note
+                per = meta['height'] // pipeline.N_BINS  # fine view: 3 rows per semitone, middle one on the note
                 brightest[view] = meta['midi_high'] - int(np.argmax(rows)) // per
         self.assertEqual(brightest['energy'], 54)  # F#3: the loud overtone
         self.assertEqual(brightest['fundamental'], 42)  # F#2: the note that is heard

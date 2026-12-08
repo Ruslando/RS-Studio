@@ -581,6 +581,16 @@ def _manifest_song_end(m: dict) -> float | None:
     return m.get("songEnd") or ((m.get("stems") or [{}])[0].get("spectrogram") or {}).get("songEnd") or m.get("duration")
 
 
+def _stale_range(st: dict) -> bool:
+    """Analyzed over an older pitch range: the stored image does not fit the grid."""
+    return (st.get("spectrogram") or {}).get("midi_low", pipeline.MIDI_LOW) != pipeline.MIDI_LOW
+
+
+def _spec(st: dict) -> dict:
+    """A stem's spectrogram as served: on today's grid, whatever its stored image covers."""
+    return {**st["spectrogram"], "midi_low": pipeline.MIDI_LOW, "midi_high": pipeline.MIDI_HIGH}
+
+
 def _response_from_manifest(m: dict) -> dict:
     """Shape a manifest into the payload the frontend restores from."""
     job = m["job"]
@@ -603,8 +613,10 @@ def _response_from_manifest(m: dict) -> dict:
         return f"{path}?{urllib.parse.urlencode(params)}" if params else path
 
     for st in m.get("stems", []):
-        spec = dict(st["spectrogram"])
-        spec["url"] = versioned(f"/api/spectrogram/{job}/{st['id']}.png", spec_query, spec.get("image"))
+        spec = _spec(st)
+        # A stale image's URL also names the range, or the browser keeps the old picture.
+        query = {**spec_query, "low": pipeline.MIDI_LOW} if _stale_range(st) else spec_query
+        spec["url"] = versioned(f"/api/spectrogram/{job}/{st['id']}.png", query, spec.get("image"))
         stems.append({
             "id": st["id"],
             "name": st["name"],
@@ -2000,7 +2012,7 @@ def api_stem_add(payload: dict = Body(...)) -> JSONResponse:
             m.setdefault("stems", []).append(ready)
             m["saved_at"] = _now()
             _write_manifest(job, m)
-        spec = dict(ready["spectrogram"])
+        spec = _spec(ready)
         spec["url"] = f"/api/spectrogram/{job}/{stem_id}.png"
         return JSONResponse({"stem": {
             "id": stem_id, "name": ready["name"], "spectrogram": spec,
@@ -2050,7 +2062,7 @@ def _cache_busted(job: str, stem_id: str) -> tuple[dict, str]:
     v = uuid.uuid4().hex[:8]
     m = _read_manifest(job)
     st = _find_stem(m, stem_id)
-    spec = dict(st["spectrogram"])
+    spec = _spec(st)
     spec["url"] = f"/api/spectrogram/{job}/{stem_id}.png?v={v}"
     return spec, f"/api/audio/{job}/{stem_id}?v={v}"
 
@@ -2423,11 +2435,12 @@ def api_spectrogram(job: str, stem: str, channel: str = "stereo", view: str = "e
     st = _find_stem(m, stem)
     png = _project_file_or_404(job, st.get("spectrogram", {}).get("image"), "Spectrogram")
     cents = _tuning(m)["reference"]
-    if channel != "stereo" or view != "energy" or cents:
+    stale = _stale_range(st)
+    if channel != "stereo" or view != "energy" or cents or stale:
         from .audio_channels import channel_assets
         source = _project_file_or_404(job, st.get("audio_rel"), "Audio")
         try:
-            _, selected = channel_assets(source, channel, spectrogram=True, view=view, cents=cents)
+            _, selected = channel_assets(source, channel, spectrogram=True, view=view, cents=cents, stale=stale)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         png = selected or png
