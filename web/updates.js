@@ -27,8 +27,8 @@ function showUpdate(data) {
   button.setAttribute("aria-label", label);
 }
 
-// The desktop window installs updates (launcher/main.js): in the background after every
-// start, and through "Update now" while one is followed here, then RS Studio restarts.
+// The desktop window installs updates (launcher/main.js), only through "Update now": it is
+// followed here, then RS Studio restarts.
 const shell = () => window.desktop;
 let following = null;   // the progress toast of the update "Update now" started
 

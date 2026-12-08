@@ -185,10 +185,11 @@ async function start() {
   }
 }
 
-// ---- Updates of the app, in the background ------------------------------------------
-// After RS Studio is up, the newest version of its update channel is installed beside it
-// (installer offer / install), to take over on the next start (start above). "Update now"
-// in the app follows the same download and then restarts (bridge: update_now, restart).
+// ---- Updates ------------------------------------------------------------------------
+// Only when asked: nothing is downloaded until "Update now" in the app. The newest version
+// of the update channel is then installed beside the running one (installer offer /
+// install), to take over on the next start (start above), which the app asks for at once
+// (bridge: update_now, restart).
 
 let running = null;   // the version this window shows: { version, runtime, python }
 let appUpdate = { state: "idle" };   // idle | checking | downloading | ready | failed | unsupported
@@ -219,14 +220,16 @@ async function updateApp() {
       return setUpdate({ state: "idle", message: `RS Studio ${offer.version} did not start here. Setup does not install it again. `
         + "Setup installs a newer release." });
     }
+    const report = (stage, done = 0, total = 0) => setUpdate({ state: "downloading", version: offer.version, stage, done, total });
     if (!offer.ready) {
-      const report = (stage, done = 0, total = 0) => setUpdate({ state: "downloading", version: offer.version, stage, done, total });
       report("Downloading");
       updateCancelFile = path.join(app.getPath("temp"), `rs-studio-update-${randomUUID()}`);
       // The runtime is read when its turn comes: CUDA may be added while this waits.
       await oneAtATime(() => installer(["--cancel-file", updateCancelFile, "install", offer.version, "--from", offer.manifest_url,
         "--runtime", running.runtime], { onProgress: (m) => report(m.progress, m.done, m.total) }));
     }
+    // The app's update counts without the window's.
+    await updateLauncher(report).catch((error) => console.error("Launcher update failed:", error.message));
     setUpdate({ state: "ready", version: offer.version });
   } catch (error) {
     setUpdate({ state: "failed", message: error.message });
@@ -247,7 +250,7 @@ function forgetSetupProfile() {
     .catch(() => { /* not empty or still in use: left as it is */ });
 }
 
-// Quitting stops a download; it resumes on the next start.
+// Quitting stops a download; asking again continues it.
 function cancelUpdate() {
   for (const file of [updateCancelFile, cudaCancelFile]) {
     if (file) try { fs.writeFileSync(file, ""); } catch { /* already done */ }
@@ -404,9 +407,7 @@ function startServer(command, { fallback = false } = {}) {
       win.loadURL(appUrl);
       if (!installRoot) return;
       running = { version: command.version, runtime: command.runtime, python: command.python };
-      const settled = fallback ? oneAtATime(() => installer(["default", command.version, "--only"])).catch((error) => console.error(error.message))
-        : Promise.resolve();
-      settled.then(updateApp);
+      if (fallback) oneAtATime(() => installer(["default", command.version, "--only"])).catch((error) => console.error(error.message));
     }
   });
   // The server ended, or never started (spawnError). Once: after "error", "exit" may follow.
@@ -556,16 +557,21 @@ function createWindow() {
   });
 }
 
-// The launcher updates itself from the GitHub releases (electron-updater): downloaded in
-// the background, installed when RS Studio quits. The installation's update channel decides
-// whether pre-releases count.
-function updateLauncher() {
-  if (!packaged || !installRoot) return;
+// The launcher updates itself from the GitHub releases (electron-updater), as part of
+// "Update now" (updateApp): installed by the restart, else when RS Studio quits. The
+// installation's update channel decides whether pre-releases count.
+let launcherUpdate = null;   // the updater, once it has a downloaded launcher
+async function updateLauncher(report) {
+  if (!packaged) return;
   let channel = "stable";
   try { channel = JSON.parse(fs.readFileSync(path.join(installRoot, "bootstrap-release.json"), "utf8")).channel || channel; } catch { /* not installed yet */ }
   const { autoUpdater } = require("electron-updater");
   autoUpdater.allowPrerelease = channel === "preview";
-  autoUpdater.checkForUpdates().catch((error) => console.error("Launcher update check failed:", error.message));
+  autoUpdater.removeAllListeners("download-progress").on("download-progress", (p) => report("Downloading", p.transferred, p.total));
+  const found = await autoUpdater.checkForUpdates();
+  if (!found?.downloadPromise) return;   // no newer launcher
+  await found.downloadPromise;
+  launcherUpdate = autoUpdater;
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -610,6 +616,12 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.on("restart", (event) => {
     if (!fromApp(event)) return;
+    if (launcherUpdate) {
+      // Its installer replaces the window and opens it again; a relaunch would run into it.
+      quitting = true;
+      launcherUpdate.quitAndInstall(true, true);
+      return;
+    }
     app.relaunch();
     quit();
   });
@@ -668,7 +680,6 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.on("will-download", (_event, item) => saveDownload(item));
     createWindow();
     start();
-    updateLauncher();
     forgetSetupProfile();
   });
   app.on("will-quit", () => {

@@ -679,7 +679,7 @@ sys.exit(installer.main())
         self.assertEqual(Path(seen["prefix"]).resolve(), Path(active["environment"]).resolve())
 
     @unittest.skipUnless(test_electron_shell.ELECTRON.is_file(), "Electron is not installed in launcher/")
-    def test_an_update_installs_in_the_background_and_takes_over_on_the_next_start(self):
+    def test_an_update_installs_only_when_asked_and_takes_over_on_the_next_start(self):
         config = self.stub_release("1.0.0")
         installer.install(self.destination, self.envelope, self.config, self.cancel, lambda *args, **detail: None,
                           allow_local=True, probe=lambda *args: None, prepare=self.real_environment)
@@ -704,6 +704,9 @@ sys.exit(installer.main())
             return page.evaluate("() => window.desktop.app_update(() => {})")
 
         page, _ = started("1.0.0")
+        self.assertEqual(update_state(page)["state"], "idle", "a start downloads nothing")
+        self.assertEqual(self.versions(), [("1.0.0", True, True)])
+        page.evaluate("() => window.desktop.update_now()")
         test_electron_shell._until(lambda: update_state(page)["state"] == "ready", 120, "the update was not installed")
         self.assertEqual(self.versions(), [("1.1.0", False, True), ("1.0.0", True, True)], "beside it, not yet the default")
 
@@ -713,7 +716,7 @@ sys.exit(installer.main())
 
         # An update that cannot start: the version before it starts instead, and stays.
         self.stub_release("1.2.0", torch=b"bad torch" * 50, app=b"raise SystemExit(3)")
-        page.evaluate("() => window.desktop.update_now()")   # this start's own check found nothing newer
+        page.evaluate("() => window.desktop.update_now()")
         test_electron_shell._until(lambda: update_state(page)["state"] == "ready", 120, "the update was not installed")
         started("1.1.0")
         self.assertEqual(json.loads((self.destination / "update-failed.json").read_text())["version"], "1.2.0")
@@ -738,7 +741,6 @@ sys.exit(installer.main())
         cuda = lambda action=None: page.evaluate("(action) => window.desktop.cuda(action)", action)
         self.assertEqual(cuda()["state"], "idle")
         update = lambda: page.evaluate("() => window.desktop.app_update(() => {})")
-        test_electron_shell._until(lambda: update()["state"] == "idle", 60, "the start's own update check did not end")
         self.stub_release("1.1.0")
         self.assertEqual(cuda("install")["state"], "downloading")
         # An update asked for meanwhile waits its turn (the installer's lock) and gets CUDA too.

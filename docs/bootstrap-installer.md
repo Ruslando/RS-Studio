@@ -108,17 +108,19 @@ and goes on a later removal.
 
 ## Updates
 
-**The window** updates itself with electron-updater from the GitHub releases
-(`latest.yml`), downloading in the background and installing when RS Studio
-quits.
+Nothing is downloaded or installed until the user chooses **Update now**.
 
-**The app** is updated by the window (launcher/main.js). After every start it
-asks for the newest version of the update channel (`installer offer`) and, when
-that is newer, installs it beside the running one, with the same runtime.
-Quitting stops the download; it resumes on the next start. The next start opens
+**The app** is updated by the window (launcher/main.js). It asks for the newest
+version of the update channel (`installer offer`) and, when that is newer,
+installs it beside the running one, with the same runtime. Quitting stops the
+download; the next **Update now** continues it. The next start opens
 the new version; once it is up, it becomes the default and the old version is
 removed. If it ends before that, the version before it starts instead, and the
 failed one is not tried again (update-failed.json).
+
+**The window** updates itself with electron-updater from the GitHub releases
+(`latest.yml`) in the same **Update now**, and its installer runs at the
+restart.
 
 On the start page the app checks the signed manifest once per start and through
 **Check for updates** (rs_studio/updates.py, GET /api/update); a newer version
