@@ -344,14 +344,14 @@ class EndToEndTests(unittest.TestCase):
         page.click("#homeBtn")
         rows = page.locator("#recentList .lib-row")
         expect(rows.first).to_be_visible()
-        before = rows.all_inner_texts()
+        before = rows.evaluate_all("els => els.map(e => e.dataset.job)")
         page.click("#welcomeSettingsBtn")
         expect(page.locator("#folderProjects")).to_contain_text(".runs")
         page.click("#folderProjectsChange")
         page.get_by_role("button", name="Move", exact=True).click()
         expect(page.locator("#folderProjects")).to_have_text(str(target))
-        for name in before:   # the same projects are still listed; a late save by an earlier test may add one
-            expect(rows.filter(has_text=name.split("\n")[0])).not_to_have_count(0)
+        for job in before:   # the same projects are still listed; a late save by an earlier test may add one
+            expect(page.locator(f'#recentList .lib-row[data-job="{job}"]')).to_have_count(1)
         self.assertTrue((target / self.reference_job / "project.json").is_file())
 
         expect(page.locator("#folderExports")).to_have_text("C:/Users/me/Downloads")
