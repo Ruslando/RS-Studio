@@ -51,8 +51,10 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   const key = (k, extra = {}) => ({ key: k, code: "", ...extra });
   assert.deepEqual([eventKey(key(" ")), eventKey(key("x", { code: "Space" })), eventKey(key("Backspace")), eventKey(key("m")), eventKey(key("ArrowLeft"))],
     ["Space", "Space", "Delete", "M", "ArrowLeft"]);
-  assert.ok(matchKey(key("m"), "muteLayer"));
-  assert.ok(!matchKey(key("m", { ctrlKey: true }), "muteLayer"), "Ctrl+M is somebody else's");
+  assert.ok(matchKey(key("m"), "palmMute"));
+  assert.ok(!matchKey(key("m", { ctrlKey: true }), "palmMute"), "Ctrl+M is somebody else's");
+  assert.ok(matchKey(key("m", { altKey: true }), "muteLayer") && matchKey(key("M", { altKey: true, shiftKey: true }), "muteAudio"));
+  assert.ok(matchKey(key("K", { shiftKey: true }), "slice") && !matchKey(key("K", { shiftKey: true }), "split") && matchKey(key("k"), "split"));
   assert.ok(matchKey(key("Backspace"), "delete"));
   assert.equal(conflictOf("Alt+ArrowDown", "fretboard"), null, "a command does not conflict with itself");
   assert.equal(conflictOf("Alt+ArrowDown", "muteLayer").id, "fretboard");
@@ -64,23 +66,23 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   // The compare view has keys of its own.
   setKey("compareGroupPrev", "M");
   assert.equal(conflictOf("M", "compareGroupPrev"), null);
-  assert.ok(matchKey(key("m"), "muteLayer") && matchKey(key("m"), "compareGroupPrev"));
+  assert.ok(matchKey(key("m"), "palmMute") && matchKey(key("m"), "compareGroupPrev"));
   resetKeys();
   assert.ok(matchKey(key("ArrowLeft", { shiftKey: true }), "previousChord"), "Shift passes through while nothing is bound with it");
   assert.ok(matchKey(key("="), "zoomIn") && matchKey(key("0"), "resetZoom") && !matchKey(key("0", { ctrlKey: true }), "resetZoom"));
   assert.equal(conflictOf("Ctrl+N", "muteLayer"), null, "a removed shortcut frees its keys");
-  assert.equal(conflictOf("Q", "muteLayer"), null);
-  setKey("muteLayer", "Q");
-  assert.ok(matchKey(key("q"), "muteLayer") && !matchKey(key("m"), "muteLayer"));
+  assert.equal(conflictOf("O", "muteLayer"), null);
+  setKey("palmMute", "O");
+  assert.ok(matchKey(key("o"), "palmMute") && !matchKey(key("m"), "palmMute"));
   assert.equal(conflictOf("M", "fretboard"), null, "the old key is free again");
   resetKeys();
-  assert.equal(keyOf("muteLayer"), "M");
+  assert.equal(keyOf("palmMute"), "M");
   assert.ok(matchKey(key('+'), 'zoomIn') && matchKey(key('-'), 'zoomOut'));
   assert.ok(!matchKey(key('+', { ctrlKey: true }), 'zoomIn'), 'browser zoom remains separate');
   assert.equal(conflictOf('ArrowLeft', 'addLayer').slot, 'previousChord');
   assert.equal(keyOf('addLayer'), null, 'some actions start unbound');
-  setKey('addLayer', 'Q');
-  assert.ok(matchKey(key('q'), 'addLayer'));
+  setKey('addLayer', 'O');
+  assert.ok(matchKey(key('o'), 'addLayer'));
   const snapshot = keySnapshot();
   setKey('addLayer', null);
   setKey('zoomIn', null);
@@ -89,7 +91,7 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   assert.ok(!matchKey(key('+'), 'zoomIn'));
   assert.equal(shortcutTitle('Zoom in', 'zoomIn'), 'Zoom in');
   restoreKeys(snapshot);
-  assert.equal(keyOf('addLayer'), 'Q');
+  assert.equal(keyOf('addLayer'), 'O');
   assert.equal(keyOf('zoomIn'), '+');
   setKey('muteLayer', 'L');
   assert.equal(keyOf('linkNext'), null, 'new defaults yield to existing custom bindings');
@@ -107,20 +109,20 @@ import { fmtTime, followerTrim, isAudioFile, isGuitarProFile, noteName, noteToMi
   assert.deepEqual([key("ArrowLeft", { ctrlKey: true }), key("v", { ctrlKey: true, shiftKey: true }), key("+", { shiftKey: true }),
     key("k", { altKey: true })].map(eventKey), ["Ctrl+ArrowLeft", "Ctrl+Shift+V", "+", "Alt+K"]);
   assert.ok(matchKey(key("ArrowLeft", { ctrlKey: true }), "previousMarker") && !matchKey(key("ArrowLeft", { ctrlKey: true }), "previousChord"));
-  assert.ok(matchKey(key("M", { shiftKey: true }), "muteLayer"));
+  assert.ok(matchKey(key("M", { shiftKey: true }), "palmMute"));
   setKey("fretboard#2", "Shift+M");
-  assert.ok(matchKey(key("M", { shiftKey: true }), "fretboard") && !matchKey(key("M", { shiftKey: true }), "muteLayer"));
+  assert.ok(matchKey(key("M", { shiftKey: true }), "fretboard") && !matchKey(key("M", { shiftKey: true }), "palmMute"));
   assert.equal(shortcutTitle("Previous marker", "previousMarker"), "Previous marker (Ctrl+←)");
   resetKeys();
 
   // A second key fires the action too, is taken like a first one, and stands in where only it is set.
-  setKey("muteLayer#2", "Q");
-  assert.ok(matchKey(key("q"), "muteLayer") && matchKey(key("m"), "muteLayer"), "either key fires");
-  assert.equal(conflictOf("Q", "fretboard").slot, "muteLayer#2");
-  setKey("muteLayer", null);
-  assert.equal(shortcutTitle("Mute", "muteLayer"), "Mute (Q)");
-  setKey("muteLayer", "M");
-  setKey("muteLayer#2", null);
+  setKey("palmMute#2", "O");
+  assert.ok(matchKey(key("o"), "palmMute") && matchKey(key("m"), "palmMute"), "either key fires");
+  assert.equal(conflictOf("O", "fretboard").slot, "palmMute#2");
+  setKey("palmMute", null);
+  assert.equal(shortcutTitle("Mute", "palmMute"), "Mute (O)");
+  setKey("palmMute", "M");
+  setKey("palmMute#2", null);
   assert.deepEqual(keySnapshot(), {}, "back on the defaults, nothing is kept");
   assert.deepEqual(KEY_GROUPS.flatMap(([, ids]) => ids).sort(), KEY_COMMANDS.map((c) => c.id).sort(), "every action is in one group");
 

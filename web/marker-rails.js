@@ -106,6 +106,7 @@ export function railMenuItems(atTime, clientX, clientY) {
   return (hidden ? [] : rails)
     .filter((rail) => rail.menuLabel && rail.addAt)
     .map((rail) => ({
+      rail: rail.id,
       label: rail.menuLabel,
       fn: () => rail.addAt(atTime, clientX, clientY),
     }));

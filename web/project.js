@@ -61,7 +61,7 @@ import { clamp, normLayerVolume } from "./util.js";
 import { busLevel, mountBus, normMix, volumeControl } from "./volume.js";
 import { SONG, loadTimings, timingData, timingIdOf, timingsForSave, withTiming } from "./timing.js";
 
-// Mute a stem in the mixer. No argument (Shift+M) targets the viewed stem.
+// Mute a stem in the mixer. No argument (the shortcut) targets the viewed stem.
 export function toggleStemMute(stem) {
   if (!S.state) return;
   stem = stem || curStemObj();

@@ -92,13 +92,14 @@ export function commentMouseDown(event) {
   return true;
 }
 
-export function addCommentAt(clientX, clientY) {
+// `time` places it away from the pointer, as the playhead's shortcut does.
+export function addCommentAt(clientX, clientY, time) {
   if (!S.state) return;
   const lane = activeLane();
   if (!editable(lane)) { toast('Unlock the layer to add a comment'); return; }
   const [x, y] = toCanvas(clientX, clientY);
   const prev = snapshotEdit();
-  const comment = { id: `comment_${Date.now()}`, t: clampTime(timeAt(x)), pitch: pitchAt(y), text: '' };
+  const comment = { id: `comment_${Date.now()}`, t: clampTime(time ?? timeAt(x)), pitch: pitchAt(y), text: '' };
   (lane.comments ||= []).push(comment);
   commit(prev);
   openCommentPop(clientX, clientY, comment);

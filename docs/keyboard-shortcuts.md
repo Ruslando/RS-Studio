@@ -21,13 +21,13 @@ transcribing (playback, zoom, editing notes and their techniques), Shift to mark
 the selection as something, Alt for the interface (panels, views, layer
 switches) and Ctrl for program and file commands. The arrow keys have their own
 order: plain through the notes, Ctrl for big steps, Shift between layers, Alt for
-panels. M (mute) stays without a modifier.
+panels.
 
 | Key | Action |
 | --- | --- |
 | Space | Play / pause |
 | Delete / Backspace | Delete selection |
-| M / Shift+M | Mute active note layer / audio layer |
+| Alt+M / Alt+Shift+M | Mute active note layer / audio layer |
 | Alt+Left / Alt+Right | Toggle layer sidebar / Artifacts sidebar |
 | Alt+Up / Alt+Down | Toggle marker lanes / fretboard |
 | + or = / - | Zoom in / out, like the toolbar buttons |
@@ -37,14 +37,27 @@ panels. M (mute) stays without a modifier.
 | Alt+T | Open tablature view |
 | Alt+V | Split view |
 | Alt+D | Open / close drawing quick settings |
-| S (held) | Drag a line to slice notes |
+| R | Loop on / off |
+| F | Find similar passage |
+| Home / End | Go to the start / end |
+| K | Split into equal parts |
+| Shift+K (held) | Drag a line to slice notes |
+| J | Join neighbouring notes of the same pitch |
+| Q / W | Shorten / lengthen selected notes by one grid step |
+| Ctrl+Shift+Left / Ctrl+Shift+Right | Move selected notes one grid step earlier / later |
+| Ctrl+Shift+Up / Ctrl+Shift+Down | Move selected notes a semitone up / down |
+| Ctrl+D | Duplicate the selection right after itself |
+| Shift+S / Shift+P / Shift+T / Shift+C | Add a section / phrase / tone switch / comment at the playhead |
 | Left / Right | Previous / next note onset or chord; navigate matches during Find similar |
 | Up / Down | Choose between simultaneously sounding note groups |
 | Ctrl+Left / Ctrl+Right | Previous / next marker |
 | Ctrl+Up / Ctrl+Down | Move selected notes an octave up / down |
 | Tab | Note effects menu |
-| P / H / V / X | Palm mute / hammer-on, pull-off / vibrato / dead note |
+| M / H / V / X | Palm mute / hammer-on, pull-off / vibrato / dead note |
 | A / I / L | Accent / let ring / tie to next note |
+| B / D / G | Bend / slide (shift, legato, off) / ghost note |
+| N / E | Natural / pinch harmonic |
+| T / S / P | Tapping / slap / pop |
 | Shift+R | Create a reference from the selection, or detach the selected ones |
 | Shift+O | Mark or unmark a motif |
 | Shift+A / Shift+H | Mark or unmark an arpeggio / handshape |
@@ -132,8 +145,10 @@ button hints follow the current bindings.
 ## Actions available without a default key
 
 These actions show a dash until one is chosen (the Unassigned filter lists
-them): add note layer, toggle drawing snap to pitch, and the compare view's
-previous / next group and previous / next instance.
+them): add note layer, toggle drawing snap to pitch, artificial harmonic,
+staccato, tremolo pick, whammy bar, trill, grace note, ornament, and the compare
+view's previous / next group and previous / next instance. The note menu shows
+each action's key beside it.
 
 Ctrl+W closes the project in the app's window; in a browser tab the browser takes
 it first.

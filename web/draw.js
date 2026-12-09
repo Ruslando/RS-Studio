@@ -1023,7 +1023,7 @@ export function init_draw() {
     else if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && refBadgeAt(x, y)) cur = "grab"; // reference badge (click = select, drag = move)
     else if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (rbe = refBoxEdgeAt(x, y)))
       cur = refEdgeCursor(rbe.edge);                         // reference box edge or corner
-    else if (S.sliceHeld) cur = "crosshair";                 // hold S = temporary Slice line
+    else if (S.sliceHeld) cur = "crosshair";                 // slice key held = temporary Slice line
     else if (mouseHeld(e, "mouse.loop")) cur = "col-resize"; // detect-frame band
     else if (hit && hit.lane !== activeLane()) cur = "pointer";  // click switches the edit target to this layer
     else if (hit) cur = edgeOf(hit.note, x) ? "ew-resize" : "move";

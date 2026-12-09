@@ -6,6 +6,8 @@ import { activeLane, activateLane, canEditLane, editLanes, laneOf } from './lane
 import { refMenuEntry, detachSelection } from './references.js';
 import { fxOn } from './note-effects.js';
 import { toggleDrawingSettings, toggleDrawingSnap } from './drawing-settings.js';
+import { addAtPlayhead, duplicateSelection, goTo, joinSelection, nudgeSelection, resizeSelection } from './note-commands.js';
+import { runFindSimilar } from './tracing.js';
 
 const click = id => { const control = $(id); if (control && !control.disabled) control.click(); };
 // The next item of a radio menu, through the item itself so disabled states apply.
@@ -30,7 +32,8 @@ function withSelection(action) {
   if (notes.length && notes.every(note => canEditLane(laneOf(note)))) action(notes);
 }
 
-export function createEditorShortcutRunner({ openSettingsModal, markSelectionAsMotif, markSelectionAsShape, unmarkSelectedMotifs, unmarkSelectedShapes, setFxOnSelection, toggleLinkNextOnSelection }) {
+export function createEditorShortcutRunner({ openSettingsModal, markSelectionAsMotif, markSelectionAsShape, unmarkSelectedMotifs, unmarkSelectedShapes, setFxOnSelection, toggleLinkNextOnSelection,
+  EFFECT_KEYS, stepEffect, askSplitCount, shiftSelectionPitch }) {
   const toggleShape = kind => withSelection(notes => notes.every(note => note.shapeId && note.shapeKind === kind)
     ? unmarkSelectedShapes(kind) : markSelectionAsShape(kind));
   const handlers = {
@@ -44,8 +47,17 @@ export function createEditorShortcutRunner({ openSettingsModal, markSelectionAsM
     markMotif: () => withSelection(notes => notes.every(note => note.motifId) ? unmarkSelectedMotifs() : markSelectionAsMotif()),
     markArpeggio: () => toggleShape('arpeggio'), markHandshape: () => toggleShape('handshape'),
     linkNext: toggleLinkNextOnSelection,
-    ...Object.fromEntries(['palmMute', 'hammer', 'vibrato', 'dead', 'accent', 'letRing'].map(key =>
+    ...Object.fromEntries(['palmMute', 'hammer', 'vibrato', 'dead', 'accent', 'letRing', 'ghost', 'staccato'].map(key =>
       [key, () => withSelection(notes => setFxOnSelection(key, !notes.every(note => fxOn(note, key))))])),
+    ...Object.fromEntries(Object.keys(EFFECT_KEYS).map(id => [id, () => withSelection(notes => stepEffect(id, notes))])),
+    split: () => withSelection(askSplitCount), join: joinSelection, duplicate: duplicateSelection,
+    shorter: () => resizeSelection(-1), longer: () => resizeSelection(1),
+    noteEarlier: () => nudgeSelection(-1), noteLater: () => nudgeSelection(1),
+    semitoneUp: () => shiftSelectionPitch(1), semitoneDown: () => shiftSelectionPitch(-1),
+    loop: () => click('loopToggle'), findSimilar: runFindSimilar,
+    songStart: () => goTo(false), songEnd: () => goTo(true),
+    addSection: () => addAtPlayhead('section'), addPhrase: () => addAtPlayhead('phrase'),
+    addTone: () => addAtPlayhead('tone'), addComment: () => addAtPlayhead('comment'),
     channelCycle: () => cycle('#stageChannelMenu [data-channel]'),
     viewCycle: () => cycle('[role="menuitemradio"][data-view]'),
     previousLayer: () => stepLayer(-1), nextLayer: () => stepLayer(1), addLayer: () => click('addLane'),

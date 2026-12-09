@@ -2281,19 +2281,19 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#keymapNote')).to_contain_text('Ctrl+C is used by “Copy”')
         expect(row.locator('.keymap-key')).to_have_text('Add key')
         row.locator('.keymap-key').click()
-        page.keyboard.press('q')
-        expect(row.locator('.keymap-key')).to_have_text('Q')
+        page.keyboard.press('o')
+        expect(row.locator('.keymap-key')).to_have_text('O')
         page.keyboard.press('Escape')  # Cancel restores the original unbound state.
         self.assertIsNone(page.evaluate("async () => (await import('/keymap.js')).keyOf('metronome')"))
         page.locator('#settingsMenuBtn').click()
         page.locator('[data-open-pane="keys"]').click()
         row.locator('.keymap-key').click()
-        page.keyboard.press('q')
+        page.keyboard.press('o')
         page.locator('#settingsApply').click()
         page.keyboard.press('Escape')
         page.evaluate('document.activeElement.blur()')
         before = page.locator('#metro').is_checked()
-        page.keyboard.press('q')
+        page.keyboard.press('o')
         self.assertNotEqual(page.locator('#metro').is_checked(), before)
         # A newly bindable note technique uses the normal undoable edit path.
         page.evaluate("""async () => {
@@ -2317,7 +2317,7 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#zoomIn')).to_have_attribute('title', 'Zoom in (=)')   # the second key stands in
         page.keyboard.press('Escape')
         expect(page.locator('#zoomIn')).to_have_attribute('title', 'Zoom in (+)')
-        self.assertEqual(page.evaluate("async () => (await import('/keymap.js')).keyOf('metronome')"), 'Q')
+        self.assertEqual(page.evaluate("async () => (await import('/keymap.js')).keyOf('metronome')"), 'O')
         # Input and modal keystrokes do not activate project commands.
         page.evaluate("async () => (await import('/keymap.js')).setKey('addLayer', 'Y')")
         page.evaluate('document.activeElement.blur()')
@@ -2361,8 +2361,8 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator('#keymapNote')).to_contain_text('M is used by')
         page.get_by_role('button', name='Move it here').click()
         expect(slot('metronome#2')).to_have_text('M')
-        expect(slot('muteLayer')).to_have_text('Add key')
-        page.get_by_role('button', name='Back to M for Mute note layer (Shift: audio layer)').click()
+        expect(slot('palmMute')).to_have_text('Add key')
+        page.get_by_role('button', name='Back to M for Toggle palm mute').click()
         page.get_by_role('button', name='Keep as it is').click()
         expect(slot('metronome#2')).to_have_text('M')
         page.fill('#keymapSearch', 'm')   # by key too
@@ -2376,7 +2376,7 @@ class EndToEndTests(unittest.TestCase):
         page.click('.keymap-group[data-group="Playback"]')
         expect(page.locator('.keymap-row[data-command="slower"]')).to_have_count(0)
         # Escape answers the question, then empties the search, before it may close the window.
-        slot('palmMute').click()
+        slot('hammer').click()
         page.keyboard.press('m')
         page.keyboard.press('Escape')
         expect(page.locator('#keymapNote')).to_have_count(0)
@@ -2389,7 +2389,7 @@ class EndToEndTests(unittest.TestCase):
         page.click('#keymapReset')
         expect(page.locator('#keymapReset')).to_be_hidden()
         expect(page.locator('#keysTabEdit')).to_be_focused()
-        expect(slot('muteLayer')).to_have_text('M')
+        expect(slot('palmMute')).to_have_text('M')
         expect(page.locator('#settingsApply')).to_be_hidden()
         page.click('#keysTabMouse')
         row = lambda name: page.locator(f'.keymap-mouse-row[data-gesture="mouse.{name}"]')
@@ -2441,6 +2441,99 @@ class EndToEndTests(unittest.TestCase):
         self.assertIsNone(linked())
         page.keyboard.press('Control+z')
         self.assertTrue(linked())
+
+    def test_note_keys_split_move_set_effects_and_slice(self):
+        self.open_reference_project()
+        page = self.page
+        page.wait_for_function("async () => !!(await import('/store.js')).S.spectPixels")
+        step = page.evaluate("""async () => {
+            const {S,setSelection} = await import('/store.js');
+            const {snap, gridAt, displayGridStep} = await import('/grid-read.js');
+            const lane = S.state.editLanes[0], start = snap(2), step = displayGridStep(gridAt(start));
+            lane.refBoxes = {};
+            lane.notes = [{id: 'k1', start, end: start + 8 * step, pitch: 55}];
+            setSelection(new Set(lane.notes));
+            document.activeElement.blur();
+            return step;
+        }""")
+        notes = lambda: page.evaluate("async () => (await import('/store.js')).S.state.editLanes[0].notes")
+        first = lambda: notes()[0]
+        original = first()
+        page.keyboard.press('k')
+        expect(page.get_by_role('spinbutton', name='Parts')).to_be_focused()
+        page.keyboard.type('4')
+        page.keyboard.press('Enter')
+        page.wait_for_function("async () => (await import('/store.js')).S.state.editLanes[0].notes.length === 4")
+        page.evaluate('document.activeElement.blur()')
+        page.keyboard.press('j')
+        self.assertEqual(len(notes()), 1)
+        self.assertAlmostEqual(first()['end'], original['end'])
+        page.keyboard.press('w')
+        self.assertAlmostEqual(first()['end'], original['end'] + step)
+        page.keyboard.press('q')
+        self.assertAlmostEqual(first()['end'], original['end'])
+        page.keyboard.press('Control+Shift+ArrowRight')
+        self.assertAlmostEqual(first()['start'], original['start'] + step)
+        page.keyboard.press('Control+Shift+ArrowLeft')
+        self.assertAlmostEqual(first()['start'], original['start'])
+        page.keyboard.press('Control+Shift+ArrowUp')
+        self.assertEqual(first()['pitch'], 56)
+        page.keyboard.press('Control+Shift+ArrowDown')
+        for key, field, value in [('b', 'bend', 'full'), ('b', 'bend', None), ('d', 'slide', 'shift'),
+                                  ('d', 'slide', 'legato'), ('d', 'slide', None), ('n', 'harmonic', 'natural'),
+                                  ('b', 'bend', None), ('e', 'harmonic', 'pinch'), ('e', 'harmonic', None),
+                                  ('s', 'slap', 'slap'), ('p', 'slap', 'pop'), ('t', 'slap', 'tap'), ('t', 'slap', None)]:
+            page.keyboard.press(key)
+            self.assertEqual(first().get(field), value, key)
+        page.keyboard.press('g')
+        page.keyboard.press('m')
+        self.assertTrue(first()['fx']['ghost'] and first()['fx']['palmMute'])
+        page.keyboard.press('Tab')
+        split = page.locator('.ctxmenu-item', has_text='Split')
+        expect(split.locator('.ctxmenu-key')).to_have_attribute('data-key', 'K')
+        page.keyboard.press('Escape')
+        page.evaluate('document.activeElement.blur()')
+        page.keyboard.press('Control+d')
+        page.wait_for_function("async () => (await import('/store.js')).S.state.editLanes[0].notes.length === 2")
+        self.assertAlmostEqual(notes()[1]['start'], original['end'])
+        self.assertEqual(page.evaluate("async () => (await import('/store.js')).S.clipboard.length"), 0)
+        muted = lambda: page.evaluate("async () => !!(await import('/store.js')).S.state.editLanes[0].muted")
+        page.keyboard.press('Alt+m')
+        self.assertTrue(muted())
+        now = lambda: page.evaluate("async () => (await import('/playback.js')).playbackTime()")
+        page.keyboard.press('End')
+        self.assertGreater(now(), original['end'] + 1)
+        page.keyboard.press('Home')
+        self.assertAlmostEqual(now(), 0, places=2)
+        sections = lambda: page.evaluate("async () => (await import('/store.js')).S.state.sectionMarkers.length")
+        before = sections()
+        page.keyboard.press('Shift+S')
+        self.assertEqual(sections(), before + 1)
+        page.keyboard.press('Escape')
+        page.evaluate('document.activeElement.blur()')
+        # Shift+K held and dragged across the first note cuts it, Shift and all.
+        x, y = page.evaluate("""async () => {
+            const {S,setSelection} = await import('/store.js');
+            const {xOf, yOf} = await import('/geometry.js');
+            const {scroll, stage} = await import('/dom.js');
+            const note = S.state.editLanes[0].notes[0];
+            setSelection(new Set());
+            scroll.scrollLeft = 0;
+            scroll.scrollTop = yOf(note.pitch) - scroll.clientHeight / 2;
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+            const box = stage.getBoundingClientRect();
+            return [box.left + xOf((note.start + note.end) / 2) - scroll.scrollLeft,
+                    box.top + yOf(note.pitch) - scroll.scrollTop + S.state.rowH / 2];
+        }""")
+        page.keyboard.down('Shift')
+        page.keyboard.down('K')
+        page.mouse.move(x, y - 30)
+        page.mouse.down()
+        page.mouse.move(x, y + 30, steps=4)
+        page.mouse.up()
+        page.keyboard.up('K')
+        page.keyboard.up('Shift')
+        self.assertEqual(len(notes()), 3)
 
     def test_marking_shortcuts_toggle(self):
         self.open_reference_project()
@@ -5701,7 +5794,8 @@ class EndToEndTests(unittest.TestCase):
         with page.expect_file_chooser() as chooser:
             self.file_menu('#attachAudio')
         chooser.value.set_files(self.audio)
-        expect(page.locator('#stemTabs .stem-row')).to_have_count(1, timeout=60000)
+        # Processing the audio takes the server 35-40 s here; a busy machine needs more.
+        expect(page.locator('#stemTabs .stem-row')).to_have_count(1, timeout=180000)
         page.evaluate("""() => {
             window.referenceAudio = [];
             for (const type of ['playing', 'timeupdate']) document.addEventListener(type, event => {

@@ -61,6 +61,7 @@ import { ESC_DEPTH, closeTopmost, registerEscapeLayer } from "./escape-stack.js"
 import { modalOpen } from "./modal-focus.js";
 import { matchKey } from "./keymap.js";
 import { createEditorShortcutRunner } from "./editor-shortcuts.js";
+import { duplicateSelection, joinSelection } from "./note-commands.js";
 import { navigateMarker } from "./marker-artifacts.js";
 import { clearMarkerSelection, copyMarkers, cutMarkers, deleteMarkers, forgetMarkerClip, hasMarkerClip, hasMarkerSelection, pasteMarkers } from "./marker-clipboard.js";
 import { normLayerVolume } from "./util.js";
@@ -102,8 +103,8 @@ configureEditHistory({
   get redoMI() { return redoMI; },
 });
 
-// Ctrl+↑/↓: the selection jumps an octave, as a whole or not at all.
-function shiftSelectionOctave(delta) {
+// The selection moves by `delta` semitones, as a whole or not at all.
+function shiftSelectionPitch(delta) {
   const lane = activeLane();
   if (!canEditLane(lane)) return;
   const notes = lane.notes.filter((n) => S.selection.has(n));
@@ -411,7 +412,7 @@ function isTextField(el) {
     (el.tagName === "INPUT" && /^(text|number|search|email|url|tel|password)$/.test(el.type)));
 }
 
-// M mutes/unmutes the current edit layer; Shift+M the stem (backing) audio.
+// The current edit layer; muteAudio is the stem (backing) audio's.
 function muteActiveLane() {
   const lane = targetLane();
   if (!lane) return;
@@ -1151,6 +1152,47 @@ const EFFECT_MENU = [
   ] },
 ];
 
+// The effects a key sets. A press takes the next of `values`, then none; `toggle`
+// ones (their curve is dragged on the stage) are only on or off.
+const choice = (field) => (value) => setChoiceOnSelection(field, value);
+const EFFECT_KEYS = {
+  bend: { field: "bend", toggle: "full", set: setBendOnSelection },
+  whammy: { field: "whammy", toggle: true, set: setWhammyOnSelection },
+  slide: { field: "slide", values: ["shift", "legato"], set: setSlideOnSelection },
+  naturalHarmonic: { field: "harmonic", values: ["natural"], set: setHarmonicOnSelection },
+  pinchHarmonic: { field: "harmonic", values: ["pinch"], set: setHarmonicOnSelection },
+  artificialHarmonic: { field: "harmonic", values: ["artificial"], set: setHarmonicOnSelection },
+  tap: { field: "slap", values: ["tap"], set: choice("slap") },
+  slap: { field: "slap", values: ["slap"], set: choice("slap") },
+  pop: { field: "slap", values: ["pop"], set: choice("slap") },
+  tremPick: { field: "tremPick", values: ["8", "16", "32"], set: choice("tremPick") },
+  trill: { field: "trill", values: ["half", "whole"], single: true, set: choice("trill") },
+  grace: { field: "grace", values: ["half", "whole"], single: true, set: choice("grace") },
+  ornament: { field: "ornament", values: ["upperMordent", "lowerMordent", "turn", "invertedTurn"], single: true, set: choice("ornament") },
+};
+
+function stepEffect(id, notes) {
+  const { field, values, toggle, single, set } = EFFECT_KEYS[id];
+  if (single && notes.length > 1) { toast("This effect goes on one note at a time"); return; }
+  if (toggle) {
+    const on = notes.every((n) => n[field]);
+    if (!on && field === "bend" && notes.some((n) => n.harmonic === "natural")) toast(NO_BEND_ON_NATURAL[1]);
+    else set(on ? null : toggle);
+    return;
+  }
+  const shared = notes.every((n) => n[field] === notes[0][field]) ? notes[0][field] : null;
+  const next = values[values.indexOf(shared) + 1] ?? null;
+  if (next === "natural" && notes.some((n) => n.bend)) toast(NO_NATURAL_WITH_BEND[1]);
+  else set(next);
+}
+
+// The shortcut a menu row shows: a row of its own variant, or the effect that steps through them.
+const effectKey = (field, value) => Object.keys(EFFECT_KEYS).find((id) => {
+  const entry = EFFECT_KEYS[id];
+  if (entry.field !== field) return false;
+  return value === undefined ? !!entry.toggle || entry.values.length > 1 : entry.values?.length === 1 && entry.values[0] === value;
+});
+
 // ---- note context menu (right-click): note effects + delete ----
 // Keyboard invocation has no pointer location. Anchor its menu beside the
 // selected notes instead, flipping to their left when the right edge is full.
@@ -1195,15 +1237,16 @@ export function openCanvasMenu(clientX, clientY, atTime) {
   // on a strip nobody can see. Turn the lanes back on from View first.
   const addMarker = railsHidden() ? [] : [
     { label: "Add tempo / meter marker", fn: () => addMarkerAtTime(atTime, clientX, clientY) },
-    ...railMenuItems(atTime, clientX, clientY),   // sections, phrases, tones
+    ...railMenuItems(atTime, clientX, clientY)   // sections, phrases, tones
+      .map((item) => ({ ...item, key: { section: "addSection", phrase: "addPhrase", tone: "addTone" }[item.rail] })),
   ];
   const entries = [
     { label: "Detect notes…", fn: () => openDetectPanel(clientX, clientY) },
     ...(S.detectRegion ? [{ label: "Find similar to range", kw: "search match repeat", fn: runFindSimilar }] : []),
     ...addMarker,
-    { label: "Add comment", kw: "note annotation", fn: () => addCommentAt(clientX, clientY) },
+    { label: "Add comment", key: "addComment", kw: "note annotation", fn: () => addCommentAt(clientX, clientY) },
     { sep: true },
-    { label: "Paste", fn: () => doPaste() },
+    { label: "Paste", key: "paste", fn: () => doPaste() },
   ];
   buildMenu(m, entries);
   markWalkthroughMenu(m);
@@ -1307,7 +1350,7 @@ function appliedEffects(sel) {
 // than the buttons ever did.
 function similarEntries() {
   return [
-    { label: "Find similar passage", kw: "search match repeat copies duplicate", fn: runFindSimilar },
+    { label: "Find similar passage", key: "findSimilar", kw: "search match repeat copies duplicate", fn: runFindSimilar },
     ...(S.matches.length ? [
       { label: "Previous similar passage", kw: "search match back", keepOpen: true,
         fn: () => focusAdjacentMatch(-1, { preview: true }) },
@@ -1337,7 +1380,7 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
   // carries it; clicking toggles them all off. `kw` adds search-only synonyms.
   const fxItem = (key, kw, rs) => {
     const on = sel.every((n) => fxOn(n, key));
-    return { label: (on ? "✓ " : "") + FX_LABELS[key], kw, note: RS_NOTE[rs], fn: () => setFxOnSelection(key, !on) };
+    return { label: (on ? "✓ " : "") + FX_LABELS[key], key, kw, note: RS_NOTE[rs], fn: () => setFxOnSelection(key, !on) };
   };
   // The variant every selected note shares for `field` (null if they differ / none).
   const common = (field) => {
@@ -1350,17 +1393,17 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
   const pick = (field, label, kw, set, opts, rs) => {
     const cur = common(field);
     const parentBlock = blocked(field, "any");
-    return { label: (cur ? "✓ " : "") + label, kw, note: parentBlock?.[0] || RS_NOTE[rs], tip: parentBlock?.[1],
+    return { label: (cur ? "✓ " : "") + label, key: effectKey(field), kw, note: parentBlock?.[0] || RS_NOTE[rs], tip: parentBlock?.[1],
       children: opts.map(([v, l, vrs]) => {
         const block = v == null ? null : blocked(field, v);
-        return { label: (cur === v ? "✓ " : "") + l, note: block?.[0] || RS_NOTE[vrs], tip: block?.[1],
+        return { label: (cur === v ? "✓ " : "") + l, key: v == null ? undefined : effectKey(field, v), note: block?.[0] || RS_NOTE[vrs], tip: block?.[1],
           disabled: !!block, fn: () => set(v) };
       }) };
   };
   // An effect that is just on or off (a bend: its shape is dragged on the stage).
   const onOff = (item) => {
     const on = sel.every((n) => n[item.field]), block = on ? null : blocked(item.field, item.on);
-    return { label: (on ? "✓ " : "") + item.label, kw: item.kw, note: block?.[0] || RS_NOTE[item.rs], tip: block?.[1],
+    return { label: (on ? "✓ " : "") + item.label, key: effectKey(item.field), kw: item.kw, note: block?.[0] || RS_NOTE[item.rs], tip: block?.[1],
       disabled: !!block, fn: () => item.set(on ? null : item.on) };
   };
   // A natural harmonic is only touched, never pressed, so its string cannot be
@@ -1393,13 +1436,13 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
   const refEntry = refMenuEntry(sel);
   const occ = refEntry ? null : sel.map(boxOfNote).find(Boolean);
   const refActs = occ && refActions(occ, clientX, clientY);
-  const refItems = refEntry ? [refEntry] : occ ? [
+  const refItems = refEntry ? [{ ...refEntry, key: "groupReference" }] : occ ? [
     { label: "Select entire reference", fn: () => { setSelection(new Set(occurrenceNotes(occ))); draw(); } },
     ...refActs.manage, { sep: true }, ...refActs.remove,
   ] : [];
   const selectedMotifIds = [...new Set(sel.map((n) => n.motifId).filter(Boolean))];
   const motifActions = [
-    ...(sel.length >= 1 && oneLane ? [{ label: "Mark as motif", fn: markSelectionAsMotif }] : []),
+    ...(sel.length >= 1 && oneLane ? [{ label: "Mark as motif", key: "markMotif", fn: markSelectionAsMotif }] : []),
     ...(selectedMotifIds.length === 1 ? [
       { label: "Select entire motif", fn: selectEntireMotif },
       { label: "Rename", fn: () => beginArtifactRename("motif", laneOf(sel[0]), selectedMotifIds[0], rect) },
@@ -1413,8 +1456,11 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
     const name = SHAPE_KINDS[kind], low = name.toLowerCase();
     const ids = selectedShapeIds.filter((id) => liveShapes.get(id)[0].shapeKind === kind);
     const children = [
-      ...(sel.length >= 2 && oneLane ? [{ label: `Mark as ${low}`, fn: () => markSelectionAsShape(kind) }] : []),
-      ...(ids.length === 1 ? [{ label: `Select entire ${low}`, fn: () => selectEntireShape(kind) }] : []),
+      ...(sel.length >= 2 && oneLane ? [{ label: `Mark as ${low}`, key: kind === "arpeggio" ? "markArpeggio" : "markHandshape", fn: () => markSelectionAsShape(kind) }] : []),
+      ...(ids.length === 1 ? [
+        { label: `Select entire ${low}`, fn: () => selectEntireShape(kind) },
+        { label: "Rename", fn: () => beginArtifactRename("shape", laneOf(sel[0]), ids[0], rect) },
+      ] : []),
       ...(ids.length ? [{ label: `Remove ${low} (keep notes)`, fn: () => unmarkSelectedShapes(kind) }] : []),
     ];
     return children.length ? [{ label: name, kw, children }] : [];
@@ -1455,7 +1501,7 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
       { label: tick(allIgnored, "Not scored"), kw: "ignore score",
         tip: "Shown, but not scored",
         fn: () => setField(sel, "ignore", !allIgnored) },
-      { label: tick(allLinked, "Tie to next note"), kw: "linknext link next tie hold repick continue",
+      { label: tick(allLinked, "Tie to next note"), key: "linkNext", kw: "linknext link next tie hold repick continue",
         tip: "Holds into the next note on the same fret",
         fn: toggleLinkNextOnSelection },
       ...(selectedShapeIds.length ? [
@@ -1491,7 +1537,10 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
   const columnActions = [
     ...chordEntry,
     ...(precisionSelection.length
-      ? [{ label: "Split…", kw: "slice cut divide equal parts triplet", fn: askSplitCount }]
+      ? [{ label: "Split…", key: "split", kw: "slice cut divide equal parts triplet", fn: askSplitCount }]
+      : []),
+    ...(precisionSelection.length > 1
+      ? [{ label: "Join", key: "join", kw: "merge glue combine", fn: joinSelection }]
       : []),
     ...(precisionSelection.length
       ? [{ label: `${precisionSelection.every(hasFreeNoteLength) ? "✓ " : ""}Precise note length`,
@@ -1522,9 +1571,10 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
     { label: "Move to", header: true }, ...laneItems(true),
   ] }] : [];
   const edit = [
-    { label: "Copy", kw: "clipboard duplicate", fn: () => doCopy() },
-    { label: "Cut", kw: "clipboard", fn: () => doCut() },
-    { label: "Delete", kw: "remove erase", fn: () => doDelete() },
+    { label: "Copy", key: "copy", kw: "clipboard", fn: () => doCopy() },
+    { label: "Cut", key: "cut", kw: "clipboard", fn: () => doCut() },
+    { label: "Duplicate", key: "duplicate", kw: "repeat again", fn: duplicateSelection },
+    { label: "Delete", key: "delete", kw: "remove erase", fn: () => doDelete() },
     ...laneTargets,
   ];
   // Effects (with how Rocksmith shows the notes), chord & fingering, grouping, edit.
@@ -1570,7 +1620,7 @@ export function openNoteMenu(clientX, clientY, { nearSelection = false } = {}) {
       const none = document.createElement("div"); none.className = "ctxmenu-empty"; none.textContent = "No matching action";
       results.append(none);
     } else matches.forEach((a, i) => {
-      const b = document.createElement("button"); b.className = "ctxmenu-item"; labelItem(b, a.display, a.note);
+      const b = document.createElement("button"); b.className = "ctxmenu-item"; labelItem(b, a.display, a.note, a.key);
       b.onclick = () => { a.fn(); hideNoteMenu(); };
       b.addEventListener("mousemove", () => { if (hi !== i) { hi = i; paint(); } });
       results.append(b);
@@ -1618,7 +1668,7 @@ function flattenActions(entries, crumb = "", crumbKw = "", crumbNote = undefined
     } else if (e.fn && !e.disabled) {
       const label = head ? `${head} ${e.label}` : e.label;
       const display = crumb ? `${crumb} · ${label}` : label;
-      out.push({ display, note: e.note || crumbNote, search: `${crumb} ${label} ${crumbKw} ${e.kw || ""}`.toLowerCase(), fn: e.fn });
+      out.push({ display, note: e.note || crumbNote, key: e.key, search: `${crumb} ${label} ${crumbKw} ${e.kw || ""}`.toLowerCase(), fn: e.fn });
     }
   }
   return out;
@@ -1640,7 +1690,7 @@ function handleNavigationShortcut(e, runEditorShortcut) {
     const marker = matchKey(e, 'previousMarker') ? -1 : matchKey(e, 'nextMarker') ? 1 : 0;
     if (marker) { e.preventDefault(); navigateMarker(marker); return true; }
     const octave = matchKey(e, 'octaveUp') ? 12 : matchKey(e, 'octaveDown') ? -12 : 0;
-    if (octave) { e.preventDefault(); shiftSelectionOctave(octave); return true; }
+    if (octave) { e.preventDefault(); shiftSelectionPitch(octave); return true; }
     if (runEditorShortcut(e)) { e.preventDefault(); return true; }
   }
   return false;
@@ -1695,7 +1745,8 @@ function handleEditShortcut(e) {
     if (S.detectRegion) { S.detectRegion = null; updateDetectStatus(); }
     draw();
   }
-  else if (matchKey(e, "muteLayer")) { e.preventDefault(); e.shiftKey ? toggleStemMute() : muteActiveLane(); }
+  else if (matchKey(e, "muteLayer")) { e.preventDefault(); muteActiveLane(); }
+  else if (matchKey(e, "muteAudio")) { e.preventDefault(); toggleStemMute(); }
   // The two panels, through their own menu items rather than their modules: the
   // View menu already owns the toggle, the check and the label, and pressing the
   // item is the one path that cannot end up disagreeing with them. It also keeps
@@ -1706,7 +1757,8 @@ function handleEditShortcut(e) {
 }
 
 export function init_edit({ openSettingsModal }) {
-  const runEditorShortcut = createEditorShortcutRunner({ openSettingsModal, markSelectionAsMotif, markSelectionAsShape, unmarkSelectedMotifs, unmarkSelectedShapes, setFxOnSelection, toggleLinkNextOnSelection });
+  const runEditorShortcut = createEditorShortcutRunner({ openSettingsModal, markSelectionAsMotif, markSelectionAsShape, unmarkSelectedMotifs, unmarkSelectedShapes, setFxOnSelection, toggleLinkNextOnSelection,
+    EFFECT_KEYS, stepEffect, askSplitCount, shiftSelectionPitch });
   registerEscapeLayer(ESC_DEPTH.popover, () => {
     if (!noteMenuEl || noteMenuEl.hidden) return false;
     hideNoteMenu(); return true;

@@ -544,7 +544,8 @@ export function init_interaction() {
     if (!S.state || e.button !== 0) return; // right-click handled by contextmenu
     if (markerSelectClick(e, ...localXY(e))) return;
     clearMarkerSelection();   // any other click ends a flag selection
-    if (mouseHeld(e, "mouse.add") && !(mouseHeld(e, "mouse.freeResize") && pickNoteEdge(...localXY(e)))) {
+    // The held slice key wins over the modifiers: its own binding may include one.
+    if (!sliceHeld && mouseHeld(e, "mouse.add") && !(mouseHeld(e, "mouse.freeResize") && pickNoteEdge(...localXY(e)))) {
       const [x, y] = localXY(e);
       // Rails float over the note grid. Only an actual visible marker blocks
       // selection; empty rail space (or a hidden rail) still belongs to notes.
@@ -575,7 +576,7 @@ export function init_interaction() {
     const altResize = altHit && !altHit.grace && edgeOf(altHit.note, x)
       && canEditLane(altHit.lane) && !boxOfNote(altHit.note)?.group.locked;
     const wantFrame = (loop && !altResize) || tool === "frame";
-    const wantSlice = sliceHeld && noMod;
+    const wantSlice = sliceHeld;
     const plainSelect = altResize || (noMod && (["select", "pan"].includes(S.toolMode) || defaultTrace));
     const noteHit = plainSelect ? edgeHit || pickNote(t, pitch, pitchAtExact(y)) : null;
 
@@ -604,7 +605,7 @@ export function init_interaction() {
     // way the click falls through to normal editing.
     if (S.matches.length && !(plainSelect && matchAt(x, y) >= 0)) clearMatches();
 
-    // Holding S enables FL-style line slicing: mousedown drops the pivot,
+    // Holding the slice key enables FL-style line slicing: mousedown drops the pivot,
     // dragging draws the line (free vertical position, time x-coordinate
     // snapped), and releasing applies the cut. One continuous gesture.
     if (wantSlice) {
@@ -888,7 +889,7 @@ export function init_interaction() {
   function finishSliceGesture(x, y) {
     const line = S.drag;
     line.x1 = xOf(snap(timeAt(x))); line.y1 = y;
-    // A stray click (no real drag) while holding S is a no-op, not a cut.
+    // A stray click (no real drag) while holding the slice key is a no-op, not a cut.
     if (Math.hypot(line.x1 - line.x0, line.y1 - line.y0) >= 4) {
       // Intersect each pitch row at its visual centre. This leaves the line's
       // vertical geometry free (no pitch raster), while each resulting x time is

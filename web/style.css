@@ -1153,7 +1153,7 @@ body.tour-active .ctxmenu-item:disabled:hover { background: transparent; }
   content: ""; flex: none; margin-left: auto; width: var(--s-pair); height: var(--s-pair);
   border: solid var(--hint); border-width: 1px 1px 0 0; transform: rotate(45deg);
 }
-.ctxmenu-parent:has(.chkmark)::after { margin-left: 0; }
+.ctxmenu-parent:has(.chkmark, .ctxmenu-key)::after { margin-left: 0; }
 .ctxmenu-child { position: fixed; display: none; }
 .ctxmenu-sub--open > .ctxmenu-child { display: block; }
 .ctxmenu-search { display: block; width: 100%; margin: 0 0 var(--s-pair); }
