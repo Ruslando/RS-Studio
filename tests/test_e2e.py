@@ -352,8 +352,10 @@ class EndToEndTests(unittest.TestCase):
         page.click("#folderProjectsChange")
         page.get_by_role("button", name="Move", exact=True).click()
         expect(page.locator("#folderProjects")).to_have_text(str(target))
-        for job in before:   # the same projects are still listed; a late save by an earlier test may add one
-            expect(page.locator(f'#recentList .lib-row[data-job="{job}"]')).to_have_count(1)
+        # The same projects are still listed. Asked of the library, not its first page:
+        # a late save by an earlier test may add one and push another to page two.
+        listed = {p["job"] for p in page.request.get(self.url + "api/projects").json()}
+        self.assertLessEqual(set(before), listed)
         self.assertTrue((target / self.reference_job / "project.json").is_file())
 
         expect(page.locator("#folderExports")).to_have_text("C:/Users/me/Downloads")
