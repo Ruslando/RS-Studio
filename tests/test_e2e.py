@@ -569,6 +569,9 @@ class EndToEndTests(unittest.TestCase):
         # No project is open, so the file starts one in the New project window: details filled in
         # from the score, its tracks on the right, Create makes the project and brings them in.
         expect(page.locator("#npGpTracks")).to_contain_text("8")
+        expect(page.locator("#go")).to_be_disabled()     # the score alone is not enough
+        page.set_input_files("#file", self.audio)
+        expect(page.locator("#npPitch")).to_be_visible(timeout=120000)
         if not page.input_value("#npArtist"): page.fill("#npArtist", "E2E Artist")
         page.click("#go")
         expect(page.locator("#lanes")).to_contain_text("8 notes")

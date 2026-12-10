@@ -191,7 +191,7 @@ function applyImportedGrid(grid) {
 }
 
 // The New project window with the score's details filled in and its tracks to choose from.
-// Create makes the project (with or without audio), then the chosen tracks come into it.
+// Create makes the project, then the chosen tracks come into it.
 async function startProjectFromScore(file, inspection) {
   const list = document.createElement("div");
   list.className = "gp-import-tracks";

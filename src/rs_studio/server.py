@@ -1079,6 +1079,8 @@ def api_project_stem_remove(job: str, stem_id: str) -> JSONResponse:
     if st is None:
         return JSONResponse({"ok": True})
     _require_writable(m)
+    if stem_id == "mix" and not m.get("draft"):
+        raise HTTPException(status_code=400, detail="The full song cannot be removed")
     for rel in (st.get("audio_rel"), st.get("spectrogram", {}).get("image")):
         _drop_project_file(job_dir, rel)
     # ...and the original the stem was ingested from, which nothing deleted. For
@@ -1125,18 +1127,16 @@ def api_project_finalize(job: str, payload: dict = Body(default={})) -> JSONResp
     """Name the draft and turn it into a real, listed project."""
     m = _draft_manifest(job)
     payload = payload or {}
-    # A project from a Guitar Pro file has no audio: its length and tempo are the score's.
+    if not m["stems"]:
+        raise HTTPException(status_code=400, detail="Add the full song")
+    # A project from a Guitar Pro file also takes the score's length and tempo.
     try:
         score_duration = float(payload.get("scoreDuration") or 0)
         tempo = float(payload.get("tempo") or 0)
     except (TypeError, ValueError):
         score_duration = tempo = 0
-    if not m["stems"] and score_duration <= 0:
-        raise HTTPException(status_code=400, detail="Add audio or import a Guitar Pro score")
     if score_duration > 0:
         m["scoreDuration"] = score_duration
-        if not m["stems"]:
-            m["duration"] = score_duration
     if tempo > 0 and not m.get("tempo"):
         m["tempo"] = tempo
     if payload.get("filename") and not m.get("filename"):
@@ -1147,8 +1147,7 @@ def api_project_finalize(job: str, payload: dict = Body(default={})) -> JSONResp
     m["name"] = name.strip() or (Path(m["filename"]).stem if m.get("filename") else "") or "Untitled"
     m["name"] = _project_name(m)
     if m["duration"] is None:  # no full song — fall back to the longest stem
-        m["duration"] = (max(s["spectrogram"]["duration"] for s in m["stems"])
-                         if m["stems"] else m.get("scoreDuration") or 1.0)
+        m["duration"] = max(s["spectrogram"]["duration"] for s in m["stems"])
     m["draft"] = False
     m["saved_at"] = _now()
     _write_manifest(job, m)

@@ -323,6 +323,7 @@ class ElectronShellTests(unittest.TestCase):
             electron.dialog.showSaveDialogSync = () => {{ asked.push(Date.now()); return {json.dumps(answer)}; }}; }})()""")
 
     def open_guitar_pro_project(self):
+        from rs_studio import tutorial
         from tests.test_e2e import _gp5_song
 
         song = self.data / "song.gp5"
@@ -330,8 +331,11 @@ class ElectronShellTests(unittest.TestCase):
         with self.page.expect_file_chooser() as chooser:
             self.page.click("#welcomeGp")
         chooser.value.set_files(song)
-        # The file starts a project in the New project window: details from the score, Create brings it in.
+        # The file starts a project in the New project window: details from the score, the full
+        # song beside it, Create brings it in.
         self.page.wait_for_selector("#npGpTracks:has-text('8')")
+        self.page.set_input_files("#file", tutorial.write_audio(self.data / "audio")["bass"])
+        self.page.wait_for_selector("#npPitch", timeout=120000)
         if not self.page.input_value("#npArtist"):
             self.page.fill("#npArtist", "E2E Artist")
         self.page.click("#go")

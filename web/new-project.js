@@ -57,7 +57,7 @@ let draftTargetHz = 440;
 let draftShiftAudio = false;
 let uploadedSong = false;
 // A score from Guitar Pro starting the project (guitar-pro-import.js): its tracks fill a
-// right-hand column, and the audio becomes optional.
+// right-hand column. The full song is still required.
 let gpDraft = null;
 const metadataInputs = { title: npSongTitleInput, artist: npArtistInput, album: npAlbumInput, year: npYearInput };
 for (const [key, input] of Object.entries(metadataInputs)) {
@@ -76,7 +76,7 @@ let formBusy = false;
 function refreshCreateEnabled() {
   // A project is named after its song, so it cannot be created without one.
   const named = npSongTitleInput.value.trim() && npArtistInput.value.trim();
-  goBtn.disabled = mainUploading || formBusy || !(uploadedSong || gpDraft) || !named
+  goBtn.disabled = mainUploading || formBusy || !uploadedSong || !named
     || (gpDraft && !gpDraft.selected().length)
     || !npTuningRef.checkValidity() || draftPitchPending();
 }
@@ -385,7 +385,7 @@ export async function openNewProject({ gp = null } = {}) {
   }
   modalBackdrop.hidden = false;
   refreshCreateEnabled();
-  (gp ? npSongTitleInput : npDrop)?.focus();
+  npDrop.focus();   // the song is what is still missing, with a score too
   return true;
 }
 
@@ -411,7 +411,7 @@ function closeNewProject() {
 }
 
 async function createProject() {
-  if (!uploadedSong && !gpDraft) return;
+  if (!uploadedSong) return;
   warnEl.innerHTML = "";   // a previous project's warnings must not survive the wait
   goBtn.disabled = true;
   // The loading screen: this ends in the project opening, and
