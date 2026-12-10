@@ -110,7 +110,8 @@ assert.deepEqual(changedHandAnchor(climb, climbHands, 0, 5).map(h => [h.t, h.fre
   'a change equal to the shifted landing is kept');
 // A note just before an anchored chord is its own column; the chord keeps its change.
 const early = [{ id: 'e0', pitch: 67, start: 0, end: .5 }, { id: 'e1', pitch: 69, start: 1, end: 1.5 },
-  { id: 'e2', pitch: 72, start: 2, end: 2.5 }, { id: 'eg', pitch: 74, start: .99, end: 1.5 }];
+  { id: 'e1b', pitch: 64, start: 1, end: 1.5 }, { id: 'e2', pitch: 72, start: 2, end: 2.5 },
+  { id: 'eg', pitch: 74, start: .99, end: 1.5 }];
 assert.deepEqual(normalizeHandAnchors(early, [{ t: 0, fret: 3 }, { t: 1, fret: 5 }, { t: 2, fret: 8 }]).map(h => [h.t, h.fret]),
   [[0, 3], [1, 5], [2, 8]], 'an earlier note does not push a change onto the next chord');
 console.log('hand changes: ranges, migration, off-grid moves, protected initial value, conflicts, clipboard and references passed');
