@@ -488,10 +488,11 @@ let dragDepth = 0;
  * Wire the launcher and the Open-project picker.
  * @param {object} hooks
  * @param {(file?: File) => void} hooks.onNew   start a new project, optionally seeded with an audio file
- * @param {() => void} hooks.onOpenFile         open a .chart from disk
+ * @param {() => void} hooks.onOpenFile         pick a .chart from disk
+ * @param {(file: File) => void} hooks.onImportFile  import a dropped .chart
  * @param {(job: string) => void} hooks.onPick  open a library project by job id
  */
-export function initProjectLibrary({ onNew, onOpenFile, onPick }) {
+export function initProjectLibrary({ onNew, onOpenFile, onImportFile, onPick }) {
   onNewProject = onNew;
   onOpenProjectFile = onOpenFile;
   onPickProject = onPick;
@@ -570,9 +571,12 @@ export function initProjectLibrary({ onNew, onOpenFile, onPick }) {
       window.dispatchEvent(new CustomEvent("cw-open-guitar-pro", { detail: gpFile }));
       return;
     }
+    // The same names the Import project picker takes (#openFile).
+    const projectFile = files.find((f) => /\.(chart|mtt|zip)$/i.test(f.name));
+    if (projectFile) { onImportFile(projectFile); return; }
     const file = files.find(isAudioFile);
     if (!file) {
-      toast("Drop audio or a Guitar Pro file to start a project");
+      toast("Drop audio, a Guitar Pro file or a .chart file");
       return;
     }
     hideWelcome();

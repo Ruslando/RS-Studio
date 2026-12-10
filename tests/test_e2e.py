@@ -241,6 +241,7 @@ class EndToEndTests(unittest.TestCase):
         with page.expect_file_chooser() as chooser:
             page.click("#welcomeOpen")
         chooser.value.set_files(bundle)
+        page.click("#actionConfirmAccept")   # "Open the project?"
         expect(page.locator("#lanes .lane-row")).to_be_visible()
         self.reference_job = page.evaluate("async () => (await import('/store.js')).S.state.job")
 
@@ -268,6 +269,7 @@ class EndToEndTests(unittest.TestCase):
         with page.expect_file_chooser() as chooser:
             page.click("#welcomeOpen")
         chooser.value.set_files(bundle)
+        page.click("#actionConfirmAccept")   # "Open the project?"
         expect(page.locator("#lanes .lane-row").first).to_be_visible()
         expect(page.locator("#projTabName")).to_contain_text("(newer version)")
         writes = []
@@ -823,9 +825,21 @@ class EndToEndTests(unittest.TestCase):
         chart = self.data / "exported.chart"
         chart.write_bytes(self.download("#saveAs").read_bytes())
         self.home()
+        # Dropped on the home screen; the question can leave it unopened in the library.
+        drop = """([name, bytes]) => { const data = new DataTransfer();
+            data.items.add(new File([new Uint8Array(bytes)], name));
+            document.querySelector('#welcome').dispatchEvent(
+                new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true })); }"""
+        dropped = [chart.name, list(chart.read_bytes())]
+        page.evaluate(drop, dropped)
+        expect(page.locator("#actionConfirmTitle")).to_have_text("Open the project?")
+        page.click("#actionConfirmDiscard")   # "Not now"
+        expect(page.locator("#actionConfirmBackdrop")).to_be_hidden()
+        expect(page.locator("#welcome")).to_be_visible()
         with page.expect_file_chooser() as chooser:
             page.click("#welcomeOpen")
         chooser.value.set_files(chart)
+        page.click("#actionConfirmAccept")
         expect(page.locator("#appshell")).to_be_visible()
         expect(page.locator("#lanes")).to_contain_text("8 notes")
 

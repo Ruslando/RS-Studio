@@ -254,22 +254,32 @@ export async function saveProject({ saveAs = false } = {}) {
 
 // Import = upload a .chart; the server extracts it into a fresh library folder and
 // returns the same payload shape as analyze, so the editor just restores it.
-async function openProjectFile(file) {
+// `ask`: the project may stay in the library, unopened.
+async function openProjectFile(file, { ask = true } = {}) {
   if (!file) return;
-  await loadWithScreen(async () => {
+  let data;
+  if (!await loadWithScreen(async () => {
     const fd = new FormData();
     fd.append("file", file);
     const res = await fetch("/api/projects/import", { method: "POST", body: fd });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Import failed");
-    await applyProject(await res.json(), { preferSavedView: false });
+    data = await res.json();
+  }, { title: "Importing project", failureTitle: "Cannot import the project" })) return;
+  if (ask && !await confirmAction({ title: "Open the project?", message: `“${data.name || file.name}” is in your library.`,
+    confirmLabel: "Open", alternativeLabel: "Not now" })) {
+    if (!S.state) showWelcome();   // its list now has the project
+    return;
+  }
+  if (!await confirmLeave()) return;
+  await loadWithScreen(async () => {
+    await applyProject(data, { preferSavedView: false });
     await waitForProjectVisuals();
   });
 }
 
 // Import a .chart into the library. The hidden file input works in every browser;
 // the imported project then lives in the library, not the picked file.
-export async function openProject() {
-  if (!await confirmLeave()) return;
+export function openProject() {
   openFileInput.click();
 }
 
@@ -1231,6 +1241,7 @@ export function init_project() {
   initProjectLibrary({
     onNew: async (file) => { if (await openNewProject() && file) setMainFile(file); },
     onOpenFile: openProject,
+    onImportFile: openProjectFile,
     onPick: loadCached,
   });
   initNewProject({
@@ -1266,10 +1277,8 @@ export function init_project() {
   window.addEventListener("beforeunload", (e) => { if (!window.desktop && isDirty()) e.preventDefault(); });
 
   showWelcome();
-  // A .chart opened with RS Studio (the desktop window's file association): opened like
-  // File > Open, after the usual question about unsaved work.
-  window.desktop?.on_open_file?.(async (name, bytes) => {
-    if (await confirmLeave()) openProjectFile(new File([bytes], name));
-  });
+  // A .chart opened with RS Studio (the desktop window's file association): opening
+  // it was the request, so only the usual question about unsaved work.
+  window.desktop?.on_open_file?.((name, bytes) => openProjectFile(new File([bytes], name), { ask: false }));
 }
 import { placeFloating } from "./floating-position.js";
