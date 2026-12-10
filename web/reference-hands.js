@@ -36,8 +36,11 @@ export function handsFollowNotes(lane, { frets, ids }, mintId) {
   const out = [];
   for (const column of chordColumns(lane.notes)) {
     const note = column.notes.find(n => frets.has(n));
-    if (!note || frets.get(note) === out.at(-1)?.fret) continue;
-    const id = column.notes.map(n => ids.get(n)).find(Boolean) || `anchor_${mintId()}`;
+    const own = column.notes.map(n => ids.get(n)).find(Boolean);
+    // A set change stays even when it repeats the last flag: after a slide it
+    // overrides the landing. normalizeHandAnchors, which knows landings, prunes.
+    if (!note || (!own && frets.get(note) === out.at(-1)?.fret)) continue;
+    const id = own || `anchor_${mintId()}`;
     out.push({ id, t: column.t0, fret: frets.get(note) });
   }
   return out;

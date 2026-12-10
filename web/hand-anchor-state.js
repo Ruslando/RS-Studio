@@ -31,9 +31,10 @@ export function normalizeHandAnchors(notes, holds = [], initial = null) {
     id: `anchor_start_${notes.find(n => n.start === starts[0])?.id || starts[0]}`,
     t: starts[0], fret: Math.max(1, Math.round(initial ?? ordered.find(h => Number.isInteger(Number(h.fret)) && Number(h.fret) > 0)?.fret ?? 1) || 1),
   });
-  // A change is redundant only when it repeats the hand already in force there,
-  // and a slide's landing (an implicit anchor) counts: 9 right after a 9→3
-  // slide-out overrides the landing and must survive.
+  // A change is redundant only when it repeats both the previous change and the
+  // hand in force there: 9 right after a 9→3 slide-out overrides the landing, and
+  // 6 after a slide landing on 6 survives, since the landing moves with the hand
+  // before the slide.
   // Dropping is permanent, so it needs a known hand. A new or re-pitched note has no
   // position until the voicer places it; a slide through one may land anywhere.
   const out = [], ids = new Set();
@@ -41,7 +42,7 @@ export function normalizeHandAnchors(notes, holds = [], initial = null) {
   columns.forEach((column, i) => {
     const hold = byTime.get(column.t0), inForce = landing ?? fret;
     fret = inForce;
-    if (hold && (unknown || hold.fret !== inForce)) {
+    if (hold && (unknown || hold.fret !== inForce || hold.fret !== out.at(-1)?.fret)) {
       const base = String(hold.id);
       let id = base, suffix = 1;
       while (ids.has(id)) id = `${base}_${suffix++}`;

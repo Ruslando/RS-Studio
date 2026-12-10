@@ -98,7 +98,10 @@ const seatOffsetUnits = (fret, seat, profile) =>
 // the unit everything below plans over.
 // ============================================================================
 
-const CHORD_GAP = 0.06;   // s; onset spread that still counts as one chord
+// s; one chord is one moment, the export's _LINK_EPS (chart.py). A spread chord is a
+// strum (effects, shapes), and a wider window let an early note shift a chord's
+// start out from under its hand change.
+const CHORD_GAP = 0.002;
 
 // STACKED NOTES ARE ONE NOTE. Two notes of one pitch sounding over each other — a
 // doubled detection, a paste onto itself — are one string struck once, and nothing
