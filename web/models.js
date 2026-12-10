@@ -9,6 +9,7 @@
 import { confirmAction } from "./dialog.js";
 import { icon } from './icons.js';
 import { $ } from "./dom.js";
+import { recheckWwise, wwiseLink, wwiseName, wwiseStatus } from "./wwise.js";
 
 const POLL_MS = 1000;
 let pollTimer = null;
@@ -207,11 +208,36 @@ function componentTile(name, what, here, value) {
   return made.row;
 }
 
+// Wwise is installed by the user, so its tile only reports it and checks again.
+// One element, filled in place; `contents` leaves its tile in the list's grid.
+const wwise = Object.assign(document.createElement("div"), { style: "display: contents" });
+
+// undefined before the first answer, null when there is none.
+export function wwiseRow(status) {
+  const found = status?.found === true;
+  const row = componentTile(wwiseName(status), "Rocksmith audio export", found,
+    status === undefined ? "Checking…" : !status ? "Cannot check" : !found ? "Not found"
+      : status.version ? `Installed · ${status.version}` : "Installed");
+  if (status?.detail) row.title = status.detail;
+  if (status && !found) {
+    const { href, label } = wwiseLink(status);
+    row.append(Object.assign(document.createElement("a"),
+      { className: "model-get rs-wwise-get", href, textContent: label, target: "_blank", rel: "noopener noreferrer" }));
+  }
+  const again = Object.assign(document.createElement("button"), { type: "button", className: "model-get", textContent: "Check again" });
+  again.addEventListener("click", recheckWwise);
+  row.append(again);
+  return row;
+}
+
+const showWwise = (status) => wwise.replaceChildren(wwiseRow(status));
+
 async function renderComponents(list, shell) {
   const core = componentTile("Core", "Required", true, "Included");
-  if (!list.childElementCount) list.append(core);   // the version's first answer loads torch: seconds
+  if (!list.childElementCount) list.append(core, wwise);   // the version's first answer loads torch: seconds
+  wwiseStatus().then(showWwise);
   const { variant, gpu } = await (await fetch("/api/version")).json();
-  const show = (cuda) => list.replaceChildren(core, cuda);
+  const show = (cuda) => list.replaceChildren(core, wwise, cuda);
   if (variant === "CUDA") {
     show(componentTile("NVIDIA CUDA", gpu || "No CUDA device accessible", true, "Installed"));
     return;
@@ -292,6 +318,8 @@ export async function renderModels(root = $("spModels"), shell = window.desktop)
     setModelStatus(root, error.message, true);
   }
 }
+
+window.addEventListener("cw-wwise-status", (event) => showWwise(event.detail));
 
 export function stopModelPolling() {
   clearTimeout(pollTimer);

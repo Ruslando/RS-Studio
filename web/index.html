@@ -64,6 +64,7 @@ if(dirty.size)later();}catch(e){}})();</script>
         <span class="dot dot--warn" aria-hidden="true"></span>
         <span id="welcomeRocksmithWarningText"></span>
         <a id="welcomeRocksmithLink" class="rs-wwise-get" href="https://www.audiokinetic.com/download/" target="_blank" rel="noopener noreferrer">Get Wwise</a>
+        <button type="button" id="welcomeRocksmithRecheck" class="btn--compact">Check again</button>
       </div>
       <div class="welcome-main">
         <section class="welcome-start" aria-label="Start a project">
@@ -158,17 +159,8 @@ if(dirty.size)later();}catch(e){}})();</script>
           <span id="setupProgressModels">Models</span>
         </div>
         <div id="setupStepAudio" class="sp-pane">
-          <h2 class="setup-heading">Rocksmith audio export</h2>
-          <p class="sp-note" id="setupAudioIntro">Checking the audio converter…</p>
-          <div class="setup-readiness busy" id="setupAudioRow" role="status">
-            <span id="setupAudioDot" class="dot" aria-hidden="true" hidden></span>
-            <span id="setupAudioStatus">Checking the audio converter</span>
-          </div>
-          <p class="sp-note" id="setupAudioDetail"></p>
-          <div class="setup-audio-actions">
-            <a id="setupAudioLink" class="rs-wwise-get" href="https://www.audiokinetic.com/download/" target="_blank" rel="noopener noreferrer" hidden>Get Wwise</a>
-            <button type="button" id="setupAudioRecheck">Check again</button>
-          </div>
+          <!-- The same Wwise row as Settings > Components (models.js wwiseRow). -->
+          <div id="setupWwise" role="status"></div>
         </div>
         <div id="setupStepModels" class="sp-pane" hidden>
           <h2 class="setup-heading">Choose your models</h2>
@@ -189,7 +181,6 @@ if(dirty.size)later();}catch(e){}})();</script>
       </div>
       <div class="dialog-footer">
         <div class="dialog-actions">
-          <button type="button" id="setupSkip">Set up later</button>
           <button type="button" id="setupBack" hidden>Back</button>
           <button type="button" id="setupNext" class="primary">Continue</button>
         </div>
@@ -1623,6 +1614,7 @@ if(dirty.size)later();}catch(e){}})();</script>
             <span class="dot dot--warn"></span>
             <span class="rs-wwise-text">Install Wwise to export audio.</span>
             <a class="rs-wwise-get" id="rsWwiseGet" href="https://www.audiokinetic.com/download/" target="_blank" rel="noopener noreferrer">Get Wwise</a>
+            <button type="button" id="rsWwiseRecheck" class="btn--compact">Check again</button>
           </div>
           <div class="section">
           <div class="section-head"><span>Song</span></div>

@@ -4,66 +4,44 @@
 
 import { $ } from "./dom.js";
 import { ESC_DEPTH, registerEscapeLayer } from "./escape-stack.js";
-import { renderModels, stopModelPolling } from "./models.js";
+import { renderModels, stopModelPolling, wwiseRow } from "./models.js";
+import { recheckWwise, wwiseLink, wwiseName, wwiseStatus } from "./wwise.js";
 
 let step = 1;
 // False when RS Studio Setup installed this copy: it already offered the models.
 let modelsStep = true;
+let audio;   // the last Wwise check: undefined before it, null when it could not be made
 
-function audioLink(linux) {
-  return linux
-    ? { href: "https://github.com/rabbit-smith/wem", label: "Get wwise-wem" }
-    : { href: "https://www.audiokinetic.com/download/", label: "Get Wwise" };
-}
-
+// The home screen's bar and the first-run window's row say the same thing. The bar
+// stays after the window is closed, until the converter is found.
 function showAudioStatus(status) {
-  const linux = status.platform === "linux";
-  const link = audioLink(linux);
-  const ready = status.found === true;
-  const missingText = linux
-    ? `Rocksmith export is unavailable. ${status.detail || "Install wwise-wem."}`
-    : "Wwise not found.";
-
-  $("welcomeRocksmithWarning").hidden = ready;
-  if (!ready) {
-    $("welcomeRocksmithWarningText").textContent = missingText;
+  audio = status;
+  const ready = status?.found === true;
+  // An unreachable status route is not evidence that Wwise is missing.
+  $("welcomeRocksmithWarning").hidden = !status || ready;
+  if (status && !ready) {
+    const link = wwiseLink(status);
+    $("welcomeRocksmithWarningText").textContent = status.platform === "linux"
+      ? `Rocksmith export is unavailable. ${status.detail || "Install wwise-wem."}`
+      : "Wwise not found. Rocksmith export needs it.";
     $("welcomeRocksmithLink").href = link.href;
     $("welcomeRocksmithLink").textContent = link.label;
   }
+  const row = wwiseRow(status);
+  if (ready) row.querySelector("button").remove();   // nothing left to check for
+  $("setupWwise").replaceChildren(row);
+  syncNext();
+}
 
-  $("setupAudioIntro").textContent = linux
-    ? "Install wwise-wem to export."
-    : "Rocksmith export needs Wwise.";
-  $("setupAudioStatus").textContent = ready
-    ? (linux ? "Linux audio tools found" : `Wwise ${status.version || ""} found`)
-    : (linux ? "Linux audio tools missing" : "Wwise not found");
-  $("setupAudioDot").className = `dot dot--${ready ? "ok" : "warn"}`;
-  $("setupAudioDot").hidden = false;
-  $("setupAudioRow").classList.remove("busy");
-  $("setupAudioDetail").textContent = linux
-    ? (ready ? "Linux audio export is experimental."
-      : "Install Rust, then run: uv sync")
-    : (ready ? "Rocksmith audio export is available."
-      : "Install Wwise, then click Check again.");
-  $("setupAudioLink").hidden = ready;
-  $("setupAudioLink").href = link.href;
-  $("setupAudioLink").textContent = link.label;
+function syncNext() {
+  $("setupNext").textContent = step === 2 ? "Go to projects"
+    : audio?.found === false ? `Continue without ${wwiseName(audio)}`
+    : !audio ? "Continue"
+    : modelsStep ? "Choose models" : "Go to projects";
 }
 
 export async function refreshRocksmithReadiness() {
-  try {
-    const response = await fetch("/api/rocksmith/audio-converter");
-    if (!response.ok) throw new Error(`Request failed (${response.status})`);
-    showAudioStatus(await response.json());
-  } catch {
-    // An unreachable status route is not evidence that Wwise is missing.
-    $("welcomeRocksmithWarning").hidden = true;
-    $("setupAudioStatus").textContent = "Cannot check the audio converter";
-    $("setupAudioDot").className = "dot dot--warn"; $("setupAudioDot").hidden = false;
-    $("setupAudioRow").classList.remove("busy");
-    $("setupAudioDetail").textContent = "";
-    $("setupAudioLink").hidden = true;
-  }
+  showAudioStatus(await wwiseStatus());
 }
 
 function showStep(next) {
@@ -78,9 +56,8 @@ function showStep(next) {
     $("setupProgressAudio").removeAttribute("aria-current");
     $("setupProgressModels").setAttribute("aria-current", "step");
   }
-  $("setupSkip").hidden = step !== 1 || !modelsStep;
   $("setupBack").hidden = step !== 2;
-  $("setupNext").textContent = step === 1 && modelsStep ? "Choose models" : "Go to projects";
+  syncNext();
   if (step === 2) renderModels($("setupModels"));
   else stopModelPolling();
   $("setupNext").focus();
@@ -107,8 +84,8 @@ export async function init_setup() {
     else finishSetup();
   });
   $("setupBack").addEventListener("click", () => showStep(1));
-  $("setupAudioRecheck").addEventListener("click", refreshRocksmithReadiness);
-  $("setupSkip").addEventListener("click", finishSetup);
+  $("welcomeRocksmithRecheck").addEventListener("click", recheckWwise);
+  window.addEventListener("cw-wwise-status", (event) => showAudioStatus(event.detail));
   $("setupClose").addEventListener("click", finishSetup);
   registerEscapeLayer(ESC_DEPTH.modal, () => {
     if ($("setupBackdrop").hidden) return false;
@@ -125,9 +102,10 @@ export async function init_setup() {
     const state = await response.json();
     if (state.complete) return;
     modelsStep = state.models_step !== false;
-    $("setupProgressModels").hidden = !modelsStep;
+    $("setupProgressModels").closest(".setup-progress").hidden = !modelsStep;   // no steps to show for one
     $("setupSaveStatus").hidden = true;
     $("setupBackdrop").hidden = false;
+    $("setupWwise").replaceChildren(wwiseRow(audio));
     showStep(1);
     refreshRocksmithReadiness();
   } catch {

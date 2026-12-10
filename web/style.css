@@ -143,7 +143,7 @@ html[data-frameless] #titlebar {
 .welcome-tools { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-pair); padding-top: var(--s-sibling); border-top: 1px solid var(--line); }
 .welcome-tools .welcome-tool { height: 28px; min-width: 0; padding: 0 6px; gap: 6px; border-color: transparent; box-shadow: none; color: var(--label); font: 500 12px/1 var(--font-ui); }
 .welcome-tools .welcome-tool:hover:not(:disabled) { color: var(--text); }
-.welcome-readiness, .setup-readiness {
+.welcome-readiness {
   display: flex; align-items: center; gap: var(--s-sibling);
   color: var(--text); font: 400 var(--text-body)/1.5 var(--font-ui);
 }
@@ -156,12 +156,6 @@ html[data-frameless] #titlebar {
 }
 .setup-progress > [aria-current="step"] { border-color: var(--label); color: var(--text); }
 .setup-heading { margin: 0; color: var(--text); font: 600 var(--text-heading)/1.2 var(--font-ui); letter-spacing: -.01em; }
-.setup-readiness {
-  min-height: var(--h-list); padding: 0 var(--s-row);
-  border: 1px solid var(--line); border-radius: var(--r-control);
-  background: var(--control); font-weight: 600;
-}
-.setup-audio-actions { display: flex; align-items: center; gap: var(--s-sibling); }
 #setupModels { display: flex; flex-direction: column; gap: var(--s-group); }
 #setupModels .field-group.block { align-items: stretch; }
 
@@ -1434,6 +1428,7 @@ body.tour-active .ctxmenu-item:disabled:hover { background: transparent; }
 .model-row[data-here] .model-mark, .model-row[data-here] .model-size { color: var(--ok); }
 .model-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .model-row > .model-get { flex: none; min-width: 92px; }
+.model-row > a.model-get { display: inline-flex; justify-content: center; align-items: center; }
 
 .model-warn { display: flex; flex: none; color: var(--warn); }
 .model-name { min-width: 0; display: flex; align-items: center; gap: var(--s-sibling); }
@@ -2436,10 +2431,6 @@ select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 40%, 
 .setup-progress > [aria-current="step"] { color: var(--text); }
 .setup-progress > [aria-current="step"]::before { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .setup-heading { letter-spacing: 0; }
-.setup-readiness { font-weight: 500; }
-#setupModal .dialog-actions { width: 100%; }
-#setupSkip { margin-right: auto; border-color: transparent; color: var(--label); }
-#setupSkip:hover:not(:disabled) { color: var(--text); }
 
 /* The drop zone: a roomy centred target, the icon over what it takes */
 .np-audio .np-drop { flex-direction: column; justify-content: center; align-items: center; gap: 6px; min-height: 120px; padding: var(--s-section); text-align: center; position: relative; }

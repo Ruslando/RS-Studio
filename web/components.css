@@ -379,7 +379,7 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
   border: 2px solid var(--hint); border-top-color: var(--text); animation: spin var(--dur-spin) linear infinite;
 }
 /* A flex row already has its own gap. */
-:is(.stem-row, .sc-working, .setup-readiness, .menu-list).busy::before { margin-right: 0; }
+:is(.stem-row, .sc-working, .menu-list).busy::before { margin-right: 0; }
 @media (prefers-reduced-motion: reduce) { .busy::before { animation: none; } }
 
 .dot { width: 8px; height: 8px; border-radius: 999px; flex: none; }

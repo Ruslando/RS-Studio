@@ -1,4 +1,5 @@
 import { LEAD_IN_SECONDS } from "./rocksmith-preferences.js";
+import { recheckWwise, wwiseLink, wwiseStatus } from "./wwise.js";
 import { renderCoverPreview } from "./cover-preview.js";
 import { rowsFor } from './rocksmith-check.js';
 import { exportIssueIgnores, ignoredCategories, setLaneKindsIgnored } from './issue-state.js';
@@ -361,32 +362,23 @@ function previewKeys(e) {
 // selects Wwise on Windows and native Vorbis/WEM tools on Linux.
 let converterOk = false;
 
-async function checkAudioConverter() {
-  let linux = false;
-  try {
-    const res = await fetch("/api/rocksmith/audio-converter");
-    if (!res.ok) throw new Error("Cannot check the audio converter.");
-    const status = await res.json();
-    converterOk = status.found === true;
-    linux = status.platform === "linux";
-    $("rsWwiseWarn").querySelector(".rs-wwise-text").textContent = linux
-      ? (converterOk
-          ? "Linux audio export is experimental."
-          : "Install wwise-wem to export.")
-      : "Install Wwise to export audio.";
-    const link = $("rsWwiseGet");
-    link.href = linux ? "https://github.com/rabbit-smith/wem" : "https://www.audiokinetic.com/download/";
-    link.textContent = linux ? "Get wwise-wem" : "Get Wwise";
-    link.hidden = converterOk;
-  } catch {
-    converterOk = false;
-    $("rsWwiseWarn").querySelector(".rs-wwise-text").textContent =
-      "Cannot check the audio converter.";
-    $("rsWwiseGet").hidden = true;
-  }
+function showAudioConverter(status) {
+  const linux = status?.platform === "linux";
+  converterOk = status?.found === true;
+  $("rsWwiseWarn").querySelector(".rs-wwise-text").textContent = !status
+    ? "Cannot check the audio converter."
+    : linux ? (converterOk ? "Linux audio export is experimental." : "Install wwise-wem to export.")
+    : "Install Wwise to export audio.";
+  const link = $("rsWwiseGet");
+  link.href = wwiseLink(status).href;
+  link.textContent = wwiseLink(status).label;
+  link.hidden = !status || converterOk;
+  $("rsWwiseRecheck").hidden = converterOk;
   $("rsWwiseWarn").hidden = converterOk && !linux;
   syncRsExportGo();
 }
+
+const checkAudioConverter = async () => showAudioConverter(await wwiseStatus());
 
 // Export only with the audio tools found and every issue fixed or ignored.
 function syncRsExportGo() {
@@ -716,6 +708,8 @@ async function submitRocksmithExport() {
 }
 
 export function init_rocksmith_export() {
+  $("rsWwiseRecheck").addEventListener("click", recheckWwise);
+  window.addEventListener("cw-wwise-status", (e) => { if (!$("rocksmithExportBackdrop").hidden) showAudioConverter(e.detail); });
   $("setRsAuthor").addEventListener("input", (event) => rememberPref(LS_AUTHOR, event.target.value.trim()));
   initPreviewClip();
   $("rocksmithExportForm").addEventListener("submit", (e) => { e.preventDefault(); submitRocksmithExport(); });
