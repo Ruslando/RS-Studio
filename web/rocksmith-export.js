@@ -2,6 +2,7 @@ import { LEAD_IN_SECONDS } from "./rocksmith-preferences.js";
 import { recheckWwise, wwiseLink, wwiseStatus } from "./wwise.js";
 import { renderCoverPreview } from "./cover-preview.js";
 import { rowsFor } from './rocksmith-check.js';
+import { renderExportFolder } from "./folders.js";
 import { exportIssueIgnores, ignoredCategories, setLaneKindsIgnored } from './issue-state.js';
 import { issueTone } from "./issue-tone.js";
 // Rocksmith CDLC export UI: the arrangement picker, the metadata form and the
@@ -33,7 +34,7 @@ const rsLatin = latinFields({ title: "rsTitle", artist: "rsArtist", album: "rsAl
 // From 1, one decimal place at most (the server checks again).
 const rsVersion = () => Math.max(1, Math.round(Number($("rsVersion").value) * 10) / 10 || 1);
 
-function rsMetaFromForm() {
+export function rsMetaFromForm() {
   const meta = normalizeMetadata(S.state.metadata || {});
   meta.title = ($("rsTitle").value || "").trim();
   meta.artist = ($("rsArtist").value || "").trim();
@@ -42,6 +43,17 @@ function rsMetaFromForm() {
   rsLatin.read(meta);
   meta.rocksmith = { ...meta.rocksmith, ...rsSongSettings() };
   return meta;
+}
+
+// Save shows only while the project details here differ from the saved ones.
+const detailsKey = (m, author) => JSON.stringify([m.title, m.artist, m.album, m.year, m.titleLatin, m.artistLatin, m.albumLatin,
+  m.rocksmith?.version || 1, m.rocksmith?.japaneseTitle || "", m.rocksmith?.japaneseArtist || "", author]);
+const savedAuthor = () => { try { return localStorage.getItem(LS_AUTHOR) || ""; } catch { return ""; } };
+
+export function syncRsSave() {
+  const saved = S.state?.savedMetadata;
+  $("rsSave").hidden = !saved || S.state.job === "tutorial"
+    || detailsKey(rsMetaFromForm(), $("rsAuthor").value.trim()) === detailsKey(normalizeMetadata(saved), savedAuthor());
 }
 
 // The version and Japanese names, from the controls Project details shares.
@@ -67,7 +79,7 @@ function syncRsJapanese() { $("rsJapaneseFields").hidden = !$("rsJapanese").chec
 // inline colour — and the colour it used to set, --danger, has never been a
 // token in this system, so the line was rendering at its ordinary --label
 // either way.
-function setRsStatus(msg, error = false) {
+export function setRsStatus(msg, error = false) {
   const el = $("rsExportStatus");
   el.textContent = msg || "";
   el.hidden = !msg;
@@ -407,6 +419,10 @@ function openRocksmithExportModal() {
   try { $("rsPsarcOnly").checked = localStorage.getItem(LS_PSARC_ONLY) === "1"; } catch { /* storage blocked: off */ }
   renderRsIssues();
   setRsStatus("");
+  // The metadata as saved: an export or a cover change puts unsaved typing into state.metadata.
+  S.state.savedMetadata ||= normalizeMetadata(S.state.metadata);
+  syncRsSave();
+  renderExportFolder();
   converterOk = false;
   $("rsExportGo").disabled = true;
   $("rsWwiseGet").hidden = false;
@@ -697,6 +713,7 @@ async function submitRocksmithExport() {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(spec),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "CDLC build failed");
+      state.savedMetadata.rocksmith = { ...state.savedMetadata.rocksmith, version };   // the export saves it
       const buf = await res.arrayBuffer();
       let warns = []; try { warns = JSON.parse(res.headers.get("X-Tab-Warnings") || "[]"); } catch { /* advisory only */ }
       await target.save(new Blob([buf], { type: res.headers.get("Content-Type") || "application/octet-stream" }));
@@ -716,6 +733,10 @@ export function init_rocksmith_export() {
   $("rsExportClose").addEventListener("click", closeRocksmithExportModal);
   $("rsArrangements").addEventListener("change", (e) => renderRsIssues(e.target.closest(".rs-arr-row")));
   $("rsJapanese").addEventListener("change", syncRsJapanese);
+  for (const type of ["input", "change"]) $("rocksmithExportForm").addEventListener(type, () => {
+    syncRsSave();
+    if (!$("rsSave").hidden && $("rsExportStatus").textContent === "Saved") setRsStatus("");
+  });
   for (const event of ["cw-rocksmith-checked", "cw-issue-ignore-changed"])
     window.addEventListener(event, () => { if (!$("rocksmithExportBackdrop").hidden) renderRsIssues(); });
   $("rsCoverDrop").addEventListener("click", (e) => { if (!e.target.closest(".cover-clear")) $("rsCoverInput").click(); });

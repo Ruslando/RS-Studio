@@ -30,8 +30,19 @@ export async function renderFolders() {
   change.hidden = !shell?.choose_folder;
   change.disabled = !!S.state;   // an open project is saved into this folder
   change.title = S.state ? "Close the project to change it" : "";
-  $("folderExportsChange").hidden = !shell?.export_folder;
-  show("folderExports", shell?.export_folder ? await shell.export_folder() : "Downloads");   // a browser decides itself
+  await renderExportFolder();
+}
+
+// Shown in Settings and in the Rocksmith export window.
+const EXPORT_ROWS = ["folderExports", "rsExportFolder"];
+
+export async function renderExportFolder() {
+  const shell = window.desktop;
+  const folder = shell?.export_folder ? await shell.export_folder() : "Downloads";   // a browser decides itself
+  for (const id of EXPORT_ROWS) {
+    show(id, folder);
+    $(`${id}Change`).hidden = !shell?.export_folder;
+  }
 }
 
 function show(id, folder) {
@@ -67,5 +78,8 @@ export function initFolders() {
     const picked = await window.desktop.choose_folder(folders.projects);
     if (picked) useProjectsFolder(picked);
   });
-  $("folderExportsChange").addEventListener("click", async () => show("folderExports", await window.desktop.export_folder("choose")));
+  for (const id of EXPORT_ROWS) $(`${id}Change`).addEventListener("click", async () => {
+    await window.desktop.export_folder("choose");
+    renderExportFolder();
+  });
 }

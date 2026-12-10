@@ -1675,9 +1675,16 @@ if(dirty.size)later();}catch(e){}})();</script>
             <label class="label" for="rsVersion">Version</label>
             <span class="stepper"><input type="number" id="rsVersion" class="num-4" min="1" step="0.1" value="1" data-stepper /></span>
           </div>
+          <div class="field-stack rs-export-only rs-package-opts">
+            <label class="chk"><input type="checkbox" id="rsMac" /> Include Mac <span class="info" role="img" tabindex="0" title="Includes psarc for Mac" aria-label="Includes psarc for Mac">i</span></label>
+            <label class="chk"><input type="checkbox" id="rsPsarcOnly" /> Only the CDLC file (.psarc) <span class="info" role="img" tabindex="0" title="Exports only the .psarc, without project files" aria-label="Exports only the .psarc, without project files">i</span></label>
           </div>
-          <label class="chk rs-export-only"><input type="checkbox" id="rsMac" /> Include Mac <span class="info" role="img" tabindex="0" title="Includes psarc for Mac" aria-label="Includes psarc for Mac">i</span></label>
-          <label class="chk rs-export-only"><input type="checkbox" id="rsPsarcOnly" /> Only the CDLC file (.psarc) <span class="info" role="img" tabindex="0" title="Exports only the .psarc, without project files" aria-label="Exports only the .psarc, without project files">i</span></label>
+          </div>
+          </div>
+          <div class="folder-setting">
+            <span>Export folder</span>
+            <output id="rsExportFolder" class="folder-path"></output>
+            <button type="button" id="rsExportFolderChange" aria-label="Browse for the export folder" hidden>Browse…</button>
           </div>
           </div>
           <!-- The clip Rocksmith plays while the song is highlighted in the list.
@@ -1729,6 +1736,7 @@ if(dirty.size)later();}catch(e){}})();</script>
         </div>
         <div class="dialog-footer">
           <div class="dialog-actions">
+            <button type="button" id="rsSave" hidden>Save</button>
             <button type="submit" id="rsExportGo" class="primary">Export</button>
           </div>
         </div>

@@ -768,6 +768,8 @@ body.scrubbing, body.scrubbing * { cursor: ew-resize !important; user-select: no
    beside Pitch; the arrangement cards, the Wwise notice and the status take both. */
 .rs-export-body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(310px, 1fr); align-items: start; gap: var(--s-section); }
 .rs-export-body > .rs-wide { grid-column: 1 / -1; }
+.rs-export-body .folder-setting { margin-bottom: 0; }
+.rs-package-opts { gap: var(--s-sibling); }
 /* Without audio there is no preview clip: Pitch takes the row alone. */
 .rs-export-body > .section[hidden] + #rsPitchHost { grid-column: 1 / -1; }
 @media (max-width: 760px) { .rs-export-body { grid-template-columns: minmax(0, 1fr); } }

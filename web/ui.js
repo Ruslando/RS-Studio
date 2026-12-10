@@ -30,7 +30,7 @@ import { refreshSaveState } from "./save-state.js";
 import { renderModels, stopModelPolling } from "./models.js";
 import { initFolders, renderFolders } from "./folders.js";
 import { S } from "./store.js";
-import { exportRocksmith, fillAuthorSetting, fillRsAuthor, fillRsSongSettings, renderPreviewClip, rsSongSettings, saveRsAuthor, stopPreview } from "./rocksmith-export.js";
+import { exportRocksmith, fillAuthorSetting, fillRsAuthor, fillRsSongSettings, renderPreviewClip, rsMetaFromForm, rsSongSettings, saveRsAuthor, setRsStatus, stopPreview, syncRsSave } from "./rocksmith-export.js";
 import { exportModernGp, exportTab, setView } from "./tablature.js";
 import { runFindSimilar } from "./tracing.js";
 import { detectTempoMap } from "./tempo-detect.js";
@@ -360,12 +360,14 @@ function renderProjectSettings() {
   setProjectMetaStatus("");
 }
 
-async function saveProjectSettings() {
+const saveProjectSettings = () => saveProjectDetails(collectProjectSettingsMeta(), setProjectMetaStatus);
+
+// Project details, from its own window or from the Rocksmith export window.
+async function saveProjectDetails(meta, setStatus) {
   if (!S.state || S.state.job === "tutorial") return;
-  const meta = collectProjectSettingsMeta();
-  if (!meta.title || !meta.artist) { setProjectMetaStatus("Enter a song title and an artist.", true); return; }
+  if (!meta.title || !meta.artist) { setStatus("Enter a song title and an artist.", true); return; }
   const state = S.state;
-  setProjectMetaStatus("Saving…");
+  setStatus("Saving…");
   try {
     const res = await fetch(`/api/projects/${S.state.job}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -373,14 +375,14 @@ async function saveProjectSettings() {
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "save failed");
     if (S.state !== state) return;
-    state.metadata = meta;
+    state.metadata = state.savedMetadata = meta;
     saveRsAuthor();
     if (projectDraft?.state === state) projectDraft.metadata = normalizeMetadata(meta);
     refreshSaveState();   // the project is named after these details
-    setProjectMetaStatus("Saved");
-    snapshotSettings();
+    setStatus("Saved");
+    if (!$("settingsModalBackdrop").hidden) snapshotSettings();
   } catch (err) {
-    setProjectMetaStatus(err.message, true);
+    setStatus(err.message, true);
   }
 }
 
@@ -551,6 +553,12 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   wireMenu("menuExportModernGp", () => exportModernGp());
   wireMenu("menuExportTab", exportTab);
   wireMenu("menuExportRocksmith", () => { if (S.state) placeSharedSections(true); exportRocksmith(); });
+  $("rsSave").addEventListener("click", async () => {
+    await saveProjectDetails(rsMetaFromForm(), setRsStatus);
+    syncRsSave();
+    // The button hides with the focus on it; the window keeps Space for its preview.
+    if ($("rsSave").hidden) $("rocksmithExportModal").focus({ preventScroll: true });
+  });
   wireMenu("menuUndo", undo);
   wireMenu("menuRedo", redo);
   wireMenu("menuCut", doCut);
