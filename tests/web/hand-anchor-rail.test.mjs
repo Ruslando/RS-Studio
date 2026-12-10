@@ -75,6 +75,7 @@ assert.deepEqual(slideHandChanges([slideIn], new Map([[slideIn, 6]]),
   const holds = [{ id: 'h0', t: 0, fret: 4 }];
   for (const t of [1, 2])
     assert.deepEqual(changedHandAnchor(notes, holds, t, 4, 'x').map(h => [h.t, h.fret]), [[0, 4], [t, 4]]);
-  // Repeating the landing itself is still redundant.
-  assert.deepEqual(changedHandAnchor(notes, holds, 1, 9, 'x').map(h => [h.t, h.fret]), [[0, 4]]);
+  // Repeating the landing but not the previous change is kept: the landing moves
+  // with the hand before the slide.
+  assert.deepEqual(changedHandAnchor(notes, holds, 1, 9, 'x').map(h => [h.t, h.fret]), [[0, 4], [1, 9]]);
 }

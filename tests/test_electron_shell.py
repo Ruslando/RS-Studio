@@ -458,6 +458,7 @@ class ElectronShellTests(unittest.TestCase):
         with page.expect_file_chooser() as chooser:
             page.click("#welcomeOpen")
         chooser.value.set_files(bundle)
+        page.click("#actionConfirmAccept")   # "Open the project?"
         page.wait_for_selector("#lanes .lane-row")
         page.evaluate("""async () => { const {S} = await import('/store.js');
             S.state.editLanes[0].notes.pop(); (await import('/save-state.js')).refreshSaveState(); }""")
