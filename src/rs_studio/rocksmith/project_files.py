@@ -162,7 +162,7 @@ def _instrumental(xml_name: str, attrs: dict) -> dict:
 
 def project_files(arrangements: list, *, dlc_key: str, showlights: bytes, cover_dds: bytes,
                   main_wem: bytes, preview_wem: bytes, main_volume: float, preview_volume: float,
-                  version: int, author: str, audio_length: float | None = None,
+                  version: int | float, author: str, audio_length: float | None = None,
                   preview_start: float | None = None,
                   ignored_issues: tuple | list = ()) -> dict[str, bytes]:
     """The files of DLC Builder's project folder, by name.

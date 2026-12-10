@@ -71,6 +71,7 @@ from . import __version__, models, pipeline, processing, tab, tutorial, updates
 from .local_security import LocalRequestMiddleware
 from .paths import data_root, resource_root
 from .audio_metadata import extract_audio_metadata
+from .rocksmith import version_number
 
 # ---------------------------------------------------------------------------
 # Shared guards for routes that read or write client-supplied project data.
@@ -358,16 +359,12 @@ def _clean_text(value, limit: int = 160) -> str:
     return str(value or "").strip()[:limit]
 
 
-def _is_version(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
-
-
-def _export_version(m: dict) -> int:
+def _export_version(m: dict) -> int | float:
     """The project's package version: the saved one, else the last export's, else 1."""
     meta = m.get("metadata")
     rs = meta.get("rocksmith") if isinstance(meta, dict) else None
     saved = rs.get("version") if isinstance(rs, dict) else None
-    return next((v for v in (saved, m.get("rocksmithExportedVersion")) if _is_version(v)), 1)
+    return version_number(saved) or version_number(m.get("rocksmithExportedVersion")) or 1
 
 
 def _normalize_metadata(raw: dict | None, current: dict | None = None) -> dict:
@@ -401,8 +398,8 @@ def _normalize_metadata(raw: dict | None, current: dict | None = None) -> dict:
         # Export settings that belong to the song: the preview clip, in seconds.
         rs = raw.get("rocksmith") if isinstance(raw.get("rocksmith"), dict) else {}
         out["rocksmith"] = {}
-        if _is_version(rs.get("version")):   # the package version, 1 unless the user changed it
-            out["rocksmith"]["version"] = rs["version"]
+        if version_number(rs.get("version")):   # the package version, 1 unless the user changed it
+            out["rocksmith"]["version"] = version_number(rs["version"])
         for key in ("previewStart", "previewLength"):
             try:
                 value = float(rs.get(key))

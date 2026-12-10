@@ -30,8 +30,8 @@ import { buildSpecForLanesAsync } from "./tablature.js";
 
 const rsLatin = latinFields({ title: "rsTitle", artist: "rsArtist", album: "rsAlbum" });
 
-// A whole number from 1; anything else falls back to 1 (the server checks again).
-const rsVersion = () => Math.max(1, Math.floor(Number($("rsVersion").value)) || 1);
+// From 1, one decimal place at most (the server checks again).
+const rsVersion = () => Math.max(1, Math.round(Number($("rsVersion").value) * 10) / 10 || 1);
 
 function rsMetaFromForm() {
   const meta = normalizeMetadata(S.state.metadata || {});

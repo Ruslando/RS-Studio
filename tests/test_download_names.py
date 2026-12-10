@@ -24,7 +24,10 @@ class DownloadNameTests(unittest.TestCase):
         self.assertEqual(_cdlc_filename("Artist", "Song", "k"), "Artist_Song_v1_p.psarc")
         self.assertEqual(_cdlc_filename("Artist", "Song", "k", 12), "Artist_Song_v12_p.psarc")
         self.assertEqual(_package_version({"rocksmith": {"version": 3}}), 3)
-        for bad in (0, -2, 1.5, "4", True, None):   # only a positive whole number counts
+        self.assertEqual(_cdlc_filename("Artist", "Song", "k", 1.1), "Artist_Song_v1_1_p.psarc")
+        self.assertEqual(_package_version({"rocksmith": {"version": 1.1}}), 1.1)
+        self.assertEqual(str(_package_version({"rocksmith": {"version": 2.0}})), "2")   # never "2.0"
+        for bad in (0, -2, 1.25, 0.9, float("inf"), float("nan"), "4", True, None):   # from 1, one decimal at most
             self.assertEqual(_package_version({"rocksmith": {"version": bad}}), 1)
         self.assertEqual(_package_version({}), 1)
 

@@ -89,7 +89,7 @@ class ProjectKeyTests(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/projects/{job}", json=saved).status_code, 200)
         self.assertEqual(version(), 5, "a save keeps it")
         self.assertEqual(server._export_version({"rocksmithExportedVersion": 4}), 4, "exported before it was saved")
-        for bad in (0, -1, 2.5, True, "7", None):
+        for bad in (0, -1, 2.55, True, "7", None):
             self.assertEqual(server._export_version({"metadata": {"rocksmith": {"version": bad}}}), 1, bad)
 
     def test_the_mac_package_comes_in_one_zip_with_the_pc_one(self):

@@ -40,6 +40,8 @@ const dataRoot = installRoot ? path.join(installRoot, "data") : path.resolve(pro
 // The preview has a profile of its own, so it opens beside a running RS Studio.
 app.setPath("userData", preview ? path.join(app.getPath("temp"), "rs-studio-setup-preview") : path.join(dataRoot, ".electron"));
 app.setAppUserModelId("com.rsstudio.app");
+// The app is in English: number fields write 1.1, not the system's 1,1.
+app.commandLine.appendSwitch("lang", "en-US");
 // No browser menu: its shortcuts (Ctrl+R reload, Ctrl+W close, Ctrl+plus zoom,
 // devtools, Alt for a menu bar) would act on the app behind its back.
 Menu.setApplicationMenu(null);

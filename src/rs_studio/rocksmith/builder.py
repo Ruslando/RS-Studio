@@ -25,7 +25,7 @@ import numpy as np
 import soundfile as sf
 
 from .. import __version__
-from . import bnk, chart, checker, dds, font, manifest, psarc, sng, wem
+from . import bnk, chart, checker, dds, font, manifest, psarc, sng, wem, version_number
 from .messages import ExportError, warning
 from .tones import custom_tone
 from .wem import AudioConverterNotFoundError, WwiseNotFoundError  # public error types
@@ -158,10 +158,9 @@ def _latin_names(spec: dict, artist: str, title: str, album: str) -> dict[str, s
             for field, name in (("artist", artist), ("title", title), ("album", album))}
 
 
-def _package_version(spec: dict) -> int:
-    """The version the export asked for: a whole number from 1 (1 when it did not)."""
-    value = (spec.get("rocksmith") or {}).get("version")
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else 1
+def _package_version(spec: dict) -> int | float:
+    """The version the export asked for (1 when it did not)."""
+    return version_number((spec.get("rocksmith") or {}).get("version")) or 1
 
 
 def _package_author(spec: dict) -> str:
@@ -170,7 +169,7 @@ def _package_author(spec: dict) -> str:
     return " ".join("".join(c if c.isprintable() else " " for c in value).split())[:100] if isinstance(value, str) else ""
 
 
-def _cdlc_filename(artist: str, title: str, key: str, version: int = 1) -> str:
+def _cdlc_filename(artist: str, title: str, key: str, version: int | float = 1) -> str:
     """CustomsForge/Toolkit convention: Artist-Name_Song-Title_v1_p.psarc
     (underscores between fields, hyphens for spaces within a field, _p = PC).
 
@@ -180,7 +179,8 @@ def _cdlc_filename(artist: str, title: str, key: str, version: int = 1) -> str:
         s = unicodedata.normalize("NFD", s)
         s = re.sub(r"[^ 0-9A-Za-z_-]", "", s).strip()
         return re.sub(r"\s+", "-", s)
-    return f"{clean(artist) or 'Unknown'}_{clean(title) or key}_v{version}_p.psarc"
+    # 1.1 is "v1_1" in the file name, as DLC Builder writes it.
+    return f"{clean(artist) or 'Unknown'}_{clean(title) or key}_v{str(version).replace('.', '_')}_p.psarc"
 
 
 def package_filename(spec: dict) -> str:
