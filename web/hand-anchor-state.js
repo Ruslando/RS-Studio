@@ -31,26 +31,24 @@ export function normalizeHandAnchors(notes, holds = [], initial = null) {
     id: `anchor_start_${notes.find(n => n.start === starts[0])?.id || starts[0]}`,
     t: starts[0], fret: Math.max(1, Math.round(initial ?? ordered.find(h => Number.isInteger(Number(h.fret)) && Number(h.fret) > 0)?.fret ?? 1) || 1),
   });
-  // A change is redundant only when it repeats both the previous change and the
-  // hand in force there: 9 right after a 9→3 slide-out overrides the landing, and
-  // 6 after a slide landing on 6 survives, since the landing moves with the hand
-  // before the slide.
-  // Dropping is permanent, so it needs a known hand. A new or re-pitched note has no
-  // position until the voicer places it; a slide through one may land anywhere.
+  // A change is redundant when it repeats the hand in force there, unless a slide
+  // moved the hand since the previous change. Dropping is permanent, and a slide's
+  // landing moves with the hand before it (or is unknown while a note it slides
+  // through has no position yet), so an edit there could make it a real change again.
   const out = [], ids = new Set();
-  let fret = null, landing = null, unknown = false;
+  let fret = null, landing = null, slid = false;
   columns.forEach((column, i) => {
     const hold = byTime.get(column.t0), inForce = landing ?? fret;
     fret = inForce;
-    if (hold && (unknown || hold.fret !== inForce || hold.fret !== out.at(-1)?.fret)) {
+    if (hold && (slid || hold.fret !== inForce)) {
       const base = String(hold.id);
       let id = base, suffix = 1;
       while (ids.has(id)) id = `${base}_${suffix++}`;
-      hold.id = id; ids.add(id); out.push(hold); fret = hold.fret; unknown = false;
+      hold.id = id; ids.add(id); out.push(hold); fret = hold.fret; slid = false;
     }
     const single = column.notes.length === 1 ? column.notes[0] : null;
-    if (single?.slide && (!single.pos || columns[i + 1]?.notes.some(n => !n.pos))) unknown = true;
     landing = single && fret != null ? slideLanding(single, columns[i + 1], fret, n => n.pos) : null;
+    if (landing != null || (single?.slide && (!single.pos || columns[i + 1]?.notes.some(n => !n.pos)))) slid = true;
   });
   return out;
 }
@@ -58,13 +56,19 @@ export function normalizeHandAnchors(notes, holds = [], initial = null) {
 // Capture the current answer once. Slide travel is an animation of this hand,
 // not an extra draggable change in the middle of a note.
 export function initialHandAnchors(notes, seats, existing = []) {
-  const changes = [];
-  for (const column of chordColumns(notes)) {
-    const fret = column.notes.map(n => seats.get(n)).find(Number.isFinite) ?? changes.at(-1)?.fret ?? 1;
-    if (changes.at(-1)?.fret === fret) continue;
-    changes.push({ id: existing.find(h => Math.abs(h.t - column.t0) < EPS)?.id || `anchor_${column.notes[0].id || column.t0}`,
-      t: column.t0, fret: Math.max(1, Math.round(fret)) });
-  }
+  const changes = [], columns = chordColumns(notes);
+  // Against the hand in force, a slide's landing included: a landing is no change.
+  let hand = null, landing = null;
+  columns.forEach((column, i) => {
+    const inForce = landing ?? hand;
+    const seat = column.notes.map(n => seats.get(n)).find(Number.isFinite);
+    const fret = seat == null ? inForce ?? 1 : Math.max(1, Math.round(seat));
+    hand = fret;
+    const single = column.notes.length === 1 ? column.notes[0] : null;
+    landing = single ? slideLanding(single, columns[i + 1], fret, n => n.pos) : null;
+    if (fret !== inForce) changes.push({ id: existing.find(h => Math.abs(h.t - column.t0) < EPS)?.id
+      || `anchor_${column.notes[0].id || column.t0}`, t: column.t0, fret });
+  });
   return normalizeHandAnchors(notes, changes);
 }
 

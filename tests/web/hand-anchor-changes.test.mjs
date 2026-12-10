@@ -108,6 +108,14 @@ let climbHands = normalizeHandAnchors(climb, [{ id: 'a', t: 0, fret: 5 }, { id: 
 climbHands = changedHandAnchor(climb, climbHands, 0, 4);
 assert.deepEqual(changedHandAnchor(climb, climbHands, 0, 5).map(h => [h.t, h.fret]), [[0, 5], [1, 6]],
   'a change equal to the shifted landing is kept');
+// Any change after a slide stays, even when two slides bring the hand back to it.
+const twice = [5, 7, 5, 5].map((f, i) => ({ id: `t${i}`, pitch: 64 + f, start: i, end: i + .5, pos: { string: 0, fret: f } }));
+twice[0].slide = twice[1].slide = 'shift';
+assert.deepEqual(normalizeHandAnchors(twice, [{ t: 0, fret: 5 }, { t: 3, fret: 5 }]).map(h => [h.t, h.fret]), [[0, 5], [3, 5]],
+  'a change after two slides is kept');
+// The first capture takes a slide's landing as the hand, not as a change of its own.
+assert.deepEqual(initialHandAnchors(climb, new Map(climb.map((n, i) => [n, [5, 7, 7][i]]))).map(h => [h.t, h.fret]), [[0, 5]],
+  'a landing is no captured change');
 // A note just before an anchored chord is its own column; the chord keeps its change.
 const early = [{ id: 'e0', pitch: 67, start: 0, end: .5 }, { id: 'e1', pitch: 69, start: 1, end: 1.5 },
   { id: 'e1b', pitch: 64, start: 1, end: 1.5 }, { id: 'e2', pitch: 72, start: 2, end: 2.5 },
