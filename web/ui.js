@@ -30,7 +30,7 @@ import { refreshSaveState } from "./save-state.js";
 import { renderModels, stopModelPolling } from "./models.js";
 import { initFolders, renderFolders } from "./folders.js";
 import { S } from "./store.js";
-import { exportRocksmith, fillAuthorSetting } from "./rocksmith-export.js";
+import { exportRocksmith, fillAuthorSetting, fillRsAuthor, fillRsSongSettings, renderPreviewClip, rsSongSettings, saveRsAuthor, stopPreview } from "./rocksmith-export.js";
 import { exportModernGp, exportTab, setView } from "./tablature.js";
 import { runFindSimilar } from "./tracing.js";
 import { detectTempoMap } from "./tempo-detect.js";
@@ -79,7 +79,9 @@ function snapshotSettings() {
 }
 function syncSettingsActions() {
   const keys = value => JSON.stringify(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
-  const inputs = spSnapshot?.inputs.filter(({ el }) => !["projPitchTarget", "projPitchShiftAudio"].includes(el.id)) || [];
+  // Pitch and the preview clip save on their own.
+  const inputs = spSnapshot?.inputs.filter(({ el }) => !["projPitchTarget", "projPitchShiftAudio"].includes(el.id)
+    && !$("rsPreviewFields").contains(el)) || [];
   const dirty = !!spSnapshot && (inputsDirty(inputs) || keys(keySnapshot()) !== keys(spSnapshot.keys)
     || soundDraftDirty() || tuningDraftDirty() || (projectDraft && projectDraft.state === S.state &&
       ['coverArt', 'coverArtName', 'coverArtUpdatedAt'].some(key => projectDraft.metadata[key] !== S.state.metadata?.[key])));
@@ -146,8 +148,11 @@ export function openSettingsModal(section = "trace", selectTuning = null) {
   dropSoundDraft();
   tuningSelect = selectTuning;
   fillAuthorSetting();   // the export window may have saved a new one since
+  fillRsAuthor();
   showSettingsPane(section);
   settingsModalBackdrop.hidden = false;
+  // The window itself: Space then plays the preview clip right away.
+  if (section === "project") $("settingsModal").focus({ preventScroll: true });
   snapshotSettings();
   // It opens on its page in the left list, where the arrow keys start.
   if (section !== "project") {
@@ -178,7 +183,7 @@ function discardSettings() {
 
 // Closing stops the Models poll: a closed window that keeps asking the server
 // every second is a window that never actually closed.
-function cancelSettingsModal() { projectDraft = null; revertSettings(); dropTuningDraft(); dropSoundDraft(); stopModelPolling(); setTimelineScrollPreviewVisible(false); settingsModalBackdrop.hidden = true; }
+function cancelSettingsModal() { stopPreview(); projectDraft = null; revertSettings(); dropTuningDraft(); dropSoundDraft(); stopModelPolling(); setTimelineScrollPreviewVisible(false); settingsModalBackdrop.hidden = true; }
 // Project details is the one pane whose values live on the server, so its
 // primary is the only one that has work left to do when it is pressed.
 async function applySettingsModal() {
@@ -228,6 +233,8 @@ function collectProjectSettingsMeta() {
   meta.artist = ($("projArtist").value || "").trim();
   meta.album = ($("projAlbum").value || "").trim();
   meta.year = ($("projYear").value || "").trim();
+  // The saved settings, not the draft's: the preview clip saves as it is chosen.
+  meta.rocksmith = { ...S.state?.metadata?.rocksmith, ...rsSongSettings() };
   return projLatin.read(meta);
 }
 
@@ -271,6 +278,8 @@ function projectPitchPending() {
 function renderTuningNotes() {
   const tuning = S.state?.tuning || { estimate: null, reference: 0, shift: 0 };
   const hasAudio = !!S.state?.stems?.length;
+  // Nothing to tune without audio: the section goes, as the preview clip does.
+  $("projTuning").hidden = $("rsPitchHost").hidden = !hasAudio;
   $("projPitchDetected").textContent = !hasAudio || tuning.estimate == null
     ? "Not detected" : `${Math.round(hzOf(tuning.estimate))} Hz`;
   const tunable = !!S.state && S.state.job !== "tutorial" && hasAudio;
@@ -280,12 +289,15 @@ function renderTuningNotes() {
   $("projPitchApply").disabled = !tunable;
 }
 
-// One Pitch section, shown in Project details and in the Rocksmith export window:
-// it moves to whichever is opening, so the controls and their state stay one.
-function placePitchSection(host) {
-  const section = $("projTuning");
-  if (host) host.append(section);
-  else $("projMetaStatus").before(section);
+// Pitch, Package, Preview clip and the Japanese names are shown in Project details
+// and in the Rocksmith export window: they move to whichever is opening, so the
+// controls and their state stay one.
+function placeSharedSections(toExport) {
+  if (toExport) $("rsPitchHost").append($("projTuning"));
+  else $("projMetaStatus").before($("projTuning"));
+  $(toExport ? "rsPackageHost" : "projPackageHost").append($("rsPackageFields"));
+  $(toExport ? "rsPreviewHost" : "projPreviewHost").append($("rsPreviewFields"));
+  document.querySelector(toExport ? "#rocksmithExportForm .field-stack" : "#spProject .field-stack").append($("rsJapaneseBlock"));
   setPitchStatus("");
   fillTuningFields();
 }
@@ -336,7 +348,9 @@ function renderProjectSettings() {
   $("projAlbum").value = meta.album || "";
   $("projYear").value = meta.year || "";
   renderProjectCover(meta);
-  placePitchSection(null);   // back from the export window, if it was there
+  placeSharedSections(false);   // back from the export window, if they were there
+  fillRsSongSettings(meta);
+  renderPreviewClip();
   for (const id of ["projTitle", "projArtist", "projAlbum", "projYear", "projCoverDrop", "settingsApply"])
     if ($(id)) $(id).disabled = !on;
   projLatin.fill(meta);
@@ -360,6 +374,7 @@ async function saveProjectSettings() {
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "save failed");
     if (S.state !== state) return;
     state.metadata = meta;
+    saveRsAuthor();
     if (projectDraft?.state === state) projectDraft.metadata = normalizeMetadata(meta);
     refreshSaveState();   // the project is named after these details
     setProjectMetaStatus("Saved");
@@ -535,7 +550,7 @@ export function init_ui({ doCopy, doCut, doDelete, doPaste, renderLayerSettings 
   wireMenu("menuPreviewTab", () => setView("tab"));
   wireMenu("menuExportModernGp", () => exportModernGp());
   wireMenu("menuExportTab", exportTab);
-  wireMenu("menuExportRocksmith", () => { if (S.state) placePitchSection($("rsPitchHost")); exportRocksmith(); });
+  wireMenu("menuExportRocksmith", () => { if (S.state) placeSharedSections(true); exportRocksmith(); });
   wireMenu("menuUndo", undo);
   wireMenu("menuRedo", redo);
   wireMenu("menuCut", doCut);

@@ -1021,7 +1021,7 @@ if(dirty.size)later();}catch(e){}})();</script>
   <!-- Settings modal: centered window opened from the menu-bar Settings dropdown.
        One section for now (Trace); future options swap into the body. -->
   <div id="settingsModalBackdrop" hidden>
-    <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" tabindex="-1">
       <div class="dialog-header">
         <span class="dialog-title">
           <span id="settingsModalTitle">Trace options</span></span>
@@ -1311,6 +1311,7 @@ if(dirty.size)later();}catch(e){}})();</script>
         </div>
         <div class="sp-pane" id="spProject" hidden>
           <section class="project-section">
+          <h2>Song</h2>
           <div class="cover-row">
           <div class="field-group block">
             <span class="field-label">Cover art</span>
@@ -1344,6 +1345,10 @@ if(dirty.size)later();}catch(e){}})();</script>
           </div>
           </div>
           </section>
+          <!-- The Rocksmith export window's Package and Preview clip controls move
+               into these two while Project details is open (ui.js). -->
+          <section class="project-section" id="projPackageHost"><h2>Package</h2></section>
+          <section class="project-section" id="projPreviewHost"><h2>Preview clip</h2></section>
           <section class="project-section" id="projTuning" aria-labelledby="projPitchHeading">
             <h2 id="projPitchHeading">Pitch</h2>
             <div class="project-pitch-row">
@@ -1651,6 +1656,7 @@ if(dirty.size)later();}catch(e){}})();</script>
               <input type="number" id="rsYear" class="num-4" min="1000" max="9999" step="1" placeholder="YYYY" />
             </label>
           </div>
+          <div class="field-stack" id="rsJapaneseBlock">
           <label class="chk"><input type="checkbox" id="rsJapanese" /> Japanese title and artist <span class="info" role="img" tabindex="0" title="Shown when the game language is Japanese" aria-label="Shown when the game language is Japanese">i</span></label>
           <div class="field-pair" id="rsJapaneseFields" hidden>
             <label class="field-group block">Japanese title
@@ -1663,8 +1669,10 @@ if(dirty.size)later();}catch(e){}})();</script>
           </div>
           </div>
           </div>
-          <div class="section">
+          </div>
+          <div class="section" id="rsPackageHost">
           <div class="section-head"><span>Package</span></div>
+          <div class="section" id="rsPackageFields">
           <label class="field-group block">Author
             <input type="text" id="rsAuthor" maxlength="100" autocomplete="name" />
           </label>
@@ -1676,13 +1684,15 @@ if(dirty.size)later();}catch(e){}})();</script>
             <span class="stepper"><input type="number" id="rsVersion" class="num-4" min="1" step="1" value="1" data-stepper /></span>
           </div>
           </div>
-          <label class="chk"><input type="checkbox" id="rsMac" /> Include Mac <span class="info" role="img" tabindex="0" title="Includes psarc for Mac" aria-label="Includes psarc for Mac">i</span></label>
-          <label class="chk"><input type="checkbox" id="rsPsarcOnly" /> Only the CDLC file (.psarc) <span class="info" role="img" tabindex="0" title="Exports only the .psarc, without project files" aria-label="Exports only the .psarc, without project files">i</span></label>
+          <label class="chk rs-export-only"><input type="checkbox" id="rsMac" /> Include Mac <span class="info" role="img" tabindex="0" title="Includes psarc for Mac" aria-label="Includes psarc for Mac">i</span></label>
+          <label class="chk rs-export-only"><input type="checkbox" id="rsPsarcOnly" /> Only the CDLC file (.psarc) <span class="info" role="img" tabindex="0" title="Exports only the .psarc, without project files" aria-label="Exports only the .psarc, without project files">i</span></label>
+          </div>
           </div>
           <!-- The clip Rocksmith plays while the song is highlighted in the list.
                The editor's own overview (web/overview.js); its window is the clip. -->
-          <div class="section">
+          <div class="section" id="rsPreviewHost">
           <div class="section-head"><span>Preview clip</span></div>
+          <div id="rsPreviewFields">
           <div id="rsPreviewOverview" class="overview rs-preview-overview">
             <canvas id="rsPreviewRuler" class="overview-ruler" tabindex="0" role="slider" aria-label="Preview playhead, seconds" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></canvas>
             <div id="rsPreviewTime" class="overview-time" hidden>
@@ -1709,6 +1719,7 @@ if(dirty.size)later();}catch(e){}})();</script>
                 <span class="stepper"><span class="pop-field"><input type="number" id="rsPreviewLength" class="num-4" min="5" max="30" step="1" value="28" data-stepper /><span class="pop-unit">s</span></span></span>
               </div>
             </div>
+          </div>
           </div>
           </div>
           <!-- Project details' Pitch section (#projTuning) moves in here while this

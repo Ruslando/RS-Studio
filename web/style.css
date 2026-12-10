@@ -1633,17 +1633,21 @@ body.tour-active #actionConfirmBackdrop:not([hidden]) { z-index: var(--z-tour-co
 .note-appearance-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: var(--s-sibling); margin-top: var(--s-sibling); }
 .note-appearance-options select { width: 100%; }
 #settingsModal.settings-window { width: min(var(--w-settings), calc(100vw - 2 * var(--s-section))); height: min(620px, calc(100dvh - var(--titlebar-h) - 2 * var(--s-section))); max-height: calc(100dvh - var(--titlebar-h) - 2 * var(--s-section)); transition: height var(--dur-panel) var(--ease-panel); }
-#settingsModal.project-window { width: min(var(--w-modal-wide), calc(100vw - 2 * var(--s-group))); max-height: calc(100dvh - var(--titlebar-h) - 2 * var(--s-group)); }
+#settingsModal.project-window { width: min(960px, calc(100vw - 2 * var(--s-group))); max-height: calc(100dvh - var(--titlebar-h) - 2 * var(--s-group)); }
 .project-window .dialog-header, .project-window .dialog-footer { padding-inline: var(--s-section); }
 .project-window .dialog-footer { min-height: var(--h-chrome); height: auto; padding-block: var(--s-sibling); }
-#spProject { gap: var(--s-section); }
+/* Divided in the width as the Rocksmith export window (.rs-export-body), with its section heads. */
+#spProject:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(310px, 1fr); align-items: start; gap: var(--s-section); }
+#spProject > .sp-note, #projPreviewHost[hidden] + #projTuning { grid-column: 1 / -1; }
+@media (max-width: 760px) { #spProject:not([hidden]) { grid-template-columns: minmax(0, 1fr); } }
 .project-section { display: flex; flex-direction: column; gap: var(--s-group); min-width: 0; }
-.project-section + .project-section { border-top: 1px solid var(--line); padding-top: var(--s-section); }
-#projPitchHeading { margin: 0; font: 600 var(--text-heading)/1.3 var(--font-ui); }
+.project-section > h2 { display: flex; align-items: center; gap: var(--s-sibling); margin: 0; color: var(--label); font: 600 var(--text-control)/1.2 var(--font-ui); }
+.project-section > h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 /* In the export window the section sits under that window's own "Pitch" head. */
 #rsPitchHost #projPitchHeading { display: none; }
 #spProject .cover-picker { width: 128px; height: 128px; }
 #spProject .field-stack { gap: var(--s-group); }
+#spProject .rs-export-only { display: none; }
 .project-section#projTuning { gap: var(--s-sibling); }
 .project-pitch-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: var(--s-group); font-size: var(--text-control); }
 .project-pitch-row > :first-child { color: var(--label); }
@@ -2390,9 +2394,9 @@ select:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 40%, 
 .pitch-switch { flex-wrap: wrap; }
 .pitch-switch .pill { max-width: 100%; height: auto; min-height: 28px; flex-wrap: wrap; }
 .pitch-switch .pill > * { min-width: 0; padding-inline: 10px; }
-#rsPitchHost .pitch-switch { flex-direction: column; align-items: stretch; gap: var(--s-sibling); }
-#rsPitchHost .pitch-switch .pill { display: flex; width: 100%; }
-#rsPitchHost .pitch-switch .pill > * { flex: 1 1 auto; text-align: center; }
+:is(#rsPitchHost, #spProject) .pitch-switch { flex-direction: column; align-items: stretch; gap: var(--s-sibling); }
+:is(#rsPitchHost, #spProject) .pitch-switch .pill { display: flex; width: 100%; }
+:is(#rsPitchHost, #spProject) .pitch-switch .pill > * { flex: 1 1 auto; text-align: center; }
 
 /* Steppers: the arrows live inside the field's box; a joined one for values you nudge */
 .stepper { position: relative; }

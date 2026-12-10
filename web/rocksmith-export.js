@@ -39,13 +39,25 @@ function rsMetaFromForm() {
   meta.album = ($("rsAlbum").value || "").trim();
   meta.year = ($("rsYear").value || "").trim();
   rsLatin.read(meta);
+  meta.rocksmith = { ...meta.rocksmith, ...rsSongSettings() };
+  return meta;
+}
+
+// The version and Japanese names, from the controls Project details shares.
+export function rsSongSettings() {
   // Off: no Japanese names in the package, and none kept.
   const japanese = $("rsJapanese").checked;
-  meta.rocksmith = { ...meta.rocksmith,
-    version: rsVersion(),
+  return { version: rsVersion(),
     japaneseTitle: japanese ? $("rsJapaneseTitle").value.trim() : "",
     japaneseArtist: japanese ? $("rsJapaneseArtist").value.trim() : "" };
-  return meta;
+}
+
+export function fillRsSongSettings(meta) {
+  $("rsVersion").value = String(meta.rocksmith?.version || 1);   // this song's, not the last window's
+  $("rsJapaneseTitle").value = meta.rocksmith?.japaneseTitle || "";
+  $("rsJapaneseArtist").value = meta.rocksmith?.japaneseArtist || "";
+  $("rsJapanese").checked = !!($("rsJapaneseTitle").value || $("rsJapaneseArtist").value);
+  syncRsJapanese();
 }
 
 function syncRsJapanese() { $("rsJapaneseFields").hidden = !$("rsJapanese").checked; }
@@ -150,6 +162,8 @@ let previewAudio = null, previewFrame = 0, previewImage = null, previewOverview 
 const mixStem = () => S.state?.stems?.find((s) => s.id === "mix") || S.state?.stems?.[0] || null;
 const previewEnd = () => Math.min(songLength, clip.start + clip.length);
 const previewPlaying = () => !!previewAudio && !previewAudio.paused;
+// The section holding the clip, in whichever window has it now.
+const previewBox = () => $("rsPreviewOverview").closest(".section, .project-section");
 const inClip = (t) => t >= clip.start && t <= previewEnd();
 
 // The playhead goes back to the clip's start with every change; playing, the
@@ -200,7 +214,7 @@ function defaultStart() {
   return chorus ? Number(chorus.t) : songLength / 2 - PREVIEW_DEFAULT / 2;
 }
 
-function stopPreview() {
+export function stopPreview() {
   cancelAnimationFrame(previewFrame);
   if (previewAudio) previewAudio.pause();
   $("rsPreviewPlay").setAttribute("aria-pressed", "false");
@@ -263,11 +277,11 @@ function jumpPreview(direction) {
   seekPreview(t);
 }
 
-function renderPreviewClip() {
+export function renderPreviewClip() {
   const stem = mixStem();
-  songLength = Number(stem?.spec?.duration) || Number(S.state.duration) || 0;
+  songLength = Number(stem?.spec?.duration) || Number(S.state?.duration) || 0;
   // A score without audio has no clip to choose; the export refuses it anyway.
-  $("rsPreviewOverview").closest(".section").hidden = !stem || songLength < PREVIEW_MIN;
+  previewBox().hidden = !stem || songLength < PREVIEW_MIN;
   if (!stem || songLength < PREVIEW_MIN) return;
   if (transportPlaying()) togglePlay();     // one song playing at a time
   previewImage = null;
@@ -319,26 +333,28 @@ function initPreviewClip() {
   for (const [id, direction] of [["rsPreviewPrev", -1], ["rsPreviewNext", 1]]) {
     $(id).addEventListener("click", () => {
       jumpPreview(direction);
-      $("rocksmithExportModal").focus({ preventScroll: true });
+      $(id).closest("#rocksmithExportModal, #settingsModal").focus({ preventScroll: true });
     });
   }
   $("rsPreviewPlay").addEventListener("click", playPreview);
-  // This window's own Space: the preview, not the song behind it. A focused
+  // The window's own Space: the preview, not the song behind it. A focused
   // button keeps Space as its click, and a text field keeps it as a character.
-  $("rocksmithExportModal").addEventListener("keydown", (e) => {
-    // The marker keys jump between markers, as in the editor (edit.js), outside fields.
-    const marker = matchKey(e, "previousMarker") ? -1 : matchKey(e, "nextMarker") ? 1 : 0;
-    if (marker
-        && !e.target.closest("input, select, textarea") && !$("rsPreviewOverview").closest(".section").hidden) {
-      e.preventDefault();
-      jumpPreview(marker);
-      return;
-    }
-    if (!matchKey(e, "playPause") || e.target.closest("button, select, textarea, input[type=text]:not(.rs-preview-fields .timefield input), input:not([type])")) return;
+  for (const id of ["rocksmithExportModal", "settingsModal"]) $(id).addEventListener("keydown", previewKeys);
+}
+
+function previewKeys(e) {
+  // Only while this window shows the clip.
+  if (!e.currentTarget.contains($("rsPreviewOverview")) || !$("rsPreviewOverview").offsetParent) return;
+  // The marker keys jump between markers, as in the editor (edit.js), outside fields.
+  const marker = matchKey(e, "previousMarker") ? -1 : matchKey(e, "nextMarker") ? 1 : 0;
+  if (marker && !e.target.closest("input, select, textarea")) {
     e.preventDefault();
-    if ($("rsPreviewOverview").closest(".section").hidden) return;
-    playPreview();
-  });
+    jumpPreview(marker);
+    return;
+  }
+  if (!matchKey(e, "playPause") || e.target.closest("button, select, textarea, input[type=text]:not(.rs-preview-fields .timefield input), input:not([type])")) return;
+  e.preventDefault();
+  playPreview();
 }
 
 // Check the audio tools before the user fills in the export form. The backend
@@ -390,15 +406,11 @@ function openRocksmithExportModal() {
   $("rsAlbum").value = meta.album || "";
   $("rsYear").value = meta.year || "";
   rsLatin.fill(meta);
-  $("rsVersion").value = String(meta.rocksmith?.version || 1);   // this song's, not the last window's
-  $("rsJapaneseTitle").value = meta.rocksmith?.japaneseTitle || "";
-  $("rsJapaneseArtist").value = meta.rocksmith?.japaneseArtist || "";
-  $("rsJapanese").checked = !!($("rsJapaneseTitle").value || $("rsJapaneseArtist").value);
-  syncRsJapanese();
+  fillRsSongSettings(meta);
   renderRsCover(meta);
   renderRsArrangements(lanes);
   renderPreviewClip();
-  try { $("rsAuthor").value = localStorage.getItem(LS_AUTHOR) || ""; } catch { /* storage blocked: empty */ }
+  fillRsAuthor();
   try { $("rsMac").checked = localStorage.getItem(LS_MAC) === "1"; } catch { /* storage blocked: off */ }
   try { $("rsPsarcOnly").checked = localStorage.getItem(LS_PSARC_ONLY) === "1"; } catch { /* storage blocked: off */ }
   renderRsIssues();
@@ -572,6 +584,11 @@ function renderRsIssues(changedRow = null) {
 // The ticked layers' errors and warnings with an occurrence neither fixed nor ignored.
 const rsOpenIssues = () => rsPickedLanes().flatMap((lane) => [...rocksmithIssueKinds([lane])]
   .filter(([, issue]) => issueTone(issue) !== "note").map(([key]) => key));
+export function fillRsAuthor() {
+  try { $("rsAuthor").value = localStorage.getItem(LS_AUTHOR) || ""; } catch { /* storage blocked: empty */ }
+}
+export const saveRsAuthor = () => rememberPref(LS_AUTHOR, $("rsAuthor").value.trim());
+
 // Settings > General holds the author the export window starts with.
 export function fillAuthorSetting() {
   try { $("setRsAuthor").value = localStorage.getItem(LS_AUTHOR) || ""; } catch { /* storage blocked: empty */ }

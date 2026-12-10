@@ -645,6 +645,12 @@ class EndToEndTests(unittest.TestCase):
         expect(page.locator("#rocksmithExportModal")).to_be_hidden()
         page.evaluate("async () => (await import('/ui.js')).openSettingsModal('project')")
         expect(page.locator("#spProject #projPitchTarget")).to_be_visible()
+        expect(page.locator("#spProject #rsPreviewOverview")).to_be_visible()
+        # So is its Package, without the two settings of one export.
+        expect(page.locator("#spProject #rsVersion")).to_have_value("1")
+        expect(page.locator("#spProject #rsAuthor")).to_be_visible()
+        expect(page.locator("#rsMac")).to_be_hidden()
+        expect(page.locator("#rsPsarcOnly")).to_be_hidden()
         page.keyboard.press("Escape")
 
     def test_guitar_pro_file_comes_back_out_as_it_went_in(self):
