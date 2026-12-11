@@ -22,6 +22,7 @@ import { PAINT, WASH } from "./stage-paint.js";
 import { S, setSelection } from "./store.js";
 import { projectStart, songEnd } from "./project-position-core.js";
 import { clamp, fmtTime, hexA } from "./util.js";
+import { audioEnd, imageX, shownStem, stemOffset } from "./audio-offset.js";
 
 let spectSampleCanvas = document.createElement("canvas");
 
@@ -120,13 +121,14 @@ function rebuildHeatMask() {
 export function drawHeatThresholdOverlay() {
   if (!S.heatPreview || !S.state || !S.spectImg || !heatMaskCanvas.width) return;
   const vx0 = scroll.scrollLeft, vx1 = vx0 + scroll.clientWidth;
-  const t0 = Math.max(0, vx0 / S.pxPerSec), t1 = Math.min(S.state.duration, vx1 / S.pxPerSec);
+  const stem = shownStem(S.state);
+  const t0 = Math.max(0, stemOffset(stem), vx0 / S.pxPerSec), t1 = Math.min(audioEnd(stem, S.state), vx1 / S.pxPerSec);
   if (t1 <= t0) return;
+  const sx = imageX(t0, heatMaskCanvas.width, S.state);
   sctx.save();
   sctx.globalCompositeOperation = "screen";
   sctx.drawImage(heatMaskCanvas,
-    (t0 / S.state.duration) * heatMaskCanvas.width, 0,
-    ((t1 - t0) / S.state.duration) * heatMaskCanvas.width, heatMaskCanvas.height,
+    sx, 0, imageX(t1, heatMaskCanvas.width, S.state) - sx, heatMaskCanvas.height,
     t0 * S.pxPerSec, 0, (t1 - t0) * S.pxPerSec, contentH());
   sctx.restore();
 }
@@ -179,7 +181,7 @@ function spectEnergyAt(ix, iy) {
 
 function imageXForTime(t) {
   if (!S.state || !S.spectImg || !S.state.duration) return 0;
-  return clamp((t / S.state.duration) * S.spectImg.width, 0, S.spectImg.width - 1);
+  return clamp(imageX(t, S.spectImg.width, S.state), 0, S.spectImg.width - 1);
 }
 
 function imageYForPitch(p) {

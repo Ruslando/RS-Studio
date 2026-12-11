@@ -26,9 +26,10 @@ import { editorEl, minimap, overviewRuler, ruler, rulerRight, scroll, sctx, stag
 import { draw, drawNow, setPainter } from "./repaint.js";
 import { hideNoteMenu } from "./editor-menu.js";
 import { drawFretboard, fretboardEditTargets } from "./fretboard.js";
-import { drawMarkers, markerCursorAt } from "./markers.js";
+import { drawMarkers, markerCursorAt, markerTipAt } from "./markers.js";
 import { commentCursorAt, drawComments } from "./comments.js";
 import { syncProjectStartHandle } from "./project-position.js";
+import { syncAudioStartHandle } from "./audio-move.js";
 import { markerRails, railBand, railScale, railsBottom } from "./marker-rails.js";
 import { contentH, layout, pitchAt, pitchAtExact, stageRoom, timeAt, xOf, yOf } from "./geometry.js";
 import { edgeOf } from "./interaction.js";
@@ -54,6 +55,7 @@ import { moveViewportTo, followViewportTo } from "./viewport-motion.js";
 import { addedArrangementNotes, omittedArrangementNotes, outOfFretboardRange } from "./voicing-core.js";
 import { displayGridStep, gridAt, gridSegments, segBarSec, segBeatSec } from "./grid-read.js";
 import { resolveNoteAppearance, spectrogramLabel, spectrogramLabelOptions } from "./spectrogram-labels.js";
+import { audioEnd, imageX, shownStem, stemOffset } from "./audio-offset.js";
 
 const omittedArrangementCache = new WeakMap();
 const FLAT = [[0, 0], [1, 0]];   // a curve that stays on the note's row
@@ -416,10 +418,13 @@ function paintStageBackground(vx0, vx1, vy0) {
   if (S.spectImg) {
     // Draw only the visible time-slice of the spectrogram, not the whole image.
     const iw = S.spectImg.width;
-    const t0 = timeAt(vx0), t1 = Math.min(S.state.duration, timeAt(vx1));
+    // The shown layer may start later or end earlier than the song (audio-offset.js).
+    const stem = shownStem(S.state);
+    const t0 = Math.max(timeAt(vx0), stemOffset(stem)), t1 = Math.min(audioEnd(stem, S.state), timeAt(vx1));
     if (t1 > t0) {
+      const sx = imageX(t0, iw, S.state);
       paintIntensity(sctx, S.spectImg,
-        (t0 / S.state.duration) * iw, 0, ((t1 - t0) / S.state.duration) * iw, S.spectImg.height,
+        sx, 0, imageX(t1, iw, S.state) - sx, S.spectImg.height,
         xOf(t0), 0, (t1 - t0) * S.pxPerSec, contentH(), ...(S.state.viewIntensity || [0, 100]));
     }
   }
@@ -844,6 +849,7 @@ function paintFrame({ panels = true } = {}) {
   paintSplitPane(paintStage, panels);
   if (!paintStage()) return;
   syncProjectStartHandle();
+  syncAudioStartHandle();
   overview?.draw();
 }
 
@@ -1033,7 +1039,7 @@ export function init_draw() {
     // A warning mark explains itself; otherwise a rail flag may say what it is.
     const tips = warningMarks.filter(m => x >= m.x0 && x <= m.x1 && y >= m.y0 && y <= m.y1).map(m => m.tip)
       .sort((a, b) => (b.tone === "error") - (a.tone === "error"));
-    const railTip = !tips.length && markerRails().map(rail => rail.tipAt?.(x, y)).find(Boolean);
+    const railTip = !tips.length && (markerRails().map(rail => rail.tipAt?.(x, y)).find(Boolean) || markerTipAt(x, y));
     const chordTip = !tips.length && !railTip && S.chordLabels.find(label =>
       [label, label.rangeBox].some(box => box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h));
     const zoneTip = !tips.length && !railTip && !chordTip && zoneLabelAt(sctx, x, y);

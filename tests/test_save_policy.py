@@ -24,6 +24,15 @@ class SavePolicyTests(unittest.TestCase):
         (self.root / self.job).mkdir()
         server._write_manifest(self.job, server._blank_manifest(self.job))
 
+    def test_project_save_keeps_each_audio_layer_offset(self):
+        manifest = server._read_manifest(self.job)
+        manifest["stems"] = [{"id": key, "name": key, "spectrogram": {}} for key in ["mix", "bass"]]
+        server._write_manifest(self.job, manifest)
+        server._apply_save_payload(self.job, {"stemSettings": [{"id": "mix", "offset": -2.5}, {"id": "bass", "offset": 1.25}]})
+        server._apply_save_payload(self.job, {"stemSettings": [{"id": "mix", "offset": "x"}, {"id": "bass", "offset": float("inf")}]})
+        stems = server._response_from_manifest(server._read_manifest(self.job))["stems"]
+        self.assertEqual([stem["offset"] for stem in stems], [-2.5, 1.25])
+
     def test_project_save_round_trips_view_and_audio_order(self):
         manifest = server._read_manifest(self.job)
         manifest["stems"] = [{"id": key, "name": key, "spectrogram": {}} for key in ["mix", "bass", "guitar"]]

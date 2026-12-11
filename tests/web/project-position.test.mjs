@@ -64,3 +64,13 @@ assert.equal(songEnd({ duration: 20 }), 20, 'old projects default to the recordi
 assert.equal(songEnd({ duration: 20, sectionMarkers: [{ t: 15, sectionType: 'end' }] }), 15);
 assert.equal(songEnd({ duration: 20, sectionMarkers: [{ t: 25, sectionType: 'end' }] }), 20);
 console.log('project position: ok');
+
+// A marker on the recording's very end (an applause end, as in a real project) no
+// longer pins the whole project: markers stop at the edges, notes set the limit.
+const pinned = { duration: 10, stems: [{ id: 'mix' }], editLanes: [{ notes: [{ start: 0, end: 8 }],
+  crowdEvents: [{ t: 10, code: 'E13' }], toneMarkers: [{ t: 0 }] }] };
+const pinnedPlan = projectShiftPlan(pinned, [{ grid: { offset: 0 }, sectionMarkers: [] }]);
+assert.equal(pinnedPlan.max, 2);
+pinnedPlan.apply(1.5);
+assert.equal(pinned.editLanes[0].crowdEvents[0].t, 10, 'a marker stops at the end');
+assert.equal(pinned.editLanes[0].toneMarkers[0].t, 1.5);

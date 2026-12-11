@@ -22,6 +22,7 @@ import { activateLane, curStemObj, editLanes, refreshCounts, renderLanes, target
 import { selectStem } from "./project.js";
 import { timeField } from "./time-field.js";
 import { fmtTime } from "./util.js";
+import { fileTimeOf, songTimeOf } from "./audio-offset.js";
 
 // ---- on-demand detection (per stem) ----
 let requiredModel = null;
@@ -228,7 +229,9 @@ async function runDetect() {
     }
     detectStatus.textContent = region ? "detecting range…" : "detecting…";
     const body = { job: state.job, stem: stemId, model, channel };
-    if (region) { body.start = region.t0; body.end = region.t1; }
+    // The server reads the file: its own time, not the song's (audio-offset.js).
+    const source = state.stems.find((stem) => stem.id === stemId);
+    if (region) { body.start = Math.max(0, fileTimeOf(region.t0, source)); body.end = Math.max(0, fileTimeOf(region.t1, source)); }
     const modelName = detectModelSel.selectedOptions[0]?.textContent || model;
     const sourceName = curStemObj()?.name || stemId;
     const data = await operationRequest("/api/detect", body,
@@ -238,7 +241,8 @@ async function runDetect() {
     // Drop the detected notes straight into the active edit lane as editable
     // notes (fresh ids, like a manual trace/paste) — undo-committed and left
     // selected. Adding skips attacks already present after quantization.
-    let added = (data.notes || []).filter(note => note.end > projectStart(state)).map((n) => ({
+    let added = (data.notes || []).map((n) => ({ ...n, start: songTimeOf(n.start, source), end: songTimeOf(n.end, source) }))
+      .filter(note => note.start >= 0 && note.end > projectStart(state)).map((n) => ({   // none from audio before the song
       ...n, ...quantizeFine(n.start, n.end), id: nid(),
     }));
     let gridChoice = "current";

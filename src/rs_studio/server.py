@@ -497,6 +497,10 @@ def _save_payload_into_manifest(job: str, payload: dict, overwrite: bool) -> dic
                 stem["volume"] = float(volume)
             if setting.get("channel") in ("stereo", "left", "right", "side"):
                 stem["channel"] = setting["channel"]
+            # Where the layer sits in the song, in seconds (web/audio-offset.js).
+            offset = setting.get("offset")
+            if isinstance(offset, (int, float)) and not isinstance(offset, bool) and math.isfinite(offset) and abs(offset) <= 3600:
+                stem["offset"] = float(offset)
         order = {setting["id"]: index for index, setting in enumerate(payload["stemSettings"])
                  if isinstance(setting, dict) and isinstance(setting.get("id"), str)}
         m.get("stems", []).sort(key=lambda stem: (stem.get("id") != "mix", order.get(stem.get("id"), len(order))))
@@ -623,6 +627,7 @@ def _response_from_manifest(m: dict) -> dict:
             "solo": bool(st.get("solo", False)),
             "volume": st.get("volume", 1.0),
             "channel": st.get("channel", "stereo"),
+            "offset": st.get("offset", 0.0),
             "separation": st.get("separation"),
         })
     return {

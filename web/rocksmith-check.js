@@ -37,6 +37,7 @@ import { markerArtifacts } from './marker-artifacts.js';
 import { snapPhraseBoundaryToBeat } from './phrase-markers.js';
 import { snapSectionMarkerToBar } from './section-markers.js';
 import { shapeGroups } from './shapes.js';
+import { audioEnd, masterOf } from './audio-offset.js';
 
 const SETTLE_MS = 700;
 const SAME_ONSET = 0.003;   // the check reports whole milliseconds of a float32 time
@@ -55,7 +56,7 @@ const checkedLanes = () => (S.state?.editLanes || []).filter(lane =>
 // markers and layer settings are read directly.
 function checkKey() {
   const marks = items => (items || []).map(item => [item.id, item.t, item.tone ?? item.sectionType ?? null, item.text ?? null]);
-  return JSON.stringify([S.voicingRevision, S.state.duration, rsLeadIn(), S.state.grid, S.state.tempoMap,
+  return JSON.stringify([S.voicingRevision, S.state.duration, S.state.stems?.[0]?.offset, rsLeadIn(), S.state.grid, S.state.tempoMap,
     S.state.timings, marks(S.state.sectionMarkers),
     checkedLanes().map(lane => [lane.id, lane.rocksmithArrangement, lane.tuning, lane.customTuning, lane.capo,
       lane.notes.length, marks(lane.toneMarkers), (lane.phraseBoundaries || []).map(b => [b.id, b.t, b.name ?? null, !!b.solo]), marks(lane.crowdEvents?.map(e => ({ id: e.id, t: e.t, tone: e.code }))), lane.timing ?? null])]);
@@ -69,7 +70,7 @@ async function runCheck() {
     let found = [];
     if (lanes.length) {
       const spec = await buildSpecForLanesAsync(lanes, controller.signal);
-      spec.duration = Number(S.state.duration) || 0;
+      spec.duration = audioEnd(masterOf(S.state), S.state);   // the audio as the package will have it
       spec.tuning = S.state.tuning;
       spec.rocksmith = { arrangements: lanes.map((lane, track) => ({ track, kind: lane.rocksmithArrangement })),
         leadingSilence: rsLeadIn() };

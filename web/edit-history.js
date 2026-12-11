@@ -31,6 +31,7 @@ function structureSnapshot() {
     scoreDuration: S.state.scoreDuration,
     duration: S.state.duration,
     projectStart: S.state.projectStart,
+    stemOffsets: Object.fromEntries((S.state.stems || []).map((stem) => [stem.id, stem.offset || 0])),
   };
 }
 
@@ -156,6 +157,7 @@ function restore(snap) {
     S.state.sectionMarkers = cloneJson(snap.structure.sectionMarkers);
     S.state.scoreDuration = snap.structure.scoreDuration;
     S.state.projectStart = snap.structure.projectStart;
+    for (const stem of S.state.stems || []) if (snap.structure.stemOffsets && stem.id in snap.structure.stemOffsets) stem.offset = snap.structure.stemOffsets[stem.id];
     if (snap.structure.duration != null) S.state.duration = snap.structure.duration;
   }
   // The grid before the stem: switching stems rebuilds the lanes, which may swap

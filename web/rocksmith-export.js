@@ -28,6 +28,7 @@ import { rememberPref } from "./util.js";
 import { rocksmithIssueKinds } from "./rocksmith-check.js";
 import { laneTuning, tuningLabel } from "./lane-tuning.js";
 import { buildSpecForLanesAsync } from "./tablature.js";
+import { audioEnd, fileTimeOf, masterOf, songTimeOf, stemOffset } from "./audio-offset.js";
 
 const rsLatin = latinFields({ title: "rsTitle", artist: "rsArtist", album: "rsAlbum" });
 
@@ -244,12 +245,12 @@ function playPreview() {
     previewAudio.dataset.src = stem.audioUrl;
   }
   playsClip = startsClip(playT);
-  previewAudio.currentTime = playT;
+  previewAudio.currentTime = Math.max(0, fileTimeOf(playT, masterOf(S.state)));
   previewAudio.volume = previewGain(playT);
   previewAudio.play().catch(stopPreview);
   $("rsPreviewPlay").setAttribute("aria-pressed", "true");
   const tick = () => {
-    const t = previewAudio.currentTime;
+    const t = songTimeOf(previewAudio.currentTime, masterOf(S.state));
     if (previewAudio.paused || previewAudio.ended) { stopPreview(); return; }
     if (playsClip && t >= previewEnd()) { stopPreview(); setPlayhead(clip.start); return; }
     previewAudio.volume = previewGain(t);
@@ -275,7 +276,7 @@ function seekPreview(t) {
   setPlayhead(t);
   if (!previewPlaying()) return;
   playsClip = startsClip(playT);
-  previewAudio.currentTime = playT;
+  previewAudio.currentTime = Math.max(0, fileTimeOf(playT, masterOf(S.state)));
   previewAudio.volume = previewGain(playT);
 }
 
@@ -292,7 +293,8 @@ function jumpPreview(direction) {
 
 export function renderPreviewClip() {
   const stem = mixStem();
-  songLength = Number(stem?.spec?.duration) || Number(S.state?.duration) || 0;
+  // In song time: audio moved earlier ends earlier (audio-offset.js).
+  songLength = stem ? audioEnd(stem, S.state) : Number(S.state?.duration) || 0;
   // A score without audio has no clip to choose; the export refuses it anyway.
   previewBox().hidden = !stem || songLength < PREVIEW_MIN;
   if (!stem || songLength < PREVIEW_MIN) return;
@@ -312,7 +314,7 @@ function initPreviewClip() {
   previewOverview = createOverview({
     ruler: $("rsPreviewRuler"), map: $("rsPreviewMap"), keys: true,
     time: { root: $("rsPreviewTime"), button: $("rsPreviewTimeLabel"), input: $("rsPreviewTimeInput") },
-    getTime: () => playT, getDuration: () => songLength, getImage: () => previewImage,
+    getTime: () => playT, getDuration: () => songLength, getImage: () => previewImage, getStem: mixStem,
     seek: (t, phase) => { if (phase !== "end") seekPreview(t); },
     frame: () => ({ t0: clip.start, t1: previewEnd(), y0: 0, y1: 1 }),
     bodyCursor: (t) => (inClip(t) ? "grab" : "pointer"),
@@ -701,6 +703,7 @@ async function submitRocksmithExport() {
       // The chord names the editor shows, the user's own included, are the ones the game shows.
       spec.tracks.forEach((track, i) => nameExportChords(picks[i].lane, track.notes));
       spec.name = songName;
+      spec.audioOffset = stemOffset(masterOf(state));   // the package's audio starts where the song does
       spec.metadata = metadataPayload(state.metadata);
       spec.rocksmith = { arrangements: picks.map((p, i) => ({ track: i, kind: p.kind, tuning: p.tuning, capo: p.capo, scrollSpeed: laneScrollSpeed(p.lane),
         bassPicked: p.kind.includes("bass") && !!p.lane.bassPicked })), leadingSilence, version, author,

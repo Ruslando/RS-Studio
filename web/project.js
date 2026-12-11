@@ -129,6 +129,7 @@ function projectBody() {
     // deliberately small: audio/spectrogram metadata remains server-owned.
     stemSettings: S.state.stems.map((stem) => ({
       id: stem.id, muted: !!stem.muted, solo: !!stem.solo, volume: normLayerVolume(stem.volume), channel: stem.channel || "stereo",
+      offset: stemOffset(stem),   // where the layer sits in the song (audio-offset.js)
     })),
     mix: normMix(S.state.mix),   // the two buses: all note layers, all audio layers
     projectStart: Number(S.state.projectStart) || 0,
@@ -390,15 +391,20 @@ function adoptSongComments(lanes, comments) {
   if (lanes[0] && song.length) lanes[0].comments = [...(lanes[0].comments || []), ...song];
 }
 
+// The audible end is the file's; the audio may sit earlier or later in the song (audio-offset.js).
+const audibleEnd = (data) => Number(data.songEnd) > 0 ? Math.max(0, Number(data.songEnd) + stemOffset(data.stems?.[0])) : 0;
+const restoredDuration = (data) => (data.duration ? timelineLength({ audioDuration: data.duration, stems: data.stems }) : data.duration);
+
 // Restore file-owned structure before replacing the currently open state.
 function restoredProjectStructure(data) {
+  const duration = restoredDuration(data);
   // 2. score structure. The imported file's bars stand in for the song's only while
   // its layers follow the song; on their own timing they are that timing's bars.
   const gpOwnTiming = (data.editLanes || []).some((lane) => lane.sourceTrackIndex != null && data.timings?.[lane.timing]);
   const restoredBars = normalizeScoreBars(data.scoreBars?.length ? data.scoreBars : gpOwnTiming ? [] : data.guitarPro?.score?.masterBars,
-    Number(data.scoreDuration) || Number(data.guitarPro?.score?.durationSeconds) || Number(data.duration));
+    Number(data.scoreDuration) || Number(data.guitarPro?.score?.durationSeconds) || Number(duration));
   const noteEnd = Math.max(0, ...(data.editLanes || []).flatMap((lane) => (lane.notes || []).map((note) => Number(note.end) || 0)));
-  const coveredBars = coverScoreDuration(restoredBars, Math.max(Number(data.duration) || 0, Number(data.scoreDuration) || 0, noteEnd));
+  const coveredBars = coverScoreDuration(restoredBars, Math.max(Number(duration) || 0, Number(data.scoreDuration) || 0, noteEnd));
   const sourceLanes = data.editLanes || [];
 
   // 3. section markers. Briefly, they were saved per layer. Fold those saves back into
@@ -409,8 +415,8 @@ function restoredProjectStructure(data) {
       ? data.sectionMarkers
       : layerSections.length ? layerSections : sectionMarkersFromScoreBars(coveredBars);
   const restoredSections = withEndSection(sectionSource,
-    Number(data.songEnd) || Number(data.duration) || Number(data.scoreDuration),
-    Number(data.duration) || Number(data.scoreDuration) || Infinity)
+    audibleEnd(data) || Number(duration) || Number(data.scoreDuration),
+    Number(duration) || Number(data.scoreDuration) || Infinity)
     .filter((marker, index, all) => index === all.findIndex((candidate) =>
       Math.abs(candidate.t - marker.t) < 1e-6 &&
       candidate.text === marker.text &&
@@ -420,21 +426,24 @@ function restoredProjectStructure(data) {
 }
 
 function restoredProjectState(data, { sourceLanes, coveredBars, restoredSections }) {
+  const duration = restoredDuration(data);
   return {
     job: data.job, viewKey: data.viewKey || data.job, newerFormat: !!data.newerFormat,
     savedSplitView: data.view?.split,
     name: data.name,
     filename: data.filename,
-    duration: data.duration,
-    projectStart: Math.max(0, Math.min(Number(data.duration) || Infinity, Number(data.projectStart) || 0)),
+    // `duration` is the timeline: the master's file, moved (audio-offset.js); `audioDuration` the file.
+    duration,
+    audioDuration: data.duration,
+    projectStart: Math.max(0, Math.min(Number(duration) || Infinity, Number(data.projectStart) || 0)),
     detectedTempo: data.tempo,
     separated: data.separated,
     separator: data.separator,
     metadata: normalizeMetadata(data.metadata || {}),
     tuning: { estimate: null, reference: 0, shift: 0, ...data.tuning },   // cents from A440 (server.py _tuning)
     sectionMarkers: restoredSections,
-    timings: loadTimings(data.timings, Number(data.songEnd) || Number(data.duration) || Number(data.scoreDuration),
-      Number(data.duration) || Number(data.scoreDuration) || Infinity),
+    timings: loadTimings(data.timings, audibleEnd(data) || Number(duration) || Number(data.scoreDuration),
+      Number(duration) || Number(data.scoreDuration) || Infinity),
     scoreBars: coveredBars,
     scoreDuration: coveredBars.length ? coveredBars.at(-1).seconds + coveredBars.at(-1).durationSeconds
       : Number(data.scoreDuration) || Number(data.duration) || 1,
@@ -443,7 +452,7 @@ function restoredProjectState(data, { sourceLanes, coveredBars, restoredSections
     stems: (data.stems || []).map((s) => ({
       id: s.id, name: s.name, spec: s.spectrogram, audioUrl: s.audio_url,
       muted: !!s.muted, solo: !!s.solo, volume: normLayerVolume(s.volume), channel: s.channel || "stereo",
-      separation: s.separation || null,
+      separation: s.separation || null, offset: stemOffset(s),
     })),
     mix: normMix(data.mix),
     editLanes: sourceLanes.map(lane => mapLane(lane, Number(data.projectStart) || 0)),
@@ -1201,9 +1210,11 @@ function applyStemReplacement(stem, s, warn, duration) {
   // The master's file can change length on replace — resize the canvas to match
   // (separated stems are assumed to match the full song's existing length).
   if (duration != null && isMasterStem(stem)) {
-    S.state.duration = duration;
+    S.state.audioDuration = duration;
+    S.state.duration = timelineLength(S.state);
     // Preserve an authored End section when replacing the recording.
-    S.state.sectionMarkers = withEndSection(S.state.sectionMarkers, Number(s.spectrogram.songEnd) || duration, duration);
+    const songEnd = Number(s.spectrogram?.songEnd) > 0 ? Math.max(0, Number(s.spectrogram.songEnd) + stemOffset(stem)) : duration;
+    S.state.sectionMarkers = withEndSection(S.state.sectionMarkers, songEnd, S.state.duration);
     layout(); draw();
     // The server dropped the old recording's tuning: take its answer, every layer's audio with it.
     setTuning({}).catch((err) => toast(err.message, 6000, "warn"));
@@ -1282,3 +1293,4 @@ export function init_project() {
   window.desktop?.on_open_file?.((name, bytes) => openProjectFile(new File([bytes], name), { ask: false }));
 }
 import { placeFloating } from "./floating-position.js";
+import { stemOffset, timelineLength } from "./audio-offset.js";

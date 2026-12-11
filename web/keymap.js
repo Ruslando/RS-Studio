@@ -116,6 +116,7 @@ export const MOUSE_GESTURES = [
   { id: "mouse.range", label: "Select a rectangle (drag) · select up to here (click)", move: "drag", def: "Shift", area: "space" },
   { id: "mouse.loop", label: "Set a loop range (drag) · loop up to here (click)", move: "drag", def: "Alt", area: "space" },
   { id: "mouse.freeResize", label: "Resize a note without snapping (drag its edge)", move: "drag", def: "Alt", area: "edge" },
+  { id: "mouse.ripple", label: "Move a tempo flag and everything after it (drag the flag)", move: "drag", def: "Alt", area: "flag" },
   { id: "mouse.pitchScroll", label: "Scroll the pitch", move: "wheel", def: "Shift", area: "wheel" },
   { id: "mouse.zoom", label: "Zoom both axes", move: "wheel", def: "Ctrl", area: "wheel" },
   { id: "mouse.pitchZoom", label: "Zoom the pitch only", move: "wheel", def: "Ctrl+Shift", area: "wheel" },

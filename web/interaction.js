@@ -22,6 +22,7 @@ import { noteLength, hasFreeNoteLength, isIrregularNoteLength } from './note-len
 import { markerCursorAt, markerMouseDown } from "./markers.js";
 import { commentAt, commentCursorAt, commentMouseDown, openCommentPop } from "./comments.js";
 import { updateProjectStartAt } from "./project-position.js";
+import { updateAudioStartAt } from "./audio-move.js";
 import { projectStart, songEnd } from "./project-position-core.js";
 import { markerRails } from "./marker-rails.js";
 import { clearMarkerSelection, markerSelectClick } from "./marker-clipboard.js";
@@ -311,6 +312,7 @@ function updateNoteMove(x, y) {
 
 function updateDrag(x, y) {
   if (S.drag.mode === "projectStart") { updateProjectStartAt(x); return; }
+  if (S.drag.mode === "audioStart") { updateAudioStartAt(x); return; }
   if (S.drag.mode === 'panPending' || S.drag.mode === 'pan') { updatePanDrag(x, y); return; }
   if (S.drag.mode === "scrub") {
     seekPlayback(cursorTimeAt(x)); return;

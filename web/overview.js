@@ -14,6 +14,7 @@ import { PAINT, UI_PAINT, wash } from "./stage-paint.js";
 import { S } from "./store.js";
 import { createOverviewTime, formatTimelineTime } from "./timeline-time.js";
 import { dpr } from "./util.js";
+import { audioEnd, imageX, shownStem, stemOffset } from "./audio-offset.js";
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -26,7 +27,7 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
  * getLead(): seconds of silence shown before 0, as the editor's leading silence.
  */
 export function createOverview({ ruler, map, time, getTime, seek, getImage = () => S.spectImg,
-  getDuration = () => S.state?.duration || 0, getLead = () => 0, frame = () => null, bodyDown = null,
+  getDuration = () => S.state?.duration || 0, getLead = () => 0, getStem = () => shownStem(S.state), frame = () => null, bodyDown = null,
   bodyCursor = () => "pointer", onDrag = () => {}, keys = false }) {
   const rulerCtx = ruler.getContext("2d"), ctx = map.getContext("2d");
   // Downscaling the full spectrogram is the expensive part, so it is cached and
@@ -75,13 +76,18 @@ export function createOverview({ ruler, map, time, getTime, seek, getImage = () 
     const image = getImage();
     // Built at device resolution, so the blit is 1:1 (no resample blur).
     const lead = getLead();
-    const key = `${map.width}x${Math.round(CH * dp)}:${lead}:${image?.naturalWidth}:${S.state.viewIntensity || [0, 100]}:${intensityRevision()}`;
+    const stem = getStem();
+    const key = `${map.width}x${Math.round(CH * dp)}:${lead}:${stemOffset(stem)}:${getDuration()}:${image?.naturalWidth}:${S.state.viewIntensity || [0, 100]}:${intensityRevision()}`;
     if (key !== backdropKey || image !== backdropImg) {
       backdrop.width = map.width; backdrop.height = Math.round(CH * dp);
       backdropCtx.fillStyle = PAINT.ground; backdropCtx.fillRect(0, 0, backdrop.width, backdrop.height);
-      const x0 = Math.round(xAt(0, backdrop.width));   // the silence stays bare ground
-      if (image?.naturalWidth) paintIntensity(backdropCtx, image, 0, 0, image.width, image.height, x0, 0,
-        backdrop.width - x0, backdrop.height, ...(S.state.viewIntensity || [0, 100]));
+      // Silence stays bare ground: the lead-in, and where the layer starts later or ends
+      // earlier than the song (audio-offset.js).
+      const t0 = Math.max(0, stemOffset(stem)), t1 = Math.min(getDuration(), audioEnd(stem, S.state));
+      const x0 = Math.round(xAt(t0, backdrop.width)), x1 = Math.round(xAt(t1, backdrop.width));
+      const sx = imageX(t0, image?.width || 0, S.state, stem), sw = imageX(t1, image?.width || 0, S.state, stem) - sx;
+      if (image?.naturalWidth && t1 > t0) paintIntensity(backdropCtx, image, sx, 0, sw, image.height, x0, 0,
+        x1 - x0, backdrop.height, ...(S.state.viewIntensity || [0, 100]));
       backdropKey = key; backdropImg = image;
     }
     ctx.fillStyle = UI_PAINT.toolbar; ctx.fillRect(0, 0, W, OY);

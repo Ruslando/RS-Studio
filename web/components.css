@@ -739,30 +739,49 @@ input.num-4 { width: 72px; text-align: right; font: 400 var(--text-data)/1 var(-
 
 .artifact-edit-lock[aria-pressed="false"] { color: var(--hint); }
 .artifact-edit-lock[aria-pressed="true"] { background: var(--selection); color: var(--text); }
-/* Project origin: the panel splitter's grip on a single quiet timeline rule. */
+/* The two start lines (project-position.js, audio-move.js): native splitter grab
+   pills on full-height coloured lines — tempo blue for the grid, green for the shown
+   audio layer. Readout chips match stage marker flags (paintMarkerFlag) and stay
+   hidden at zero / rest. */
 .timeline-start-gutter {
   flex: none; width: calc(var(--s-row) + var(--s-panel) / 2); background: var(--spectral-ground);
 }
 .splitter.timeline-start {
+  --handle-color: var(--stage-marker);
+  --at: 42%;
   position: absolute; padding: 0; border: 0; border-radius: 0;
-  background: transparent; touch-action: none; color: var(--spectral-hint);
+  background: transparent; touch-action: none;
+  color: color-mix(in srgb, var(--handle-color) 85%, transparent);
+}
+.splitter.timeline-start--audio {
+  --handle-color: var(--spectral-ok);
+  --at: 58%;
+}
+.splitter.timeline-start:is(:hover, :focus-visible, .is-dragging) {
+  color: var(--handle-color);
+  z-index: calc(var(--z-splitter) + 1);
 }
 .splitter.timeline-start:is(:hover, :active):not(:disabled) { background: transparent; }
 .timeline-start::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
-  background: color-mix(in srgb, var(--spectral-hint) 30%, transparent);
+  content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%);
+  background: color-mix(in srgb, var(--handle-color) 50%, transparent);
+  transition: background-color var(--dur-state) var(--ease);
 }
-.timeline-start:is(:hover, :focus-visible, .is-dragging)::before {
-  background: color-mix(in srgb, var(--spectral-hint) 50%, transparent);
-}
-.timeline-start .splitter-dots { opacity: 0; background: var(--spectral-ground); }
-.timeline-start:is(:hover, :focus-visible, .is-dragging) .splitter-dots { opacity: 1; }
+.timeline-start:is(:hover, :focus-visible, .is-dragging)::before { background: var(--handle-color); }
+.timeline-start::after { box-shadow: 0 0 0 1px var(--spectral-ground); }
 .timeline-start-position {
-  position: absolute; left: calc(100% + var(--s-sibling)); top: var(--readout-at, 50%);
-  padding: var(--s-pair) var(--s-sibling); border-radius: var(--r-compact);
-  background: var(--spectral-chrome); color: var(--spectral-text);
-  font: 400 var(--text-data)/1.4 var(--font-mono); white-space: nowrap; pointer-events: none;
+  position: absolute; left: calc(50% + 7px); top: var(--at, 50%); transform: translateY(-50%);
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px 0 9px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--spectral-text) 12%, transparent); border-radius: 3px;
+  background: color-mix(in srgb, var(--spectral-chrome) 94%, transparent); color: var(--spectral-text);
+  font: 500 var(--text-data)/1 var(--font-mono); font-variant-numeric: tabular-nums;
+  white-space: nowrap; cursor: col-resize;
 }
+.timeline-start-position::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--handle-color);
+}
+.timeline-start-position[hidden] { display: none; }
 
 /* A dialog takes focus itself after a click on a blank spot (modal-focus.js); no ring for that. */
 [aria-modal="true"]:focus { outline: none; }

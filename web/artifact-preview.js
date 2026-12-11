@@ -15,6 +15,7 @@ let audition = null;
 const previews = new Map();
 import { motifLabel } from './motifs.js';
 import { artifactName as names, laneGroups } from './artifact-names.js';
+import { audioEnd, fileTimeOf, imageX, shownStem, songTimeOf, stemOffset } from './audio-offset.js';
 const artifactName = preview => names(preview.kind, preview.lane, preview.ref);
 // A reference's occurrences are boxes in the song; the other kinds are the instances' own notes.
 const isReference = preview => preview.kind === 'reference';
@@ -111,7 +112,7 @@ export function stopArtifactPreview() {
   const current = audition;
   if (!current) return;
   audition = null;
-  clearTimeout(current.timer); cancelAnimationFrame(current.frame);
+  clearTimeout(current.timer); clearTimeout(current.delayTimer); cancelAnimationFrame(current.frame);
   if (current.player) { current.player.pause(); current.player.removeAttribute('src'); current.player.load(); current.player.remove(); }
   else { clearPreview(); releaseLaneSynth(current.preview.lane); }
   syncPreviewState(current.preview, false);
@@ -126,19 +127,30 @@ async function playPreview(preview) {
   pauseTransport();
   const state = S.state, { lane, box } = preview;
   const stem = state.stems.find(item => item.id === state.curStem) || state.stems[0];
-  const current = { preview, source: stem?.audioUrl || null, player: null, timer: 0, frame: 0, started: 0, noteSig: JSON.stringify(memberNotes(preview, box, lane)) };
+  const current = { preview, source: stem?.audioUrl || null, player: null, timer: 0, delayTimer: 0, frame: 0, started: 0, noteSig: JSON.stringify(memberNotes(preview, box, lane)) };
   audition = current; syncPreviewState(preview, true);
   try {
-    if (stem) {
-      const player = new Audio(stem.audioUrl); current.player = player;
-      player.className = 'artifact-audio'; player.hidden = true;
-      preview.root.append(player); player.currentTime = box.t0;
-      player.addEventListener('timeupdate', () => {
-        if (audition === current && player.currentTime >= box.t1) stopArtifactPreview();
-      });
-      player.addEventListener('ended', () => { if (audition === current) stopArtifactPreview(); });
-      await player.play();
-    } else {
+    const hasAudio = stem && box.t1 > stemOffset(stem) && box.t0 < audioEnd(stem, state);
+    if (hasAudio) {
+      const startAudio = async () => {
+        if (audition !== current || S.state !== state) return;
+        const player = new Audio(stem.audioUrl); current.player = player;
+        player.className = 'artifact-audio'; player.hidden = true;
+        preview.root.append(player); player.currentTime = Math.max(0, fileTimeOf(box.t0, stem));
+        player.addEventListener('timeupdate', () => {
+          if (audition === current && songTimeOf(player.currentTime, stem) >= box.t1) stopArtifactPreview();
+        });
+        player.addEventListener('ended', () => { if (audition === current) stopArtifactPreview(); });
+        try { await player.play(); } catch (error) {
+          if (audition !== current) return;
+          stopArtifactPreview();
+          toast('Cannot play the reference preview: ' + (error.message || error), 3000, 'error');
+        }
+      };
+      const delay = Math.max(0, stemOffset(stem) - box.t0);
+      if (delay > 0) current.delayTimer = setTimeout(startAudio, delay * 1000);
+      else await startAudio();
+    } else if (!stem) {
       await ensureTone();
       if (window.Tone) await Tone.loaded();
       if (audition !== current || S.state !== state) return;
@@ -226,10 +238,10 @@ export function paintArtifactPreviews() {
       stopArtifactPreview(); return;
     }
     canvas.setAttribute("aria-label", `${artifactName(preview)}, instance ${preview.position + 1} in ${lane.name}, ${notes.length} notes`);
-    const playhead = audition?.preview === preview && audition.started ? (audition.player ? audition.player.currentTime
+    const playhead = audition?.preview === preview && audition.started ? (audition.player ? songTimeOf(audition.player.currentTime, shownStem(S.state))
       : box.t0 + (performance.now() - audition.started) / 1000) : null;
     const key = JSON.stringify([width, height, dp, PAINT.ground, lane.color, playhead,
-      S.state.curStem, box, S.state.spec, notes.map(n => [n.start, n.end, n.pitch])]);
+      S.state.curStem, stemOffset(stem), box, S.state.spec, notes.map(n => [n.start, n.end, n.pitch])]);
     if (key === preview.key && preview.image === S.spectImg) continue;
     preview.key = key; preview.image = S.spectImg;
     canvas.width = Math.round(width * dp); canvas.height = Math.round(height * dp);
@@ -237,14 +249,18 @@ export function paintArtifactPreviews() {
     ctx.fillStyle = PAINT.ground; ctx.fillRect(0, 0, width, height);
     const lo = Math.max(S.state.spec.midi_low, box.pLo - 2), hi = Math.min(S.state.spec.midi_high, box.pHi + 2);
     const rows = hi - lo + 1, rowH = height / rows;
+    const x = t => (t - box.t0) / (box.t1 - box.t0) * width;
     if (S.spectImg) {
       const image = S.spectImg, specRows = S.state.spec.midi_high - S.state.spec.midi_low + 1;
-      ctx.drawImage(image, box.t0 / S.state.duration * image.width,
-        (S.state.spec.midi_high - hi) / specRows * image.height,
-        (box.t1 - box.t0) / S.state.duration * image.width, rows / specRows * image.height,
-        0, 0, width, height);
+      const t0 = Math.max(box.t0, stemOffset(stem)), t1 = Math.min(box.t1, audioEnd(stem, S.state));
+      if (t1 > t0) {
+        const sx = imageX(t0, image.width, S.state, stem);
+        const sw = imageX(t1, image.width, S.state, stem) - sx;
+        const dx = x(t0), dw = x(t1) - dx;
+        ctx.drawImage(image, sx, (S.state.spec.midi_high - hi) / specRows * image.height,
+          sw, rows / specRows * image.height, dx, 0, dw, height);
+      }
     }
-    const x = t => (t - box.t0) / (box.t1 - box.t0) * width;
     ctx.strokeStyle = PAINT.gridSub; ctx.lineWidth = 1;
     for (let p = lo; p <= hi; p++) {
       const y = (hi - p) * rowH;

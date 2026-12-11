@@ -508,8 +508,10 @@ if(dirty.size)later();}catch(e){}})();</script>
               </section>
             </nav>
             <canvas id="rulerRight" aria-label="Right pitch scale"></canvas>
-            <button type="button" id="projectStartHandle" class="splitter splitter--x timeline-start" aria-label="Move the project" hidden>
-              <svg class="splitter-dots" width="5" height="26" viewBox="0 0 5 26" fill="none" aria-hidden="true"><circle cx="2.5" cy="5" r="1.4" fill="currentColor"/><circle cx="2.5" cy="13" r="1.4" fill="currentColor"/><circle cx="2.5" cy="21" r="1.4" fill="currentColor"/></svg>
+            <button type="button" id="projectStartHandle" class="splitter splitter--x timeline-start" aria-label="Move the grid start" hidden>
+              <output class="timeline-start-position" hidden></output>
+            </button>
+            <button type="button" id="audioStartHandle" class="splitter splitter--x timeline-start timeline-start--audio" aria-label="Move the audio layer" hidden>
               <output class="timeline-start-position" hidden></output>
             </button>
             <!-- The marker layer's collapse chevron: the sidebar's idiom, on the

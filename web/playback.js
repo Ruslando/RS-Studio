@@ -16,6 +16,10 @@ import { busLevel } from "./volume.js";
 import { playbackEventFrom, playbackEvents, playSampleEvent } from "./playback-effects.js";
 import { createRegionLoop } from "./region-loop.js";
 import { shortcutTitle } from './keymap.js';
+import { fileTimeOf, songTimeOf, stemOffset } from './audio-offset.js';
+
+// The master element's position as song time: the master layer may sit earlier or later (audio-offset.js).
+const mediaSong = () => songTimeOf(audio.currentTime, masterStem());
 
 const regionLoop = createRegionLoop();
 window.addEventListener("cw-project-opened", () => regionLoop.reset());
@@ -53,8 +57,8 @@ window.addEventListener("cw-viewport-manual", () => {
 scroll.addEventListener("scroll", () => {
   if (scrollingSuspended) scrollingResumeSince = null;
 }, { passive: true });
-window.addEventListener("cw-project-opened", () => { scrollingSuspended = false; stopPreroll(); leadCursor = 0; });
-window.addEventListener("cw-project-closed", () => { scrollingSuspended = false; stopPreroll(); leadCursor = 0; });
+window.addEventListener("cw-project-opened", () => { scrollingSuspended = false; stopPreroll(); waitCursor = audioStart() > 0 ? 0 : null; });
+window.addEventListener("cw-project-closed", () => { scrollingSuspended = false; stopPreroll(); waitCursor = null; });
 
 function hasAudioTransport() { return !!S.state?.stems?.length; }
 
@@ -68,19 +72,29 @@ export function transportPlaying() {
   return !!preroll || (hasAudioTransport() ? !audio.paused : !!S.scorePlaying);
 }
 
-// ---- before the song: the leading silence (lead-view.js) ----
-// Nothing plays before 0, so the playhead crosses the silence on a clock of its
-// own and hands over to the song at 0. Paused there, it stays (leadCursor).
-let leadCursor = 0;     // < 0: paused inside the silence
+// ---- before the audio: the leading silence (lead-view.js), and the silence before a
+// master layer moved later (audio-offset.js) ----
+// The master's element cannot play before its file starts, so the playhead crosses
+// the silence on a clock of its own and hands the transport to the audio where it
+// starts. Notes and metronome play along on that clock. Paused there, it stays (waitCursor).
+const audioStart = () => (hasAudioTransport() ? Math.max(0, stemOffset(masterStem())) : 0);
+let waitCursor = null;  // paused inside the silence
 let preroll = null;     // { from, clock, timer } while crossing it
-const prerollTime = () => Math.min(0, preroll.from + (performance.now() / 1000 - preroll.clock) * rate());
+let handingOver = false;   // the audio takes over from the preroll: keep what it already scheduled
+const prerollTime = () => Math.min(audioStart(), preroll.from + (performance.now() / 1000 - preroll.clock) * rate());
 
 function startPreroll(from) {
   stopPreroll();
-  leadCursor = 0;
+  waitCursor = null;
+  const to = audioStart();
   preroll = { from, clock: performance.now() / 1000 };
-  preroll.timer = setTimeout(() => { stopPreroll(); seekPlayback(0); playTransport().catch(() => {}); },
-    (-from / rate()) * 1000);
+  preroll.timer = setTimeout(() => { stopPreroll(); handingOver = true; seekPlayback(to); playTransport().catch(() => {}); },
+    ((to - from) / rate()) * 1000);
+  scheduled.clear(); scheduledBeats.clear();
+  notesFrom = metroFrom = notesResumeAt = from;
+  clockArmed = false; S.anchorSong = from; S.anchorCtx = ctxNow(); clockErr = 0;   // the preroll's clock
+  setSynthsMuted(false);
+  ensureStemMixer(); startFollowers();
   scrollingSuspended = false;
   playBtn.innerHTML = PAUSE_ICON; playBtn.title = shortcutTitle("Pause", "playPause");
   window.dispatchEvent(new CustomEvent("cw-transport", { detail: "play" }));
@@ -101,7 +115,10 @@ function scorePauseCleanup() {
 
 export function pauseTransport() {
   if (preroll) {
-    leadCursor = prerollTime(); stopPreroll();
+    waitCursor = prerollTime(); stopPreroll();
+    pauseFollowers();
+    setSynthsMuted(true);
+    if (S.state) for (const lane of S.state.lanes) releaseLaneSynth(lane);
     playBtn.innerHTML = PLAY_ICON; playBtn.title = shortcutTitle("Play", "playPause");
     window.dispatchEvent(new CustomEvent("cw-transport", { detail: "pause" }));
     draw(); return;
@@ -117,7 +134,7 @@ export function playTransport() {
   if (!S.state) return Promise.resolve();
   const held = playbackZone(), at = transportTime();
   if (held && (at < held.t0 || at >= held.t1)) seekPlayback(held.t0);
-  if (leadCursor < 0) { startPreroll(leadCursor); return Promise.resolve(); }
+  if (waitCursor != null) { startPreroll(waitCursor); return Promise.resolve(); }
   if (hasAudioTransport()) return audio.play();
   if (S.scorePlaying) return Promise.resolve();
   regionLoop.reset();
@@ -298,7 +315,7 @@ let clockErr = 0;        // EMA of (media clock − estimate), s
 
 function updateClock() {
   if (!window.Tone || !hasAudioTransport()) return;
-  const ct = audio.currentTime;
+  const ct = mediaSong();
   if (clockArmed) {
     if (ct !== armSong) {
       S.anchorCtx = ctxNow(); S.anchorSong = ct; clockArmed = false; clockErr = 0;
@@ -315,18 +332,19 @@ function updateClock() {
   S.anchorSong += step; clockErr -= step;
 }
 
-function resetSchedule(current = hasAudioTransport() ? audio.currentTime : playbackTime()) {
-  scheduled.clear();
-  scheduledBeats.clear();
+function resetSchedule(current = hasAudioTransport() ? mediaSong() : playbackTime()) {
+  const keep = handingOver;   // the preroll's notes are already on their way: no repeats, no cut-offs
+  handingOver = false;
+  if (!keep) { scheduled.clear(); scheduledBeats.clear(); }
   notesFrom = metroFrom = current;
-  notesResumeAt = current;
-  clearPreview(); // drop any pending drag-preview notes so they don't leak into playback
+  notesResumeAt = keep ? null : current;
+  if (!keep) clearPreview(); // drop any pending drag-preview notes so they don't leak into playback
   if (hasAudioTransport()) {
-    clockArmed = true; armSong = audio.currentTime; clockErr = 0;
+    clockArmed = true; armSong = mediaSong(); clockErr = 0;
   } else {
     clockArmed = false; S.anchorSong = current; S.anchorCtx = ctxNow(); clockErr = 0;
   }
-  if (S.state) for (const l of S.state.lanes) releaseLaneSynth(l);
+  if (S.state && !keep) for (const l of S.state.lanes) releaseLaneSynth(l);
 }
 
 function metroSynth() {
@@ -571,18 +589,30 @@ export function applyStemGains() {
   }
 }
 
+// A follower's own file time for the song's current position: each layer has its own
+// offset (audio-offset.js). Before its file starts it waits, paused at 0.
+const followerSongTime = () => (preroll ? prerollTime() : (waitCursor != null ? waitCursor : mediaSong()));
+const followerTime = (id) => fileTimeOf(followerSongTime(), S.state?.stems.find((stem) => stem.id === id));
+function placeFollower(f, id, play) {
+  const t = followerTime(id);
+  f.waiting = t < 0;
+  f.el.currentTime = Math.max(0, t);
+  if (f.waiting) { if (!f.el.paused) f.el.pause(); }
+  else if (play) f.el.play().catch(() => {});
+}
+
 function startFollowers() {
-  for (const f of stemNodes.values()) {
+  for (const [id, f] of stemNodes) {
     // .catch too: try/catch misses the async rejection when a pause interrupts play().
     // Follower resync is best-effort per element: seeking a stem that has not
     // loaded yet throws, and it will be resynced on the next tick anyway.
-    try { f.err = 0; f.trim = 0; f.el.currentTime = audio.currentTime; f.el.playbackRate = audio.playbackRate; f.el.play().catch(() => {}); } catch { /* not ready; next tick retries */ }
+    try { f.err = 0; f.trim = 0; f.el.playbackRate = audio.playbackRate; placeFollower(f, id, true); } catch { /* not ready; next tick retries */ }
   }
 }
 
 function pauseFollowers() { for (const { el } of stemNodes.values()) { try { el.pause(); } catch { /* not ready */ } } }
 
-function syncFollowerTimes() { for (const f of stemNodes.values()) { try { f.err = 0; f.el.currentTime = audio.currentTime; } catch { /* not ready */ } } }
+function syncFollowerTimes() { for (const [id, f] of stemNodes) { try { f.err = 0; placeFollower(f, id, transportPlaying()); } catch { /* not ready */ } } }
 
 function syncFollowerRate() { for (const f of stemNodes.values()) { try { f.trim = 0; f.el.playbackRate = audio.playbackRate; } catch { /* not ready */ } } }
 
@@ -594,13 +624,16 @@ function syncFollowerRate() { for (const f of stemNodes.values()) { try { f.trim
 // a glitch that landed late by its own seek latency — the "slightly off… now it's
 // fine again" feel. A hard seek remains only for gross drift.
 function resyncFollowers() {
-  if (audio.paused || clockArmed) return; // master still spinning up — nothing meaningful to compare
-  const mt = audio.currentTime, r = audio.playbackRate;
-  for (const f of stemNodes.values()) {
+  if (!preroll && (audio.paused || clockArmed)) return; // master still spinning up — nothing meaningful to compare
+  const r = audio.playbackRate;
+  for (const [id, f] of stemNodes) {
     try {
+      const mt = followerTime(id);
+      if (f.waiting) { if (mt >= 0) placeFollower(f, id, true); continue; }   // its file starts now
+      if (mt < 0) { placeFollower(f, id, false); continue; }
       const raw = f.el.currentTime - mt;   // >0: follower runs ahead of the master
       f.err = (f.err || 0) * 0.8 + raw * 0.2;
-      if (Math.abs(f.err) > 0.25) { f.el.currentTime = mt; f.el.playbackRate = r; f.err = 0; f.trim = 0; continue; }
+      if (Math.abs(f.err) > 0.25) { f.el.currentTime = Math.max(0, mt); f.el.playbackRate = r; f.err = 0; f.trim = 0; continue; }
       const trim = followerTrim(f.err, f.trim || 0);
       if (trim !== f.trim) { f.trim = trim; f.el.playbackRate = r * (1 + trim); }
     } catch { /* element not ready; the next resync corrects it */ }
@@ -632,7 +665,7 @@ export function playbackTime() {
 function transportTime() {
   if (shownTime != null) return shownTime;
   if (preroll) return prerollTime();
-  if (leadCursor < 0) return leadCursor;
+  if (waitCursor != null) return waitCursor;
   if (S.state && !hasAudioTransport()) {
     const elapsed = S.scorePlaying ? (performance.now() / 1000 - (S.scoreAnchorClock || 0)) * rate() : 0;
     const base = (S.scorePlaying ? S.scoreAnchorSong : S.scoreTime) || 0;
@@ -645,7 +678,7 @@ function transportTime() {
     const heard = S.anchorSong + (ctxNow() - S.anchorCtx - lat) * r;
     return Math.max(0, Math.min(S.state.duration, heard));
   }
-  return audio ? audio.currentTime : 0;
+  return audio ? mediaSong() : 0;
 }
 
 // One transport seek path for the spectrogram, overview, hidden range control,
@@ -656,24 +689,24 @@ export function seekPlayback(t) {
   if (held) t = clamp(Number.isFinite(t) ? t : held.t0, held.t0, held.t1);
   regionLoop.reset();
   if (viewportFollowing("playback")) stopViewportMotion();
-  const lower = -(S.leadView || 0);   // the shown silence, before the song
+  const lower = -(S.leadView || 0), start = audioStart();   // the shown silence, before the song; where the audio starts
   const fallback = Number.isFinite(t) ? Math.max(lower, t) : 0;
   const limit = S.state?.duration || (Number.isFinite(audio.duration) ? audio.duration : fallback);
   const next = clamp(fallback, lower, Math.max(0, limit));
   const playing = transportPlaying(), crossing = !!preroll;
-  if (next < 0) {
-    // Into the silence: the song waits at 0; playing, the playhead crosses to it.
+  if (next < start) {
+    // Into the silence: the audio waits where it starts; playing, the playhead crosses to it.
     stopPreroll();
-    if (hasAudioTransport()) { if (!audio.paused) audio.pause(); try { audio.currentTime = 0; } catch { /* not ready */ } }
+    if (hasAudioTransport()) { if (!audio.paused) audio.pause(); try { audio.currentTime = fileTimeOf(start, masterStem()); } catch { /* not ready */ } }
     else if (S.scorePlaying) { S.scoreTime = 0; S.scorePlaying = false; scorePauseCleanup(); }
     else S.scoreTime = 0;
-    if (playing) startPreroll(next); else leadCursor = next;
+    if (playing) startPreroll(next); else { waitCursor = next; pauseFollowers(); syncFollowerTimes(); }
     timeEl.textContent = `${fmtTime(next)} / ${fmtTime(S.state?.duration || audio.duration || 0)}`;
     window.dispatchEvent(new CustomEvent("cw-transport", { detail: "seek" }));
     draw(); return next;
   }
   // Out of the silence while crossing it: the song plays on from there.
-  stopPreroll(); leadCursor = 0;
+  stopPreroll(); waitCursor = null;
   if (crossing) queueMicrotask(() => playTransport().catch(() => {}));
   // Prime the new range before the scheduler runs. Even a very short loop must
   // cap its first lookahead window immediately after a seek / loop restart.
@@ -687,13 +720,22 @@ export function seekPlayback(t) {
     window.dispatchEvent(new CustomEvent("cw-transport", { detail: "seek" }));
     draw(); return next;
   }
-  try { audio.currentTime = next; } catch { return audio.currentTime || 0; }
-  if (audio.duration) seek.value = Math.round((next / audio.duration) * 1000);
-  timeEl.textContent = `${fmtTime(next)} / ${fmtTime(audio.duration || S.state?.duration || 0)}`;
+  try { audio.currentTime = fileTimeOf(next, masterStem()); } catch { return mediaSong() || 0; }
+  syncFollowerTimes();
+  const end = S.state?.duration || audio.duration;
+  if (end) seek.value = Math.round((next / end) * 1000);
+  timeEl.textContent = `${fmtTime(next)} / ${fmtTime(end || 0)}`;
   if (!audio.paused) resetSchedule();
   window.dispatchEvent(new CustomEvent("cw-transport", { detail: "seek" }));
   draw();
   return next;
+}
+
+// Keep the playhead at its song time after undo/redo restores earlier stem offsets.
+export function realignAudio(prevMasterOffset) {
+  if (!hasAudioTransport()) return;
+  const at = (preroll || waitCursor != null) ? playbackTime() : audio.currentTime + prevMasterOffset;
+  seekPlayback(at);
 }
 
 // View switches center explicitly; continuous following eases toward its left
@@ -731,7 +773,8 @@ export function revealPlaybackPosition({ center = false, redraw = true } = {}) {
 // stems (fire-and-forget media elements) played on. A worker's setInterval is
 // exempt from both, so this runs a steady ~20Hz whatever the page is doing.
 function schedulerTick() {
-  if (!S.state || !transportPlaying() || preroll) return;   // no notes before the song
+  if (!S.state || !transportPlaying()) return;
+  if (preroll) { scheduleNotes(); scheduleMetro(); resyncFollowers(); return; }   // the preroll's own clock: no master audio to follow yet
   updateClock();
   updateRegionLoop();
   if (!transportPlaying()) return;
@@ -794,7 +837,7 @@ export function init_playback() {
   audio.addEventListener("ended", () => {
     if (playbackZone()) { pauseTransport(); seekPlayback(playbackZone().t1); return; }
     if (S.passagePreviewActive) return;
-    const next = regionLoop.update(audio.currentTime, loopRange());
+    const next = regionLoop.update(mediaSong(), loopRange());
     if (next !== null) { seekPlayback(next); audio.play().catch(() => {}); }
   });
   playBtn.addEventListener("click", async () => { await ensureTone(); togglePlay(); });
@@ -804,7 +847,7 @@ export function init_playback() {
     regionLoop.reset();
   });
   audio.addEventListener("play", () => {
-    clockArmed = true; armSong = audio.currentTime;
+    clockArmed = true; armSong = mediaSong();
     regionLoop.reset(); updateRegionLoop();
     if (!transportPlaying()) return;
     scrollingSuspended = false; playBtn.innerHTML = PAUSE_ICON; syncPlayHint();
@@ -815,13 +858,13 @@ export function init_playback() {
   audio.addEventListener("pause", () => {
     // play() unpauses before its "play" event re-arms the clock; until then the
     // playhead must read the media time, not the anchor of the last playback.
-    clockArmed = true; armSong = audio.currentTime;
+    clockArmed = true; armSong = mediaSong();
     cancelPassagePreview();
     clearPreview();
+    if (preroll) return;  // paused for a seek into the silence: the playhead plays on there
     pauseFollowers();
     if (S.state) for (const l of S.state.lanes) releaseLaneSynth(l);
     setSynthsMuted(true); // silence notes already scheduled in the LOOKAHEAD window (releaseAll can't recall them)
-    if (preroll) return;  // paused for a seek into the silence: the playhead plays on there
     playBtn.innerHTML = PLAY_ICON; syncPlayHint();
     window.dispatchEvent(new CustomEvent("cw-transport", { detail: "pause" }));
     draw();
@@ -829,10 +872,16 @@ export function init_playback() {
   audio.addEventListener("seeked", () => {
     syncFollowerTimes();
     if (!audio.paused) resetSchedule();
-    timeEl.textContent = `${fmtTime(audio.currentTime)} / ${fmtTime(audio.duration)}`;   // paused seeks update the readout too
+    timeEl.textContent = `${fmtTime(playbackTime())} / ${fmtTime(S.state?.duration || audio.duration)}`;   // paused seeks update the readout too
     draw();
   });
-  audio.addEventListener("loadedmetadata", () => { timeEl.textContent = `0:00 / ${fmtTime(audio.duration)}`; });
+  audio.addEventListener("loadedmetadata", () => {
+    const start = fileTimeOf(0, masterStem());
+    if (start > 0 && audio.currentTime < 1e-3 && audio.paused) {
+      try { audio.currentTime = start; } catch { /* not ready */ }
+    }
+    timeEl.textContent = `${fmtTime(playbackTime())} / ${fmtTime(S.state?.duration || audio.duration)}`;
+  });
   seek.addEventListener("input", () => {
     const duration = Number(S.state?.duration) || Number(audio.duration) || 0;
     if (duration) seekPlayback((seek.value / 1000) * duration);
@@ -843,7 +892,8 @@ export function init_playback() {
     applyPreservePitch();
     syncFollowerRate();
     if (!hasAudioTransport()) seekPlayback(scoreTime);
-    if (transportPlaying()) resetSchedule(); // re-anchor + reschedule synth/metro at the new rate
+    if (preroll) startPreroll(prerollTime());
+    else if (transportPlaying()) resetSchedule(); // re-anchor + reschedule synth/metro at the new rate
   });
   applyPreservePitch();
 }

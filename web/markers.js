@@ -25,6 +25,8 @@ import { onLiveTiming, sectionsOnLiveTempo, SONG, withTiming } from "./timing.js
 import { sectionMarkersChanged } from "./section-markers.js";
 import { gridDivLabelFor } from "./grid-controls.js";
 import { refreshSaveState } from "./save-state.js";
+import { keyName, keyOf, mouseHeld } from "./keymap.js";
+import { beginProjectShift } from "./project-position.js";
 
 
 
@@ -122,7 +124,95 @@ export function drawMarkers() {
       }
     }
   }
+  paintGrips();
   sctx.restore();
+}
+
+// Hovering a flag attaches two flush move grips to its edge, in its own rail
+// (the rail below holds section flags): move this flag alone, or carry every
+// later flag and note with it. A padded hover zone spans the flag and both
+// grips with no gap so reaching for either button never dismisses them.
+const GRIP_W = 22;
+let hoverKey = null;   // the flag whose grips show
+const gripRects = (r) => {
+  const vx1 = scroll.scrollLeft + scroll.clientWidth;
+  const flip = r.x1 + 2 * GRIP_W > vx1 && r.x0 - 2 * GRIP_W >= scroll.scrollLeft;
+  const base = flip ? r.x0 - 2 * GRIP_W : r.x1;
+  return ["move", "ripple"].map((kind, i) => ({
+    kind, rect: r, x0: base + i * GRIP_W, x1: base + (i + 1) * GRIP_W, y0: r.y0, y1: r.y1,
+  }));
+};
+const inGrip = (g, x, y) => x >= g.x0 && x <= g.x1 && y >= g.y0 - 2 && y <= g.y1 + 4;
+function inGripZone(r, x, y) {
+  const gs = gripRects(r);
+  const x0 = Math.min(r.x0, gs[0].x0) - 2, x1 = Math.max(r.x1, gs[1].x1) + 4;
+  return x >= x0 && x <= x1 && y >= r.y0 - 4 && y <= r.y1 + 6;
+}
+function gripAt(x, y) {
+  const r = hoverKey != null && markerRects.find((rect) => tempoKey(rect.seg) === hoverKey);
+  return (r && gripRects(r).find((g) => inGrip(g, x, y))) || null;
+}
+
+function paintGrips() {
+  const x = S.mouseX, y = S.mouseY;
+  const over = !S.drag && x != null && !railsHidden() && railScale() >= 1 && y - scroll.scrollTop <= MARK_H + 6;
+  const active = over && hoverKey != null ? markerRects.find((r) => tempoKey(r.seg) === hoverKey) : null;
+  // Keep the active flag's grips while the pointer travels across the flag and onto
+  // either button, even over an adjacent flag.
+  const rect = over ? ((active && inGripZone(active, x, y) ? active : null) || markerAt(x, y)) : null;
+  hoverKey = rect ? tempoKey(rect.seg) : null;
+  if (!rect) return;
+  const gs = gripRects(rect);
+  const boxX = gs[0].x0, boxY = rect.y0, boxW = gs[1].x1 - gs[0].x0, boxH = rect.y1 - rect.y0;
+  sctx.save();
+  sctx.fillStyle = PAINT.chrome;
+  sctx.globalAlpha = 0.96;
+  sctx.beginPath();
+  if (sctx.roundRect) sctx.roundRect(boxX, boxY, boxW, boxH, 3);
+  else sctx.rect(boxX, boxY, boxW, boxH);
+  sctx.fill();
+  for (const g of gs) {
+    const hot = inGrip(g, x, y);
+    if (hot) {
+      sctx.fillStyle = PAINT.marker;
+      sctx.globalAlpha = 0.3;
+      sctx.fillRect(g.x0 + 1, g.y0 + 1, g.x1 - g.x0 - 2, g.y1 - g.y0 - 2);
+    }
+    const cx = (g.x0 + g.x1) / 2, cy = (g.y0 + g.y1) / 2;
+    sctx.globalAlpha = 1;
+    sctx.strokeStyle = hot ? PAINT.text : PAINT.label;
+    sctx.lineWidth = 1.3;
+    sctx.beginPath();
+    if (g.kind === "move") {   // ↔
+      sctx.moveTo(cx - 5.5, cy); sctx.lineTo(cx + 5.5, cy);
+      sctx.moveTo(cx - 3, cy - 2.5); sctx.lineTo(cx - 5.5, cy); sctx.lineTo(cx - 3, cy + 2.5);
+      sctx.moveTo(cx + 3, cy - 2.5); sctx.lineTo(cx + 5.5, cy); sctx.lineTo(cx + 3, cy + 2.5);
+    } else {                   // |» : from here on
+      sctx.moveTo(cx - 5.5, cy - 3.5); sctx.lineTo(cx - 5.5, cy + 3.5);
+      sctx.moveTo(cx - 2, cy - 3); sctx.lineTo(cx + 1, cy); sctx.lineTo(cx - 2, cy + 3);
+      sctx.moveTo(cx + 2, cy - 3); sctx.lineTo(cx + 5, cy); sctx.lineTo(cx + 2, cy + 3);
+    }
+    sctx.stroke();
+  }
+  sctx.globalAlpha = 0.45;
+  sctx.strokeStyle = PAINT.marker;
+  sctx.lineWidth = 1;
+  sctx.beginPath();
+  if (sctx.roundRect) sctx.roundRect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1, 3);
+  else sctx.rect(boxX + 0.5, boxY + 0.5, boxW - 1, boxH - 1);
+  sctx.moveTo(gs[1].x0 + 0.5, boxY + 3); sctx.lineTo(gs[1].x0 + 0.5, boxY + boxH - 3);
+  sctx.stroke();
+  sctx.restore();
+}
+
+/** Tooltip for a hover grip. */
+export function markerTipAt(x, y) {
+  const g = gripAt(x, y);
+  if (!g) return null;
+  if (g.kind === "move") return { title: "Move this flag", body: "Its notes move with it. Later flags stay." };
+  const key = keyName(keyOf("mouse.ripple"));
+  return { title: "Move this flag and everything after it",
+    body: `${g.rect.seg.seg0 ? "On the start flag this moves the whole chart, as the grid line does." : "Later flags and their notes move with it."}${key ? ` Or ${key}+drag the flag.` : ""}` };
 }
 
 // A tempo flag's selection key: its time, or "start" for the grid start.
@@ -156,7 +246,7 @@ export function firstMarkerViewportRect() {
 // Cursor hint for draw()'s hover cascade: over a flag → "grab".
 export function markerCursorAt(x, y) {
   if (!S.state || !markerRects.length) return null;
-  if (y - scroll.scrollTop <= MARK_H + 2 && markerAt(x, y)) return "grab";
+  if (y - scroll.scrollTop <= MARK_H + 6 && (gripAt(x, y) || markerAt(x, y))) return "grab";
   return null;
 }
 
@@ -170,21 +260,29 @@ const clampStart = (t) => {
   return Math.max(projectStart(S.state), Math.min(S.state.duration - 1e-3, next - 1e-3, t));
 };
 
-function spanRiders(seg) {
-  const t1 = gridSegments().find((s) => s.t > seg.t + 1e-6)?.t ?? Infinity;
+// `ripple`: the span runs to the end, and the later tempo flags ride too.
+// `riders.last`: the latest time that rides, so a ripple stops before the song's end.
+function spanRiders(seg, ripple = false) {
+  const later = gridSegments().filter((s) => s.t > seg.t + 1e-6);
+  const t1 = ripple ? Infinity : later[0]?.t ?? Infinity;
   const inSpan = (t) => t >= seg.t - 1e-6 && t < t1 - 1e-6;
   const dur = S.state.duration, clamp = (t) => Math.max(projectStart(S.state), Math.min(dur, t));
   const lanes = editLanes().filter(onLiveTiming), riders = [];   // a layer with its own timing stays
   const sections = sectionsOnLiveTempo().filter(marker => !S.state.stems?.length || marker.sectionType !== 'end');
   const marks = [...sections, ...timedLaneMarkers(lanes), ...lanes.flatMap((l) => l.handHolds || [])];
+  riders.last = seg.t;
   for (const m of marks) {
     const t = +m.t;
     if (inSpan(t)) riders.push((d) => { m.t = clamp(t + d); });
   }
+  if (ripple) for (const s of later) {
+    const t = +s.ref.t;
+    if (inSpan(t)) { riders.push((d) => { s.ref.t = clamp(t + d); }); riders.last = Math.max(riders.last, t); }
+  }
   for (const lane of lanes) {
     for (const n of lane.notes) {
       const { start, end } = n;
-      if (inSpan(start)) riders.push((d) => { n.start = clamp(start + d); n.end = clamp(end + d); });
+      if (inSpan(start)) { riders.push((d) => { n.start = clamp(start + d); n.end = clamp(end + d); }); riders.last = Math.max(riders.last, end); }
     }
     // Each box with its own notes: one in another flag's span stays with those.
     for (const g of Object.values(lane.refBoxes || {})) {
@@ -199,23 +297,29 @@ function spanRiders(seg) {
 // clicks below it fall through to the normal playhead/note editing. Drag a flag to
 // move it, carrying its span along (see spanRiders) — the start flag drags the grid
 // origin (offset); a plain click opens the editor. Set a marker's exact time in that editor instead.
+// A ripple drag (its grip, or the mouse.ripple key) carries every later flag and note
+// too; on the start flag that is the whole chart, the same move as the grid line (project-position.js).
 export function markerMouseDown(e) {
   if (!S.state || e.button !== 0) return false;
   const [x, y] = toCanvas(e.clientX, e.clientY);
-  if (y - scroll.scrollTop > MARK_H + 2) return false;    // only the flag rail grabs
-  const hit = markerAt(x, y);
+  if (y - scroll.scrollTop > MARK_H + 6) return false;    // only the flag rail grabs
+  const grip = gripAt(x, y);
+  const hit = grip?.rect || markerAt(x, y);
   if (!hit) return false;                                 // empty rail → fall through; dbl-click adds
   e.preventDefault();
   const seg = hit.seg;
+  const ripple = grip ? grip.kind === "ripple" : mouseHeld(e, "mouse.ripple");
+  const song = ripple && seg.seg0;
   const grabDT = timeAt(x) - seg.t;
   // Without the flag's own span, which moves with it: the flag lands on a line of
-  // the tempo before it, so that tempo's last bar stays whole.
-  const dragGrid = gridSegments().filter(segment => seg.seg0 || segment.ref !== seg.ref).map(segment => ({ ...segment }));
+  // the tempo before it, so that tempo's last bar stays whole. A ripple takes every later span along.
+  const dragGrid = gridSegments().filter(segment => seg.seg0 || (ripple ? segment.t < seg.t - 1e-6 : segment.ref !== seg.ref))
+    .map(segment => ({ ...segment }));
   let moved = null;   // the pre-drag snapshot, taken lazily: a click must not pay for one
   let riders = null;  // (delta) => void, one per thing inside this tempo span: it moves with the flag
   // This flag's popover is open: the drag is that session typing into its
   // Position field — live readout, one undo step at close, revert still works.
-  const viaPop = !markerPop.hidden && editSeg && (seg.seg0 ? editSeg.seg0 : editSeg.ref === seg.ref);
+  const viaPop = !ripple && !markerPop.hidden && editSeg && (seg.seg0 ? editSeg.seg0 : editSeg.ref === seg.ref);
   const onMove = (ev) => {
     const [mx] = toCanvas(ev.clientX, ev.clientY);
     // The start flag defines the grid, so it never snaps to it (that pinned it to its own lines).
@@ -227,14 +331,19 @@ export function markerMouseDown(e) {
       return;
     }
     if (!moved) {
-      endPopEdit();             // another marker's open session ends before this edit
-      moved = snapshotEdit();   // before the first write, so it captures the original time
-      riders = spanRiders(seg);
+      if (ripple) closeMarkerPop(); else endPopEdit();   // an open session ends before this edit; a ripple may move its flag
+      if (song) moved = beginProjectShift();
+      else {
+        moved = snapshotEdit();   // before the first write, so it captures the original time
+        riders = spanRiders(seg, ripple);
+      }
     }
+    if (song) { moved.move(Math.round((nt - seg.t) * 1000) / 1000); return; }
     if (seg.seg0)   // dragging the start flag moves the grid origin (the offset)
       offsetInput.value = clampStart(nt).toFixed(3);
     else
-      seg.ref.t = Math.max(gridOffset() + 1e-3, Math.min(S.state.duration - 1e-3, nt));
+      seg.ref.t = Math.max(gridOffset() + 1e-3, Math.min(S.state.duration - 1e-3,
+        ripple ? seg.t + S.state.duration - riders.last : Infinity, nt));
     const delta = (seg.seg0 ? gridOffset() : seg.ref.t) - seg.t;
     for (const ride of riders) ride(delta);
     sectionMarkersChanged();
@@ -243,8 +352,9 @@ export function markerMouseDown(e) {
   const onUp = (ev) => {
     window.removeEventListener("mousemove", onMove);
     window.removeEventListener("mouseup", onUp);
-    if (!moved) { openMarkerPop(ev.clientX, ev.clientY, seg); return; }   // a click (no drag) edits
+    if (!moved) { if (!grip) openMarkerPop(ev.clientX, ev.clientY, seg); return; }   // a click on the flag edits
     if (viaPop) { refreshTabIfOpen(); return; }   // the popover session commits when it closes
+    if (song) { moved.end(); return; }
     // The notes already rode along, so the offset's own change handler (which
     // shifts every note in the song) must not run — just re-baseline it.
     if (seg.seg0) {
@@ -403,7 +513,7 @@ function applyMarkerTime(exact) {
 // DAW-style scrub: press on a number field and drag sideways to change it —
 // 10 ms per pixel, 1 ms with Shift. A press without a drag still focuses it for typing,
 // and once focused a drag selects text instead.
-function scrubField(input, apply, { step = 0.01, min = 0, max = Infinity, decimals = 3 } = {}) {
+export function scrubField(input, apply, { step = 0.01, min = 0, max = Infinity, decimals = 3, done = null } = {}) {
   input.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || document.activeElement === input) return;
     const x0 = e.clientX, v0 = parseFloat(input.value) || 0;
@@ -424,6 +534,7 @@ function scrubField(input, apply, { step = 0.01, min = 0, max = Infinity, decima
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
       document.body.classList.remove("scrubbing");
+      if (scrubbing) done?.();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);

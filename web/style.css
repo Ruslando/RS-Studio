@@ -2184,13 +2184,13 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
 .app-tooltip-actions > button svg { color: var(--label); }
 .app-tooltip-actions > button:is(:hover, :focus-visible):not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); text-decoration: none; }
 
-/* Move handles: one grab pill instead of dots (panels and splitters) */
-.splitter:not(.timeline-start) .splitter-dots { display: none; }
-.splitter:not(.timeline-start)::after { content: ""; position: absolute; border-radius: 2px; background: currentColor; pointer-events: none; }
-.splitter--x:not(.timeline-start)::after { left: 50%; top: var(--at, 50%); width: 4px; height: 34px; transform: translate(-50%, -50%); }
-.splitter--y:not(.timeline-start)::after { top: 50%; left: var(--at, 50%); height: 4px; width: 34px; transform: translate(-50%, -50%); }
-.splitter { color: color-mix(in srgb, var(--text) 20%, transparent); }
-.splitter:hover, .splitter.is-dragging { color: color-mix(in srgb, var(--text) 45%, transparent); }
+/* Move handles: one grab pill instead of dots (panels, splitters, and timeline start handles) */
+.splitter .splitter-dots { display: none; }
+.splitter::after { content: ""; position: absolute; border-radius: 2px; background: currentColor; pointer-events: none; }
+.splitter--x::after { left: 50%; top: var(--at, 50%); width: 4px; height: 34px; transform: translate(-50%, -50%); }
+.splitter--y::after { top: 50%; left: var(--at, 50%); height: 4px; width: 34px; transform: translate(-50%, -50%); }
+.splitter:not(.timeline-start) { color: color-mix(in srgb, var(--text) 20%, transparent); }
+.splitter:not(.timeline-start):is(:hover, .is-dragging) { color: color-mix(in srgb, var(--text) 45%, transparent); }
 :is(#splitDivider, #splitDividerY, #splitFretDivider) { color: color-mix(in srgb, var(--text) 20%, transparent); }
 :is(#splitDivider, #splitDividerY, #splitFretDivider):is(:hover, .is-dragging) { color: color-mix(in srgb, var(--text) 45%, transparent); }
 :is(#repeatDrag, #splitRepeatDrag, #stageControlsDrag) { position: absolute; top: -6px; left: 50%; width: 56px; height: 14px; min-width: 0; padding: 0; transform: translateX(-50%); background: transparent !important; border: 0; font-size: 0; z-index: 1; }

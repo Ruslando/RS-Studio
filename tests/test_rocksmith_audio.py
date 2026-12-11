@@ -41,6 +41,37 @@ class LeadInAudioTest(unittest.TestCase):
             self.assertTrue(np.allclose(padded[int(round(lead * sr)):], song, atol=1e-3),
                             "the song follows the silence unchanged")
 
+    def test_prepare_audio_cuts_audio_moved_before_the_song(self):
+        sr, lead = 44100, 10.0
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "song.wav"
+            song = _sine(sr, 5, 0.05, 2)
+            sf.write(str(src), song, sr)
+            main, _, length, _, _ = builder._prepare_audio(src, 0.0, Path(tmp), [], lead, {"audioOffset": -1.5})
+            self.assertAlmostEqual(length, 13.5, places=2)   # 10 s lead + the 3.5 s left
+            padded, _ = sf.read(str(main), always_2d=True)
+            self.assertTrue(np.allclose(padded[int(round(lead * sr)):], song[int(round(1.5 * sr)):], atol=1e-3),
+                            "the song starts 1.5 s into the file")
+
+    def test_prepare_audio_pads_audio_moved_after_the_song_start(self):
+        sr, lead = 44100, 10.0
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "song.wav"
+            song = _sine(sr, 5, 0.05, 2)
+            sf.write(str(src), song, sr)
+            main, _, length, _, _ = builder._prepare_audio(src, 0.0, Path(tmp), [], lead, {"audioOffset": 2.0})
+            self.assertAlmostEqual(length, 17.0, places=2)   # 10 s lead + 2 s before the audio + 5 s
+            padded, _ = sf.read(str(main), always_2d=True)
+            self.assertFalse(np.any(padded[:int(round((lead + 2) * sr))]), "silence until the audio starts")
+            self.assertTrue(np.allclose(padded[int(round((lead + 2) * sr)):], song, atol=1e-3))
+
+    def test_audio_offset_caps_extreme_values_and_rejects_full_trim(self):
+        self.assertEqual(builder._audio_offset({"audioOffset": 1e9}), builder.MAX_AUDIO_OFFSET)
+        self.assertEqual(builder._audio_offset({"audioOffset": -1e9}), -builder.MAX_AUDIO_OFFSET)
+        self.assertEqual(builder._audio_offset({"audioOffset": float("nan")}), 0.0)
+        with self.assertRaises(ValueError):
+            builder._placed(_sine(44100, 5, 0.05, 2), 44100, -5.0)
+
 
 class TailAudioTest(unittest.TestCase):
     def test_prepare_audio_pads_two_seconds_after_the_reference(self):

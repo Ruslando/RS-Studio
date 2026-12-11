@@ -584,6 +584,34 @@ def preview_clip(data: np.ndarray, sr: int, start: float, end: float) -> np.ndar
     return seg
 
 
+MAX_AUDIO_OFFSET = 3600.0   # matches server.py's per-layer cap
+
+
+def _audio_offset(spec: dict) -> float:
+    """Where the song's audio sits in the song, in seconds (web/audio-offset.js):
+    earlier (< 0) is cut from its start, later (> 0) gets silence in front, so the
+    audio's own time is the song's."""
+    try:
+        offset = float(spec.get("audioOffset") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if not np.isfinite(offset):
+        return 0.0
+    return max(-MAX_AUDIO_OFFSET, min(MAX_AUDIO_OFFSET, offset))
+
+
+def _placed(data: np.ndarray, sr: int, offset: float) -> np.ndarray:
+    """The audio moved by `offset` seconds (_audio_offset)."""
+    if offset < 0:
+        cut = int(round(-offset * sr))
+        if cut >= len(data):
+            raise ValueError("Audio offset cuts past the end of the recording")
+        return data[cut:]
+    if offset > 0:
+        return np.concatenate([np.zeros((int(round(offset * sr)), data.shape[1]), dtype=data.dtype), data])
+    return data
+
+
 def _prepare_audio(audio_path: Path, first_note: float, workdir: Path,
                    warnings: list[str], lead: float = 0.0,
                    spec: dict | None = None,
@@ -604,6 +632,7 @@ def _prepare_audio(audio_path: Path, first_note: float, workdir: Path,
         pitch_shift(audio_path, shifted, shift, ["-c:a", "pcm_s16le"])
         audio_path = shifted
     data, sr = read_audio(audio_path)
+    data = _placed(data, sr, _audio_offset(spec))
     length = len(data) / sr
     tail = 0.0 if tail_from is None else max(0.0, tail_from + MIN_TAIL - length)
 
@@ -1028,7 +1057,7 @@ def build_cdlc(spec: dict, audio_path: Path | None, *, wwise_console: str | None
     arr_requests = _arrangement_specs(spec, source_tracks, warnings)
     track_indexes = [req["track"] for req in arr_requests]
     lead = _package_lead_in(spec, track_indexes)
-    source_length = (_song_length or 60.0) if _wems is not None else _audio_length(Path(audio_path))
+    source_length = (_song_length or 60.0) if _wems is not None else max(0.0, _audio_length(Path(audio_path)) + _audio_offset(spec))
     tail_from = _song_end_boundary(spec, source_tracks, track_indexes, source_length)
     # The tail may lengthen the audio, but not the range notes may start in.
     spec = {**spec, "songEnd": tail_from}

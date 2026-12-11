@@ -17,6 +17,7 @@ import { draw } from "./repaint.js";
 import { S } from "./store.js";
 import { refreshTabIfOpen } from "./tablature.js";
 import { SONG, onLiveTiming, sectionsOnLiveTempo, withTiming } from "./timing.js";
+import { gridInSongTime } from "./audio-offset.js";
 
 function applyTempoMap(grid) {
   const prev = snapshotEdit();
@@ -81,8 +82,9 @@ export async function detectTempoMap() {
     }, "Detecting tempo map", state.name || "Song");
   } catch { return; }   // operationRequest already said why
   if (S.state !== state) return;
-  applyTempoMap(grid);
-  const markers = grid.tempoMap.length;
+  const moved = gridInSongTime(grid, state);
+  applyTempoMap(moved);
+  const markers = moved.tempoMap.length;
   toast(`Tempo map: ${grid.bpm.toFixed(1)} BPM, ${grid.tsNum}/${grid.tsDen}`
     + (markers ? `, ${markers} marker${markers === 1 ? "" : "s"}` : "") + ". Press Ctrl+Z to undo.", 5000);
 }

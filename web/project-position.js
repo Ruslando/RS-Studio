@@ -14,6 +14,7 @@ import { closePhraseMarkerPop } from './phrase-markers.js';
 import { closeCrowdEventPop } from './crowd-events.js';
 import { clearMatches } from './tracing.js';
 import { refreshTabIfOpen } from './tablature.js';
+import { hideTooltip } from './tooltip.js';
 
 const handle = $('projectStartHandle');
 const readout = handle.querySelector('output');
@@ -30,15 +31,18 @@ function timingPlan() {
 
 export function syncProjectStartHandle() {
   if (!S.state || !S.state.spec) { handle.hidden = true; return; }
-  const x = xOf(projectStart(S.state));
+  const start = projectStart(S.state);
+  const x = xOf(start);
   handle.hidden = x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth;
   // The line sits before every start marker; the marker timestamps stay exact.
   // The viewer gutter keeps it reachable even when the project starts at zero.
   handle.style.left = `${scroll.offsetLeft + x - scroll.scrollLeft - startGap - handleWidth / 2}px`;
   handle.style.top = `${scroll.offsetTop}px`;
   handle.style.height = `${S.stageHeight}px`;
-  readout.value = `Start ${projectStart(S.state).toFixed(3)} s`;
-  handle.setAttribute('aria-label', `Project start: ${projectStart(S.state).toFixed(3)} s. Move the project.`);
+  readout.value = `Grid ${start.toFixed(3)} s`;
+  readout.hidden = !gesture;
+  handle.dataset.tip = `Grid start · ${start.toFixed(3)} s\nDrag to shift the grid, tempo flags, and notes together.`;
+  handle.setAttribute('aria-label', `Grid start: ${start.toFixed(3)} s. Drag to shift the grid and chart.`);
 }
 
 function applyPosition(edit, delta) {
@@ -49,7 +53,6 @@ function applyPosition(edit, delta) {
   S.voicingRevision++;
   sectionMarkersChanged();
   if (!S.state.stems.length) layout();
-  readout.hidden = false;
   edit.delta = delta;
   drawNow();
 }
@@ -61,6 +64,18 @@ export function updateProjectStartAt(x) {
   applyPosition(gesture, Math.round((x - gesture.x0) / S.pxPerSec * 1000) / 1000);   // a distance, not a place
 }
 
+// The same move driven from elsewhere: the start flag's ripple drag moves the whole chart.
+export function beginProjectShift() {
+  const edit = { prev: snapshotEdit(), ...timingPlan() };
+  return {
+    move: (delta) => applyPosition(edit, delta),
+    end: () => {
+      if (Math.abs(edit.delta || 0) > 1e-9) commitStructure(edit.prev, { translation: edit.delta });
+      refreshTabIfOpen(); draw();
+    },
+  };
+}
+
 function finish(cancel = false) {
   if (!gesture) return;
   const edit = gesture;
@@ -70,13 +85,14 @@ function finish(cancel = false) {
   S.autoScrollRaf = 0; S.autoScrollVel = 0;
   document.body.classList.remove('col-resizing');
   handle.classList.remove('is-dragging');
+  readout.hidden = true;
+  handle.style.removeProperty('--at');
   if (handle.hasPointerCapture(edit.pointer)) handle.releasePointerCapture(edit.pointer);
   if (S.state === edit.state && edit.prev) {
     if (cancel) applyPosition(edit, 0);
     else if (Math.abs(edit.delta || 0) > 1e-9) commitStructure(edit.prev, { translation: edit.delta });
     refreshTabIfOpen();
   }
-  readout.hidden = true;
   handle.blur();
   draw();
 }
@@ -91,13 +107,14 @@ export function init_project_position({ updateAutoScroll }) {
     const box = handle.getBoundingClientRect();
     const at = Math.max(14, Math.min(box.height - 14, event.clientY - box.top));
     handle.style.setProperty('--at', `${at}px`);
-    handle.style.setProperty('--readout-at', `${Math.min(box.height - 28, at + 18)}px`);
   };
   handle.addEventListener('pointerdown', event => {
     if (event.button !== 0 || !S.state || S.drag) return;
     event.preventDefault();
+    hideTooltip();
     closeEditors();
     point(event);
+    readout.hidden = false;
     gesture = { mode: 'projectStart', state: S.state, pointer: event.pointerId,
       x0: event.clientX - stage.getBoundingClientRect().left + scroll.scrollLeft, ...timingPlan() };
     S.drag = gesture;
@@ -105,6 +122,7 @@ export function init_project_position({ updateAutoScroll }) {
     handle.classList.add('is-dragging');
     document.body.classList.add('col-resizing');
   });
+  handle.addEventListener('pointerleave', () => { if (!gesture) handle.style.removeProperty('--at'); });
   handle.addEventListener('pointermove', event => {
     point(event);
     if (gesture) {
@@ -129,7 +147,7 @@ export function init_project_position({ updateAutoScroll }) {
     }
   }, true);
   window.addEventListener('blur', () => finish(true));
-  window.addEventListener(STATE_RESTORED, () => { readout.hidden = true; draw(); });
+  window.addEventListener(STATE_RESTORED, () => draw());
   // The region before the origin has no editing gestures or context menus.
   for (const type of ['mousedown', 'dblclick', 'contextmenu', 'mousemove']) stage.addEventListener(type, event => {
     if (!S.state || S.drag) return;
