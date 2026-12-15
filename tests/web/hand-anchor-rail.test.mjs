@@ -61,9 +61,10 @@ assert.deepEqual(slideHandChanges([slideIn], new Map([[slideIn, 6]]),
   // A saved anchor on the landing column wins.
   assert.deepEqual(seatsOf(out, [{ id: 'h0', t: 0, fret: 4 }, { id: 'h1', t: 1, fret: 7 }]).seats, [4, 7, 7, 7]);
 
-  // Pick slides move the picking hand, not the fretting hand.
+  // Pick slides move the picking hand, not the fretting hand: no landing at 9, only
+  // the pinky reaching the 11 that follows (hand 8).
   out[0].slide = 'pickUp';
-  assert.deepEqual(seatsOf(out, [{ id: 'h0', t: 0, fret: 4 }]).seats, [4, 4, 4, 4]);
+  assert.deepEqual(seatsOf(out, [{ id: 'h0', t: 0, fret: 4 }]).seats, [4, 8, 8, 8]);
 }
 
 // Overriding a landing: the user's 4 right after a 4->9 slide-out repeats the saved
@@ -103,4 +104,26 @@ assert.deepEqual(slideHandChanges([slideIn], new Map([[slideIn, 6]]),
   assert.equal(found.handConflicts.has(notes[1]), false, 'the chord the index placed fits its hand');
   delete notes[1].finger;
   assert.deepEqual(handAnchorsInForce(chordColumns(notes), holds).some(h => h.id === 'finger_b'), false, 'clearing the 1 removes it');
+}
+
+// A placed column the hand cannot play moves the hand, typed finger or not: a chord to
+// its own index, a single note just far enough. What fits keeps the hand.
+{
+  const { applyHandAnchors, chordColumns } = await import('../../web/voicing-core.js');
+  const tuning = [64, 59, 55, 50, 45, 40];
+  const at = (id, t, s, f) => ({ id, start: t, end: t + 1, pitch: tuning[s] + f, pos: { string: s, fret: f } });
+  const notes = [
+    at('a', 0, 4, 2),
+    at('b', 1, 3, 3), at('c', 1, 2, 4),                    // chord inside 2-5: stays at 2
+    at('d', 2, 2, 6),                                      // the stretch: stays at 2
+    at('e', 3, 2, 9),                                      // pinky on 9: hand to 6
+    at('f', 4, 4, 2),                                      // below the hand: index on 2
+    at('g', 5, 4, 10), at('h', 5, 3, 9), at('i', 5, 2, 10), at('j', 5, 1, 10), // G9 at 9, over a saved 2
+  ];
+  const holds = [{ id: 'h0', t: 0, fret: 2 }, { id: 'h1', t: 5, fret: 2 }];
+  const found = { voiced: new Map(notes.map(n => [n, n.pos])), fingers: new Map(), seats: new Map() };
+  applyHandAnchors(notes, found, tuning, holds);
+  assert.deepEqual(notes.map(n => found.seats.get(n)), [2, 2, 2, 2, 6, 2, 9, 9, 9, 9]);
+  assert.equal(found.fingers.get(notes[7]), 1, 'the index is on the G9\'s 9th fret');
+  assert.equal(notes.some(n => found.handConflicts.has(n)), false);
 }

@@ -38,14 +38,14 @@ assert.deepEqual(normalizeHandAnchors(notes, duplicateIds), duplicateIds);
 
 const unreachable = changedHandAnchor(notes, anchors, .13, 15);
 const invalid = solve(unreachable);
-assert.deepEqual(notes.map(n => invalid.seats.get(n)), [15, 15, 5], 'an unreachable hand cannot silently choose another anchor');
-assert.equal(invalid.handConflicts.size, 2);
+assert.deepEqual(notes.map(n => invalid.seats.get(n)), [5, 5, 5], 'placed notes the hand cannot reach move it, over a saved change');
+assert.equal(invalid.handConflicts.size, 0);
 const longReach = { ...notes[0], pitch: tuning[0] + 10, pos: { string: 0, fret: 10 } };
 const extended = voiceNotesFingered([longReach], tuning, Infinity, {
   holds: [{ t: longReach.start, fret: 1 }], anchorChanges: true,
 });
-assert.equal(extended.seats.get(longReach), 1, 'a reach beyond six frets preserves the chosen hand');
-assert.equal(extended.handConflicts.size, 0, 'long reaches are no longer rejected by the six-fret policy');
+assert.equal(extended.seats.get(longReach), 7, 'a note past the stretch moves the hand just far enough for the pinky');
+assert.equal(extended.handConflicts.size, 0);
 notes[0].finger = 4;
 const typed = solve(changed);
 assert.equal(typed.seats.get(notes[0]), 4);

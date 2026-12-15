@@ -1779,7 +1779,7 @@ function registerColumns(columns, tuning, options = {}) {
   const low = order.map((i) => tuning[i]);
   const seat = new Map(order.map((appIndex, leanIndex) => [appIndex, leanIndex]));
 
-  const holds = holdsByColumn(columns, options.anchorChanges ? handAnchorsInForce(columns, options.holds) : options.holds, options.anchorChanges);
+  const holds = holdsByColumn(columns, options.anchorChanges ? handAnchorsInForce(columns, options.holds, undefined, handProfileForTuning(tuning)) : options.holds, options.anchorChanges);
   const frets = fretboardFor(options.instrument).frets - (Number(options.capo) || 0);
   // A column that is all inside arpeggios or handshapes is pinned to their grip
   // (shapeGrips), which keeps any position its notes have.
@@ -2006,7 +2006,30 @@ function indexFret(column, posOf) {
   return frets.length ? Math.min(...frets) : null;
 }
 
-export function handAnchorsInForce(columns, holds = [], posOf = (n) => n.pos) {
+// THE HAND A PLACED COLUMN NEEDS, when the hand at `fret` cannot play it: a chord
+// moves the hand to its own index, a single note just far enough for the pinky
+// (or the index, going down). Null when it fits (the window plus the one-fret
+// stretch, as planShifts allows) or is not placed yet. Muted notes hold nothing.
+function handToFit(column, fret, posOf, profile) {
+  const shape = new Map();
+  for (const n of column.notes) {
+    const pos = posOf(n);
+    if (!pos) return null;
+    if (!n.fx?.dead) shape.set(n, pos);
+  }
+  const fretted = [...shape.values()].filter(p => p.fret > 0);
+  if (!fretted.length) return null;
+  if (fretted.length === 1) {
+    const f = fretted[0].fret;
+    return f < fret ? f : f > fret + SPAN ? f - SPAN + 1 : null;
+  }
+  const hand = handForShape(shape, fret, profile, new Map(), true);
+  return hand.playable && hand.seat != null && hand.seat !== fret ? hand.seat : null;
+}
+
+// `profile` given, a placed column the hand in force cannot play moves the hand to it
+// (handToFit), over a saved change at the same column, like a placed index finger.
+export function handAnchorsInForce(columns, holds = [], posOf = (n) => n.pos, profile = null) {
   const ordered = (Array.isArray(holds) ? holds : []).filter(h => Number.isFinite(Number(h?.t)))
     .sort((a, b) => Number(a.t) - Number(b.t));
   const out = [...ordered];
@@ -2021,10 +2044,17 @@ export function handAnchorsInForce(columns, holds = [], posOf = (n) => n.pos) {
     if (index != null) {
       if (index !== fret) out.push({ id: `finger_${column.notes[0].id || column.t0}`, t: column.t0, fret: index, implicit: true });
       fret = index;
-    } else if (!saved && landing != null && landing !== fret) {
-      fret = landing;
-      // The rail's id for this landing (slideOutHandChanges), so a conflict flags it.
-      out.push({ id: `slide_${slid.id || slid.start}_to`, t: column.t0, fret, implicit: true });
+    } else {
+      if (!saved && landing != null && landing !== fret) {
+        fret = landing;
+        // The rail's id for this landing (slideOutHandChanges), so a conflict flags it.
+        out.push({ id: `slide_${slid.id || slid.start}_to`, t: column.t0, fret, implicit: true });
+      }
+      const moved = profile && fret != null ? handToFit(column, fret, posOf, profile) : null;
+      if (moved != null) {
+        fret = moved;
+        out.push({ id: `grip_${column.notes[0].id || column.t0}`, t: column.t0, fret, implicit: true });
+      }
     }
     slid = column.notes.length === 1 ? column.notes[0] : null;
     landing = slid && fret != null ? slideLanding(slid, columns[i + 1], fret, posOf) : null;
@@ -2035,7 +2065,7 @@ export function handAnchorsInForce(columns, holds = [], posOf = (n) => n.pos) {
 export function applyHandAnchors(notes, found, tuning, holds = []) {
   const profile = handProfileForTuning(tuning), conflicts = new Map();
   // Stored positions, as registerColumns and note-issues read them, so all agree.
-  const ordered = handAnchorsInForce(chordColumns(notes), holds);
+  const ordered = handAnchorsInForce(chordColumns(notes), holds, undefined, profile);
   let i = 0, active = null;
   for (const column of chordColumns(notes)) {
     while (i < ordered.length && ordered[i].t <= column.t0 + 1e-6) active = ordered[i++];
