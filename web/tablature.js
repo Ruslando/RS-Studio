@@ -1,0 +1,447 @@
+import { loadCustomTunings, laneTuning } from "./lane-tuning.js";
+import { laneFingering } from "./lane-fingering.js";
+
+import { toneMarkersForExport } from "./tone-marker-core.js";
+// Guitar Pro export and the alphaTab tablature view. Exports consume all enabled
+// tab layers, while preview builds a one-layer alphaTab score for the currently
+// selected layer. alphaTab draws the playback cursor and handles click-to-seek;
+// the app's own transport (song audio + lane synths) remains the sound engine.
+
+import { toneOf } from "./constants.js";
+import { audio, tabRenderEl, tabScrollEl, tabViewBackdropEl, tabViewCloseEl, tabWarnEl, tsDenInput } from "./dom.js";
+import { copyEffects } from "./note-effects.js";
+import { beatsPerBar, gridBpm, gridOffset, gridSubdiv } from "./grid-controls.js";
+import { exportResolution, timingSegments } from "./grid-read.js";
+import { shapeChord, shapeGroups } from "./shapes.js";
+import { onLiveSections, onLiveTiming, timingData, timingIdOf } from "./timing.js";
+
+import { editLanes } from "./lanes.js";
+import { exportSongName, metadataFromState, metadataPayload } from "./metadata.js";
+import { ensureTone, pauseTransport, playbackTime, playTransport, seekPlayback, transportPlaying } from "./playback.js";
+import { chooseExportFile, toast } from "./notify.js";
+import { jobRequest } from "./operation-progress.js";
+import { S } from "./store.js";
+import { scoreProjectionSignature } from "./guitar-pro-core.js";
+import { normalizedLaneFields } from "./marker-rails.js";
+import { assignAutoPhraseNames, sectionMarkersForExport } from "./section-marker-core.js";
+import { isTablatureLane, selectedTablatureLane } from "./layer-role.js";
+import { modernGpProjectionStatus, modernGpResult, projectedGpLaneScore } from "./guitar-pro-score.js";
+import { songTimeToTabMs, tabMsToSongTime } from "./util.js";
+import { representPickedOpenSlides } from "./voicing-core.js";
+
+// General-MIDI program for a lane's tone (the exported track's sound). A sound, so
+// it comes off the tone and not off the neck.
+function laneGm(lane) {
+  if (Number.isFinite(lane.gmProgram)) return Math.max(0, Math.min(127, Math.round(lane.gmProgram)));
+  return toneOf(lane).gm;
+}
+
+let tabApi = null;            // alphaTab instance (created lazily)
+const aborted = () => Object.assign(new Error("tablature generation cancelled"), { name: "AbortError" });
+
+// ---- the tablature window ----
+// It was a second MAIN VIEW, swapped in over the editor by a pill in the
+// toolbar. Both are gone: the tab is what you check the drawing against, so
+// taking the drawing away to show it meant losing your place in order to answer
+// a question about it. `setView` keeps its name and its two arguments because
+// every caller means the same thing by them — show me the tab, take it away.
+export const tabViewOn = () => !!tabViewBackdropEl && !tabViewBackdropEl.hidden;
+
+export function setView(view) {
+  if (!S.state) return;
+  const tab = view === "tab";
+  if (tab === tabViewOn()) return;
+  tabViewBackdropEl.hidden = !tab;
+  if (tab) { refreshTab(); tabLoop(); tabShowCursor(); }
+  else tabBuildController?.abort();
+  // The editor is never unmounted now, so there is no canvas to restore and no
+  // double rAF to wait for: the spectrogram was there the whole time, behind it.
+}
+
+// Re-render the tab if its view is showing (e.g. after a lane edit or undo).
+export function refreshTabIfOpen() {
+  if (tabViewOn()) refreshTab();
+}
+
+// Apply the explicit output role before arranging or voicing. Eye visibility
+// affects only the editor: a hidden tab track still exports, while a visible
+// reference layer never invokes the potentially expensive fingering pass.
+// One score has one tempo map, so the tab shows the layers that share the active
+// layer's timing; a layer with its own shows when it is the active one.
+function tabLanes() {
+  return editLanes().filter((lane) => isTablatureLane(lane) && lane.notes.length && onLiveTiming(lane));
+}
+
+// A track on another timing than the spec's (the live one) carries its own grid
+// and sections; the Rocksmith builder charts each arrangement on its own beat grid.
+function ownTimingFields(lane) {
+  const t = timingData(timingIdOf(lane));
+  return {
+    ...(onLiveSections(lane) ? {} : { sections: sectionMarkersForExport(t.sectionMarkers || []) }),
+    ...(onLiveTiming(lane) ? {} : { grid: { ...t.grid, tempoMap: (t.tempoMap || []).map((m) => ({ t: +m.t, bpm: +m.bpm, tsNum: +m.tsNum, tsDen: +m.tsDen, subdiv: +m.subdiv || t.grid.subdiv })) } }),
+  };
+}
+
+function buildSpecFromPrepared(prepared) {
+  const meta = metadataFromState(S.state);
+  return {
+    name: exportSongName(meta, S.state.name || S.state.filename || "tab"),
+    metadata: metadataPayload(meta),
+    sections: sectionMarkersForExport(S.state.sectionMarkers || []),
+    grid: {
+      bpm: gridBpm() || 120, offset: gridOffset(),
+      tsNum: beatsPerBar(), tsDen: parseInt(tsDenInput.value, 10) || 4,
+      subdiv: gridSubdiv(),
+      // Extra tempo/meter markers → the .gp5 gets per-bar time signatures + tempo changes.
+      tempoMap: (S.state.tempoMap || []).map((m) => ({ t: +m.t, bpm: +m.bpm, tsNum: +m.tsNum, tsDen: +m.tsDen, subdiv: +m.subdiv || gridSubdiv() })),
+    },
+    // Resolution is the finest grid required by the marker map, so on-grid notes
+    // in denser later segments never merge into the coarser start segment.
+    resolution: exportResolution(),
+    tracks: prepared.map(({ lane: l, exportNotes, voiced, seats, fingers }) => {
+      // The front-end is the source of truth for fingering: voice the lane here
+      // and ship string+fret per note so the export matches the preview exactly.
+      // string is 1-based GP order (string 1 = highest open), as the backend wants.
+      const tuning = laneTuning(l);
+      // Schema names go onto the export's own copies; the project is not touched.
+      const fields = normalizedLaneFields(l), timing = timingData(timingIdOf(l));
+      assignAutoPhraseNames(fields.phraseBoundaries, l.notes, timing.sectionMarkers, timingSegments(timing), S.state.duration);
+      // Arpeggio and handshape frames: the user's name, else the whole grip's chord (shapes.js).
+      const shapeNames = new Map([...shapeGroups(l.notes)].map(([id, notes]) => [id, shapeChord(notes)]));
+      return {
+        id: l.id,
+        name: l.name,
+        ...(l.handAnchorVersion === 1 ? { handAnchorVersion: 1 } : {}),
+        ...ownTimingFields(l),
+        ...fields,
+        toneMarkers: toneMarkersForExport(l.toneMarkers),
+        instrument: laneGm(l),
+        tuning,
+        // Frets below count from it; the .gp5 writer and Rocksmith both need it.
+        capo: Number(l.capo) || 0,
+        notes: representPickedOpenSlides(exportNotes.map((n) => {
+          const pos = voiced.get(n), hand = seats?.get(n), finger = fingers?.get(n);
+          return copyEffects(n, {
+            start: n.start, end: n.end, pitch: n.pitch,
+            string: pos ? pos.string + 1 : null, fret: pos ? pos.fret : null,
+            // The fret the index stands on, as the fretboard shows it (counted from the
+            // capo, like `fret`). Rocksmith's hand positions are exactly these.
+            ...(Number.isFinite(hand) ? { hand } : {}),
+            // The fretboard's finger on a fretted note (0 thumb, 1 index … 4 pinky).
+            ...(pos?.fret > 0 && finger >= 0 && finger <= 4 ? { finger } : {}),
+            ...(shapeNames.has(n.shapeId)
+              ? { shapeId: n.shapeId, shapeKind: n.shapeKind, shapeName: shapeNames.get(n.shapeId) } : {}),
+          });
+        }), (note) => note),
+      };
+    }),
+  };
+}
+
+// The synchronous twin of buildSpecForLanesAsync below was deleted with its
+// only caller: every export path is async, because voicing a lane runs in a
+// worker.
+// Exported for the Rocksmith export: it builds its spec from the same lanes
+// and voicing pass the built-in Guitar Pro export uses.
+export async function buildSpecForLanesAsync(lanes, signal) {
+  const prepared = await Promise.all(lanes.map(async (lane) => {
+    const { notes: exportNotes, voiced, seats, fingers } = await laneFingering(lane, signal);
+    return { lane, exportNotes, voiced, seats, fingers };
+  }));
+  if (signal?.aborted) throw aborted();
+  return buildSpecFromPrepared(prepared);
+}
+
+async function buildTabSpecAsync(signal) {
+  return buildSpecForLanesAsync(tabLanes(), signal);
+}
+
+// Load the alphaTab bundle on demand (the first time the tab view opens),
+// so its large script + music font stay off the initial page load.
+let alphaTabLoading = null;
+
+export function loadAlphaTab() {
+  if (window.alphaTab) return Promise.resolve();
+  if (alphaTabLoading) return alphaTabLoading;
+  alphaTabLoading = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "vendor/alphatab/alphaTab.min.js";
+    s.onload = () => resolve();
+    s.onerror = () => { alphaTabLoading = null; reject(new Error("Cannot load alphaTab")); };
+    document.head.appendChild(s);
+  });
+  return alphaTabLoading;
+}
+
+function ensureTabApi() {
+  if (tabApi || !window.alphaTab) return tabApi;
+  tabApi = new alphaTab.AlphaTabApi(tabRenderEl, {
+    core: { fontDirectory: "vendor/alphatab/font/", useWorkers: false, engine: "svg" },
+    // External-media player: alphaTab shows the cursor / handles click-to-seek and
+    // delegates the actual transport to us — no soundfont, no second audio engine.
+    // scrollElement must be an ANCESTOR of the render element (alphaTab's scroll
+    // target math is relative to it) — same element would compound scrollTop.
+    player: { playerMode: alphaTab.PlayerMode.EnabledExternalMedia, scrollElement: tabScrollEl },
+    display: { scale: 1.0, staveProfile: alphaTab.StaveProfile.Tab },
+    // The GP track also advertises a standard-notation staff. Automatic mode
+    // therefore hides rhythm on the tab even though this preview is tab-only.
+    notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars },
+  });
+  // One flat sync point at bar 0: our scores are constant-tempo, so alphaTab
+  // extends it into an identity media↔score time mapping. Without ANY sync
+  // points its external-media math is inconsistent at speed ≠ 1 (tick lookup
+  // multiplies by playbackSpeed, media time is never divided by it), which
+  // breaks the cursor as soon as playbackSpeed is set (see syncTabSpeed).
+  tabApi.scoreLoaded.on((score) => {
+    score.applyFlatSyncPoints([{ barIndex: 0, barOccurence: 0, barPosition: 0, millisecondOffset: 0 }]);
+    // Render every track of the score, not just the first.
+    tabApi.renderTracks(score.tracks);
+  });
+  // Surface load/render failures instead of leaving a silent blank panel.
+  tabApi.error.on((err) => {
+    tabLoadGuard = null;
+    const msg = (err && (err.message || (err.error && err.error.message))) || String(err);
+    tabWarnEl.textContent = "preview error: " + msg;
+    console.error("alphaTab error:", err);
+  });
+  // Bridge alphaTab's transport to the app's: score time 0 = grid offset in the
+  // song, and the master <audio> element is the clock (same one the synths follow).
+  // seekTo ignores "echo" seeks — alphaTab re-syncing the media to its own position
+  // inside a call WE made (pause/play/updatePosition). The app transport is the
+  // source of truth; only real user seeks (clicking a beat) may move it.
+  const handler = {
+    get backingTrackDuration() { return Math.max(0, ((audio.duration || S.state?.duration || 0) - gridOffset()) * tabTimeScale() * 1000); },
+    get playbackRate() { return audio.playbackRate || 1; },
+    set playbackRate(v) { audio.playbackRate = v; },
+    get masterVolume() { return 1; },
+    set masterVolume(_) { /* mixer volumes live in the app's own UI */ },
+    seekTo(ms) { if (!tabEcho && !tabLoadGuard) seekPlayback(tabMsToSongTime(ms, gridOffset(), tabTimeScale())); },
+    play() { if (!tabLoadGuard) ensureTone().then(() => playTransport()).catch(() => {}); },
+    pause() { if (!tabLoadGuard) pauseTransport(); },
+  };
+  const wire = () => {
+    const out = tabApi.player && tabApi.player.output;
+    if (out && "handler" in out) out.handler = handler;
+    syncTabSpeed();   // speed may have been set before the tab view opened
+    if (transportPlaying()) echo(() => tabApi.play());   // joined mid-playback
+  };
+  tabApi.playerReady.on(wire);
+  wire();
+  // postRenderFinished (bounds ready): fix rest-bar cursor anchors, park the cursor.
+  tabApi.postRenderFinished.on(() => {
+    anchorRestBars();
+    if (tabLoadGuard) tabLoadGuard.rendered = true;
+    settleTabLoad();
+    tabTick(); tabShowCursor();
+  });
+  // The score usually ends before the song does. Reporting a position at/past the
+  // score end trips alphaTab's "finished" handling, which pauses and rewinds OUR
+  // transport — so clamp what we report: the cursor parks on the last beat and the
+  // song plays on.
+  // endTime arrives divided by alphaTab's playbackSpeed; multiply it back so
+  // tabEndMs stays in score/media ms — the domain tabTick's clamp works in.
+  tabApi.midiLoaded.on((e) => {
+    tabEndMs = e.endTime * (tabApi.playbackSpeed || 1);
+    if (tabLoadGuard) tabLoadGuard.midi = true;
+    settleTabLoad();
+  });
+  return tabApi;
+}
+
+let tabEndMs = Infinity;   // score length in ms (from midiLoaded)
+
+// The .gp5 can only store an integer tempo, but the grid BPM may be fractional
+// (e.g. a detected 107.67). Score time runs at the rounded tempo, so scale real
+// seconds accordingly or the cursor drifts ~0.3% per bar across the song.
+const tabTimeScale = () => {
+  const b = gridBpm(); return b ? b / Math.round(b) : 1;
+};
+
+// alphaTab sweeps the beat cursor between beat glyphs (onNotesX). In an empty
+// bar the only glyph is the whole rest, drawn well inside the bar, so through
+// empty stretches the cursor runs rest-glyph → rest-glyph and visibly misses
+// the barlines. Re-anchor full-bar rests to their bar's left edge in the public
+// bounds lookup so the sweep runs barline → barline, which is time-exact.
+function anchorRestBars() {
+  const bl = tabApi && tabApi.renderer && tabApi.renderer.boundsLookup;
+  if (!bl) return;
+  for (const sys of bl.staffSystems || [])
+    for (const mb of sys.bars || [])
+      for (const bar of mb.bars || [])
+        for (const bb of bar.beats || [])
+          if (bb.beat && bb.beat.isFullBarRest) bb.onNotesX = bar.visualBounds.x;
+}
+
+let tabEcho = false;       // true while we call into alphaTab (see handler.seekTo)
+let tabLoadGuard = null;   // blocks alphaTab's asynchronous load/reset from seeking the real transport
+
+// Runs an alphaTab call with the echo guard set so our own change events are
+// ignored. Swallowing is the point: alphaTab throws from load/render on a score
+// it cannot handle, and the caller checks the return value instead.
+function echo(fn) { tabEcho = true; try { return fn(); } catch { return undefined; } finally { tabEcho = false; } }
+
+function settleTabLoad() {
+  const guard = tabLoadGuard;
+  if (!guard || guard.settling || !guard.rendered || !guard.midi) return;
+  guard.settling = true;
+  // alphaTab completes parts of load/reset on deferred callbacks. Keep the guard
+  // through two frames, repeatedly restore its cursor from the untouched audio
+  // clock, then allow genuine user click-to-seek events again.
+  tabTick();
+  requestAnimationFrame(() => {
+    if (tabLoadGuard !== guard) return;
+    tabTick();
+    requestAnimationFrame(() => {
+      if (tabLoadGuard !== guard) return;
+      tabTick(); tabShowCursor(); tabLoadGuard = null;
+    });
+  });
+}
+
+// alphaTab animates the beat cursor itself between our position pushes, scaling
+// the sweep by ITS playbackSpeed — left at 1× it outruns slowed-down audio and
+// overshoots up to a full beat ahead. Keep it told about the real media rate.
+// Only safe because every loaded score gets sync points (see scoreLoaded):
+// with playbackSpeed ≠ 1 and no sync points, alphaTab maps media time to the
+// wrong ticks. echo(): the setter rescales alphaTab's internal position,
+// which fires a seekTo back at our transport.
+function syncTabSpeed() {
+  if (!tabApi) return;
+  echo(() => { tabApi.playbackSpeed = audio.playbackRate || 1; });
+}
+
+// Scroll the cursor row into view. alphaTab only auto-scrolls during playback,
+// so opening the view (or a re-render) with the pin far down would show the top
+// of the score otherwise. Double rAF: the cursor is placed via alphaTab's own
+// deferred invoke, so wait a frame past it before asking where it is.
+function tabShowCursor() {
+  if (!tabApi) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try { if (tabViewOn()) tabApi.scrollToCursor(); } catch { /* no cursor yet */ }
+  }));
+}
+
+// Push the transport position into alphaTab (cursor + auto-scroll). Runs per
+// frame during playback via tabLoop; single pushes cover seeks and pauses.
+function tabTick() {
+  if (!tabViewOn() || !tabApi || !tabApi.player) return;
+  const out = tabApi.player.output;
+  if (!out || !out.updatePosition) return;
+  const ms = songTimeToTabMs(playbackTime(), gridOffset(), tabTimeScale());
+  echo(() => out.updatePosition(Math.max(0, Math.min(ms, tabEndMs - 1))));
+}
+
+function tabLoop() {
+  tabTick();
+  if (tabViewOn() && transportPlaying()) requestAnimationFrame(tabLoop);
+}
+
+let tabSpecJson = "";      // spec of the currently loaded score — unchanged spec ⇒ skip the reload
+let tabBuildController = null;
+
+async function refreshTab() {
+  tabBuildController?.abort();
+  const controller = new AbortController();
+  tabBuildController = controller;
+  const selected = editLanes().find((lane) => lane.active) || null;
+  const lane = selectedTablatureLane(editLanes());
+  if (!selected || !lane || !lane.notes?.length) {
+    if (!selected) tabWarnEl.textContent = "Select a note layer to preview its tablature.";
+    else if (!lane) tabWarnEl.textContent = `“${selected.name}” is not enabled as a tablature track.`;
+    else tabWarnEl.textContent = `“${lane.name}” has no tablature notes yet.`;
+    tabSpecJson = "";
+    if (tabApi) echo(() => tabApi.tex(""));
+    tabBuildController = null;
+    return;
+  }
+  try {
+    const timing = { bars: S.state.scoreBars || [], tempoMap: S.state.tempoMap || [],
+      grid: S.appliedGrid || S.state.baseGrid || {} };
+    const marker = `projected:${S.state.job}:${lane.id}:${scoreProjectionSignature([lane])}:${JSON.stringify(timing)}`;
+    if (marker === tabSpecJson && tabApi) return;
+    tabWarnEl.textContent = "";
+    document.getElementById("tabBusy").hidden = false;
+    await loadAlphaTab();
+    const score = await projectedGpLaneScore(alphaTab, lane, controller.signal);
+    if (controller.signal.aborted) return;
+    const api = ensureTabApi();
+    if (!api) throw new Error("Cannot load alphaTab");
+    tabLoadGuard = { rendered: false, midi: false, settling: false };
+    const ok = echo(() => api.load(score, score.tracks.map((track) => track.index)));
+    if (ok === false) throw new Error("alphaTab cannot load the selected layer");
+    tabSpecJson = marker;
+    const warnings = score.cwWarnings || [];
+    tabWarnEl.textContent = warnings.join(" · ");   // the dot says "warning"
+    tabWarnEl.classList.add("status-line--warn");
+  } catch (e) {
+    tabLoadGuard = null;
+    if (e?.name !== "AbortError") { tabWarnEl.textContent = e.message; tabWarnEl.classList.remove("status-line--warn"); }
+  } finally {
+    if (tabBuildController === controller) { tabBuildController = null; document.getElementById("tabBusy").hidden = true; }
+  }
+}
+
+// Build and download the .gp5 immediately, without opening the tab view.
+export async function exportTab() {
+  if (!S.state) return;
+  const name = (S.state.name || S.state.filename || "tab").replace(/[^A-Za-z0-9._ -]+/g, "_");
+  const target = await chooseExportFile(name + ".gp5");   // where to, before anything is built
+  if (!target) return;
+  // A job: fingering a long song takes a while, and until now
+  // nothing on screen said the export had started.
+  await jobRequest("Exporting Guitar Pro", name + ".gp5", async (panel) => {
+    panel.update({ stage: "Calculating fingerings", fraction: null });
+    const spec = await buildTabSpecAsync();
+    if (!spec.tracks.length) { toast("No tablature notes to export"); return; }
+    panel.update({ stage: "Writing the file", fraction: null });
+    const res = await fetch("/api/tab", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(spec),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "tab build failed");
+    const buf = await res.arrayBuffer();
+    // The warning header is advisory; a malformed one must not fail the export
+    // the user is already downloading.
+    let warns = []; try { warns = JSON.parse(res.headers.get("X-Tab-Warnings") || "[]"); } catch { /* advisory only */ }
+    await target.save(new Blob([buf], { type: "application/octet-stream" }));
+    toast(warns.length ? `Exported ${target.name} · ${warns.length} warning${warns.length === 1 ? "" : "s"}` : `Exported ${target.name}`,
+          2200, warns.length ? "warn" : "ok");
+  }).catch(() => { /* the panel's toast has said what failed */ });
+}
+
+// Modern GP7+ export starts from the selected source hierarchy and applies the
+// editor projection through the same alphaTab Score used by the app preview.
+export async function exportModernGp() {
+  if (!S.state) return;
+  const status = modernGpProjectionStatus();
+  if (!status.available || !status.exportable) { toast(status.reason, 4200); return; }
+  const name = exportSongName(metadataFromState(S.state), S.state.name || S.state.filename || "score");
+  const target = await chooseExportFile(name + ".gp");
+  if (!target) return;
+  await jobRequest("Exporting Guitar Pro", name + ".gp", async (panel) => {
+    panel.update({ stage: "Writing the file", fraction: null });
+    await loadAlphaTab();
+    const { bytes, warnings } = await modernGpResult(alphaTab);
+    await target.save(new Blob([bytes], { type: "application/octet-stream" }));
+    toast(warnings.length ? `Exported ${target.name} · ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : `Exported ${target.name}`,
+          2200, warnings.length ? "warn" : "ok");
+  }).catch(() => { /* the panel's toast has said what failed */ });
+}
+
+export function init_tablature() {
+  // ponytail: not awaited; a project is opened by hand, long after this localhost round trip.
+  loadCustomTunings();
+  tabViewCloseEl?.addEventListener("click", () => setView("spec"));
+  // Keep alphaTab's player state and cursor in step with the app transport. In
+  // external-media mode play()/pause() round-trip through our handler back to the
+  // same <audio> element, where they are no-ops — no feedback loop. The echo()
+  // wrapper stops alphaTab's internal re-sync from seeking our transport.
+  audio.addEventListener("play", () => { if (tabApi) echo(() => tabApi.play()); tabLoop(); });
+  audio.addEventListener("pause", () => { if (tabApi) echo(() => tabApi.pause()); tabTick(); });
+  audio.addEventListener("seeked", () => tabTick());
+  audio.addEventListener("ratechange", () => { syncTabSpeed(); tabTick(); });
+  window.addEventListener("cw-transport", (event) => {
+    if (event.detail === "play") { if (tabApi) echo(() => tabApi.play()); tabLoop(); }
+    else if (event.detail === "pause") { if (tabApi) echo(() => tabApi.pause()); tabTick(); }
+    else tabTick();
+  });
+}

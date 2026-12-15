@@ -1,0 +1,57 @@
+# Python and local development environments
+__pycache__/
+*.py[cod]
+.venv/
+.venv-cuda/
+venv/
+*.egg-info/
+.python-version
+.local-tools/
+
+# Local credentials and settings
+.env
+.env.*
+!.env.example
+!.env.sample
+.codex/
+.agents/
+.claude/
+tunings.json
+runtime.json
+update-channel.json
+.webview/
+.electron/
+.DS_Store
+
+# Build output and binaries staged for packaging
+dist/
+build/
+vendor/ffmpeg/
+
+# User audio, project bundles, transcriptions and generated analysis
+audio/
+stems/
+outputs/
+.runs/
+folders.json
+*.chart
+*.psarc
+*.gp
+*.gpx
+*.gp3
+*.gp4
+*.gp5
+
+# Model downloads and checkpoints
+models/*
+!models/README.md
+!models/htdemucs_6s.yaml
+.mt3_checkpoints/
+
+# JavaScript tooling and local screenshots
+node_modules/
+design-shots/
+
+# private working notes
+notes/
+presets/official.db

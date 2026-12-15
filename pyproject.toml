@@ -1,0 +1,135 @@
+[project]
+name = "rs-studio"
+version = "0.5.0-rc.10"
+description = "Transcription and charting tool for Rocksmith 2014"
+requires-python = ">=3.11,<3.13"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE", "web/fonts/*-LICENSE.txt"]
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "python-multipart>=0.0.9",
+    "mutagen>=1.48.1",
+    "librosa>=0.10",
+    "numpy>=1.26,<2",
+    "soundfile>=0.12",
+    "pillow>=12.3.0",
+    "demucs>=4.0",
+    "basic-pitch==0.4.0",
+    # ONNX is the only Basic Pitch backend used here. The uv configuration
+    # below excludes its unused platform-selected inference backends.
+    "onnxruntime>=1.20",
+    # Tested PyTorch stack; TorchAudio 2.11 supports newer PyTorch releases.
+    "torch==2.14.1",
+    "torchaudio==2.11.0",
+    "torchvision==0.29.1",
+    "torchcodec>=0.17.0,<0.18",
+    "pyyaml>=6.0.2",
+    "rotary-embedding-torch>=0.8.9",
+    "einops>=0.8.2",
+    "beartype>=0.22.9",
+    "pyguitarpro>=0.9",
+    # muscriptor (Kyutai & Mirelo, MIT code; gated CC BY-NC 4.0 weights):
+    # multi-instrument automatic music transcription. Users fetch the weights
+    # directly from Hugging Face and place them under models/muscriptor-large/.
+    "muscriptor>=0.3.0",
+    # beat_this (CPJKU, ISMIR 2024, MIT): beats and downbeats for the tempo map.
+    # Its other dependencies (einops, soxr, rotary-embedding-torch) are already
+    # here. The ~81 MB final0 checkpoint ships with the app (pipeline.py).
+    "beat-this>=1.1.0",
+    # beat_this's optional DBN beat postprocessor.
+    "madmom",
+    # AES for the CDLC container: the psarc archive and the SNG arrangements are
+    # both encrypted, and the format gives no unencrypted option. Imported
+    # lazily, inside the export path.
+    "cryptography>=50.0.0",
+]
+
+[project.scripts]
+rs-studio = "rs_studio.cli:main"
+
+[build-system]
+requires = ["setuptools>=83.0.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-dir]
+"" = "src"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# Rocksmith export: flat-model files, Wwise project templates, default tones.
+"rs_studio.rocksmith" = ["res/*"]
+
+# Build-time tooling for the installer the window brings (rs-installer.spec). Kept
+# in a dev group so it's tracked and survives `uv sync` (which exact-syncs and
+# would otherwise prune anything not declared here), without weighing down the
+# runtime dependency set.
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "playwright>=1.63.0",
+    "pyinstaller>=6.0",
+]
+# Which PyTorch build to install; exactly one of the two. `cpu` is the default
+# (see default-groups), `uv sync --no-group cpu --group cuda` installs NVIDIA
+# CUDA instead.
+cpu = ["torch==2.14.1", "torchaudio==2.11.0", "torchvision==0.29.1", "torchcodec>=0.17.0,<0.18"]
+cuda = ["torch==2.14.1", "torchaudio==2.11.0", "torchvision==0.29.1", "torchcodec>=0.17.0,<0.18"]
+# Linux Rocksmith export: the audio encoder, built from source on the user's
+# machine (needs Rust). Installed by default; `--no-group encoder` skips it.
+encoder = ["wwise-wem; sys_platform == 'linux'"]
+
+# Install this source checkout with uv; pip does not apply these exclusions.
+# basic-pitch 0.4.0 declares alternate inference backends as required packages
+# based on platform/Python version. RS Studio explicitly selects ONNX instead.
+[tool.uv]
+required-version = ">=0.11.0"
+# Minimum patched versions for indirect runtime dependencies.
+constraint-dependencies = [
+    "anyio>=4.14.2",
+    "fsspec>=2026.6.0",
+    "msgpack>=1.2.1",
+    "protobuf>=5.29.6",
+    "setuptools>=83.0.0",
+    "starlette>=1.3.1",
+    "urllib3>=2.8.0",
+]
+# resampy 0.4.3 replaces removed pkg_resources APIs. Basic Pitch 0.4.0
+# still declares an older upper bound; its ONNX inference works with 0.4.3.
+override-dependencies = ["resampy>=0.4.3"]
+# PyTorch 2.14 has no Intel macOS wheels and muscriptor caps torch<2.3 there.
+environments = ["sys_platform != 'darwin' or platform_machine != 'x86_64'"]
+exclude-dependencies = ["tensorflow", "tensorflow-macos", "tflite-runtime", "coremltools"]
+default-groups = ["dev", "cpu", "encoder"]
+conflicts = [[{ group = "cpu" }, { group = "cuda" }]]
+
+# PyPI ships CPU-only PyTorch for Windows but the CUDA build for Linux, so the
+# `cpu` group takes Linux wheels from PyTorch's own CPU index. TorchCodec is
+# built against one PyTorch flavour and has to follow it.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" }, { index = "pytorch-cuda", group = "cuda" }]
+torchaudio = [{ index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" }, { index = "pytorch-cuda", group = "cuda" }]
+torchvision = [{ index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" }, { index = "pytorch-cuda", group = "cuda" }]
+torchcodec = [{ index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" }, { index = "pytorch-cuda", group = "cuda" }]
+# No releases upstream; this is the commit RS Studio's Linux export was tested with.
+wwise-wem = { git = "https://github.com/rabbit-smith/wem", rev = "c757fe4d2354cbd4d66960179c7715d79b13bae0" }
+# PyPI's madmom release is incompatible with supported Python versions.
+# Windows/3.12 uses a prebuilt wheel (built from this commit without the
+# CC BY-NC-SA model files) so users need no C compiler; everything else builds from git.
+madmom = [
+    { path = "wheels/madmom-0.17.dev0-cp312-cp312-win_amd64.whl", marker = "sys_platform == 'win32' and python_version == '3.12'" },
+    { git = "https://github.com/CPJKU/madmom", rev = "27f032e8947204902c675e5e341a3faf5dc86dae", marker = "sys_platform != 'win32' or python_version != '3.12'" },
+]
+
+# The same CUDA build RS Studio Setup installs on Windows (tools/package-bootstrap.py).
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cuda"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true

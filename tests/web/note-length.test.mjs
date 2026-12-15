@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { NoteLengthMemory, lengthInBeats, endAfterBeats, hasFreeNoteLength, isIrregularNoteLength, nearestGridEnd } from '../../web/note-length.js';
+
+const grid = [{ t: 0, bpm: 120 }, { t: 4, bpm: 60 }];
+const memory = new NoteLengthMemory(), project = {}, anotherProject = {};
+assert.equal(memory.end(project, 1, grid), 1.5, 'initial length is a quarter note');
+memory.remember(project, { start: 1, end: 2 }, grid);
+assert.equal(memory.end(project, 2, grid), 3, 'a half note is reused');
+assert.equal(memory.end(project, 5, grid), 7, 'the rhythmic value survives a tempo change');
+memory.remember(project, { start: 2, end: 2.125 }, grid);
+assert.equal(memory.end(project, 3, grid), 3.125, 'shortening a note updates the next insertion');
+assert.equal(memory.end(anotherProject, 1, grid), 1.5, 'another project starts with the default');
+memory.remember(project, { start: 0, end: 0 }, grid);
+assert.equal(memory.end(project, 3, grid), 3.125, 'invalid durations do not overwrite the remembered value');
+assert.equal(lengthInBeats(3.5, 5, grid), 2, 'notes crossing a tempo marker count both tempos');
+assert.equal(endAfterBeats(3.5, 2, grid), 5, 'insertion crossing a tempo marker preserves beats');
+assert.equal(endAfterBeats(0, 1, []), .5, 'an unset tempo uses 120 BPM');
+const divisions = [{t: 0, bpm: 120, tsDen: 4, subdiv: 8}];
+const quarterStep = segment => 60 / segment.bpm / (segment.subdiv || 1);
+assert.equal(nearestGridEnd(1, 1.137, divisions, quarterStep), 1.125, 'returning to normal snaps the end to the nearest grid line');
+assert.equal(nearestGridEnd(1, 1.01, divisions, quarterStep), 1.0625, 'a tiny precise note becomes the nearest positive grid length');
+assert.equal(nearestGridEnd(3.9, 4.1, grid, quarterStep), 4, 'a tempo boundary is a valid nearest end');
+assert.equal(nearestGridEnd(1, 1.1, [], quarterStep), null, 'without a grid there is no normal grid length to restore');
+assert.equal(isIrregularNoteLength({start: 1.031, end: 1.156}, divisions), false, 'free position alone is not a free duration');
+assert.equal(isIrregularNoteLength({start: 1, end: 1.137}, divisions), true);
+assert.equal(isIrregularNoteLength({start: 1, end: 1.125000001}, divisions), false, 'floating point noise has no marker');
+assert.equal(isIrregularNoteLength({start: 1, end: 1.137}, []), false, 'without a grid there is no grid-length distinction');
+assert.equal(isIrregularNoteLength({start: 1.1875, end: 1.23}, [...divisions, {t: 1.23, bpm: 60, subdiv: 8}]), true, 'a truncated boundary cell is marked');
+console.log('note length: remembered rhythm, tempo changes and project isolation passed');
+assert.equal(isIrregularNoteLength({start: 1, end: 1.0625}, [{t: 0, bpm: 120, tsNum: 4, tsDen: 4, subdiv: 4}]), false, 'visible 32nd lengths are regular even on an authored 16th grid');
+assert.equal(isIrregularNoteLength({start: 1, end: 1 + .5 / 3}, [{t: 0, bpm: 120, tsNum: 4, tsDen: 4, subdiv: 3}]), false, 'authored triplet lengths also remain regular');
+
+assert.equal(hasFreeNoteLength({start: 1, end: 1.137}), false, 'irregular durations do not automatically become precise');
+assert.equal(hasFreeNoteLength({start: 1, end: 1.125, preciseLength: true}), true, 'explicit precise mode survives a regular duration');
+assert.equal(hasFreeNoteLength(JSON.parse(JSON.stringify({start: 1, end: 1.125, preciseLength: true}))), true, 'precise mode survives saving');
