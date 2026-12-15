@@ -686,6 +686,11 @@ class EndToEndTests(unittest.TestCase):
                 self.skipTest("no audio converter (Wwise) on this machine: the Rocksmith package was not built")
         self.file_menu("#menuExportRocksmith")
         expect(page.locator(".rs-arr-row .rs-arr-notes")).to_have_text(re.compile(r"[1-9]\d* notes"))
+        # Detected notes keep their raw timing, off the grid: export waits until that is ignored.
+        ignore = page.locator(".rs-arr-row input[aria-label^='Ignore ']")
+        ignore.first.wait_for()
+        for box in ignore.all():
+            box.check()
         page.check("#rsPsarcOnly")
         with self.expect_export(300000) as download:
             page.click("#rsExportGo")
@@ -716,8 +721,11 @@ class EndToEndTests(unittest.TestCase):
             lead = ET.fromstring(archive.read("arr_lead_RS2.xml"))
         self.assertEqual(project["Arrangements"][0]["Fields"][0]["XML"], "arr_lead_RS2.xml")
         # Every note is in some level: a phrase with fewer levels keeps its notes below the top one.
-        times = {n.get("time") for level in lead.find("levels") for n in level.find("notes")}
-        self.assertEqual(len(times), len(expected))
+        played = {(n.get("time"), n.get("string")) for level in lead.find("levels") for n in level.find("notes")}
+        played |= {(c.get("time"), n.get("string")) for level in lead.find("levels")
+                   for c in level.find("chords") for n in c.findall("chordNote")}
+        layer = int(re.search(r"(\d+) notes", page.locator("#lanes").inner_text())[1])
+        self.assertEqual(len(played), layer)
         self.file_menu("#menuExportRocksmith")
         expect(page.locator("#rsPsarcOnly")).not_to_be_checked()
         page.click("#rsExportClose")

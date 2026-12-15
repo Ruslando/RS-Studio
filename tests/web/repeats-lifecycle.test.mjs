@@ -69,6 +69,7 @@ try {
   globalThis.fetch = async (_url, options) => { payload = JSON.parse(options.body); return { ok: true }; };
   const project = await mockImport(new URL('../../web/project.js', import.meta.url), {
     './icons.js': { icon: () => '' },
+    './escape-stack.js': { ESC_DEPTH: {}, registerEscapeLayer: noop },
     './store.js': { S }, './constants.js': { instrKey: () => 'bass', INSTRUMENTS: { bass: { tuning: 'standard' } } },
     './split-view.js': { savedSplitView: () => ({ open: true, review: { lane: lane.id, group: 'repeat_1' } }) },
     './project-view.js': { beginProjectView: noop, currentView: () => ({}), initProjectView: noop,

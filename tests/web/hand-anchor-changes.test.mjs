@@ -46,11 +46,15 @@ const extended = voiceNotesFingered([longReach], tuning, Infinity, {
 });
 assert.equal(extended.seats.get(longReach), 1, 'a reach beyond six frets preserves the chosen hand');
 assert.equal(extended.handConflicts.size, 0, 'long reaches are no longer rejected by the six-fret policy');
-notes[0].finger = 1;
+notes[0].finger = 4;
 const typed = solve(changed);
 assert.equal(typed.seats.get(notes[0]), 4);
-assert.equal(typed.fingers.get(notes[0]), 1);
+assert.equal(typed.fingers.get(notes[0]), 4);
 assert.ok(typed.handConflicts.has(notes[0]), 'an explicit incompatible finger is reported');
+notes[0].finger = 1;
+const indexed = solve(changed);
+assert.deepEqual(notes.map(n => indexed.seats.get(n)), [5, 5, 5], 'a placed index finger moves the hand until the next change');
+assert.equal(indexed.handConflicts.size, 0);
 delete notes[0].finger;
 const open = { id: 'open', start: .77, end: 1.2, pitch: 64, pos: { string: 0, fret: 0 } };
 const openFound = voiceNotesFingered([notes[0], open, notes[2]], tuning, Infinity, { holds: changed, anchorChanges: true });

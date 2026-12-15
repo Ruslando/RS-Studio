@@ -416,6 +416,11 @@ class ElectronShellTests(unittest.TestCase):
         page.wait_for_function("() => /[1-9]\\d* notes/.test(document.querySelector('#lanes')?.textContent || '')", timeout=180000)
         page.click("#fileMenuBtn")
         page.click("#menuExportRocksmith")
+        # Detected notes keep their raw timing, off the grid: export waits until that is ignored.
+        ignore = page.locator(".rs-arr-row input[aria-label^='Ignore ']")
+        ignore.first.wait_for()
+        for box in ignore.all():
+            box.check()
         page.check("#rsPsarcOnly")
         page.check("#rsMac")
         page.click("#rsExportGo")
