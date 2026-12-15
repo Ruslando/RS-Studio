@@ -1862,7 +1862,7 @@ wheels = [
 
 [[package]]
 name = "rs-studio"
-version = "0.5.0rc10"
+version = "1.0.0-alpha"
 source = { editable = "." }
 default-groups = ["cpu", "dev", "encoder"]
 dependencies = [
