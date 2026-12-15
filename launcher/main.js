@@ -404,7 +404,7 @@ async function updateApp() {
         "--runtime", running.runtime], { onProgress: (m) => report(m.progress, m.done, m.total) }));
     }
     // The app's update counts without the window's.
-    await updateLauncher(report).catch((error) => console.error("Launcher update failed:", error.message));
+    await updateLauncher(offer.manifest_url, report).catch((error) => console.error("Launcher update failed:", error.message));
     setUpdate({ state: "ready", version: offer.version });
   } catch (error) {
     setUpdate({ state: "failed", message: error.message });
@@ -788,16 +788,15 @@ function createWindow() {
   });
 }
 
-// The launcher updates itself from the GitHub releases (electron-updater), as part of
-// "Update now" (updateApp): installed by the restart, else when RS Studio quits. The
-// installation's update channel decides whether pre-releases count.
+// The launcher updates itself (electron-updater) as part of "Update now" (updateApp), from
+// the release the app's update came from: latest.yml sits beside its manifest. Installed by
+// the restart, else when RS Studio quits. electron-updater's own GitHub lookup is not used:
+// it matches pre-release names, so an "rc" window never took an "alpha" release.
 let launcherUpdate = null;   // the updater, once it has a downloaded launcher
-async function updateLauncher(report) {
+async function updateLauncher(manifestUrl, report) {
   if (!packaged) return;
-  let channel = "stable";
-  try { channel = JSON.parse(fs.readFileSync(path.join(installRoot, "bootstrap-release.json"), "utf8")).channel || channel; } catch { /* not installed yet */ }
   const { autoUpdater } = require("electron-updater");
-  autoUpdater.allowPrerelease = channel === "preview";
+  autoUpdater.setFeedURL({ provider: "generic", url: new URL(".", manifestUrl).href });
   autoUpdater.removeAllListeners("download-progress").on("download-progress", (p) => report("Downloading", p.transferred, p.total));
   const found = await autoUpdater.checkForUpdates();
   if (!found?.downloadPromise) return;   // no newer launcher

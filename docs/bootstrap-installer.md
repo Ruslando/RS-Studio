@@ -118,9 +118,9 @@ the new version; once it is up, it becomes the default and the old version is
 removed. If it ends before that, the version before it starts instead, and the
 failed one is not tried again (update-failed.json).
 
-**The window** updates itself with electron-updater from the GitHub releases
-(`latest.yml`) in the same **Update now**, and its installer runs at the
-restart.
+**The window** updates itself with electron-updater in the same **Update now**,
+from the release the app's update came from (`latest.yml` beside its manifest),
+and its installer runs at the restart.
 
 On the start page the app checks the signed manifest once per start and through
 **Check for updates** (rs_studio/updates.py, GET /api/update); a newer version
@@ -132,10 +132,9 @@ and then restarts RS Studio, after the usual question about unsaved work.
 saved in the installation's bootstrap-release.json (only the channel: the trust
 key comes with the window). Stable follows GitHub's latest non-prerelease.
 Preview chooses the highest version with a manifest among the most recent 100
-public releases, including regular releases that supersede test builds; for
-the window itself, pre-releases count. Drafts and releases without a manifest
-are ignored. Switching to Stable from a newer preview keeps the preview until
-Stable is newer.
+public releases, including regular releases that supersede test builds. Drafts
+and releases without a manifest are ignored. Switching to Stable from a newer
+preview keeps the preview until Stable is newer.
 
 ## The installer's command line
 
