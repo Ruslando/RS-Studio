@@ -127,3 +127,27 @@ assert.deepEqual(slideHandChanges([slideIn], new Map([[slideIn, 6]]),
   assert.equal(found.fingers.get(notes[7]), 1, 'the index is on the G9\'s 9th fret');
   assert.equal(notes.some(n => found.handConflicts.has(n)), false);
 }
+
+// The hand never shifts in a legato run: it moves on the picked note for the whole
+// run (DLC Builder's I33), for a pull-off below the hand and a hammer-on past it.
+{
+  const { handAnchorsInForce, chordColumns, handProfileForTuning } = await import('../../web/voicing-core.js');
+  const tuning = [64, 59, 55, 50, 45, 40];
+  const at = (id, t, f, hammer) => ({ id, start: t, end: t + 1, pitch: tuning[2] + f, pos: { string: 2, fret: f }, ...(hammer ? { fx: { hammer } } : {}) });
+  const changes = (notes, fret) => handAnchorsInForce(chordColumns(notes), [{ id: 'h', t: 0, fret }], undefined, handProfileForTuning(tuning))
+    .filter(h => h.implicit).map(h => [h.id, h.fret]);
+  assert.deepEqual(changes([at('a', 0, 7), at('b', 1, 9, 'origin'), at('c', 2, 5, 'dest')], 7), [['grip_b', 5]], 'pull-off: the hand moves on the 9');
+  assert.deepEqual(changes([at('a', 0, 2), at('b', 1, 5, 'origin'), at('c', 2, 7, 'dest')], 2), [['grip_b', 4]], 'hammer-on: the hand moves on the 5');
+  assert.deepEqual(changes([at('a', 0, 2), at('b', 1, 5, 'origin'), at('c', 2, 7, 'both'), at('d', 3, 9, 'dest')], 2), [['grip_b', 5]], 'a longer run is one hand');
+
+  // The planner placing a run itself shifts before it, not inside it.
+  const { voiceNotesFingered } = await import('../../web/voicing-core.js');
+  for (const [o, d] of [[9, 5], [12, 8]]) {
+    const pin = (id, f, start) => ({ id, start, end: start + .1, pitch: tuning[2] + f, pos: { string: 2, fret: f } });
+    const notes = [pin('a', o, 0), pin('b', o + 1, .1), pin('c', o, .2),
+      { id: 'o', start: .3, end: .4, pitch: tuning[2] + o, fx: { hammer: 'origin' } },
+      { id: 'd', start: .4, end: .5, pitch: tuning[2] + d, fx: { hammer: 'dest' } }, pin('e', d, .6)];
+    const found = voiceNotesFingered(notes, tuning, Infinity, {});
+    assert.equal(found.seats.get(notes[3]), found.seats.get(notes[4]), `no shift inside the ${o} -> ${d} pull-off`);
+  }
+}

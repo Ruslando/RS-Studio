@@ -2006,29 +2006,43 @@ function indexFret(column, posOf) {
   return frets.length ? Math.min(...frets) : null;
 }
 
-// THE HAND A PLACED COLUMN NEEDS, when the hand at `fret` cannot play it: a chord
-// moves the hand to its own index, a single note just far enough for the pinky
+// A single note a hammer-on or pull-off lands on (note-effects.js fxOn).
+const landedOn = (column) => column.notes.length === 1 && !!column.notes[0].fx?.hammer && column.notes[0].fx.hammer !== "origin";
+
+// A LEGATO RUN IS ONE HAND: the hand cannot shift while a finger hammers or pulls
+// (DLC Builder's I33), so the run, the column and the notes landed on after it, is
+// fitted on its picked note.
+// ponytail: only single notes join a run; a hammered chord is fitted on its own.
+function legatoRun(columns, i) {
+  let j = i + 1;
+  while (j < columns.length && landedOn(columns[j])) j++;
+  return columns.slice(i, j);
+}
+
+// THE HAND A PLACED RUN NEEDS, when the hand at `fret` cannot play it: a chord
+// moves the hand to its own index, single notes just far enough for the pinky
 // (or the index, going down). Null when it fits (the window plus the one-fret
 // stretch, as planShifts allows) or is not placed yet. Muted notes hold nothing.
-function handToFit(column, fret, posOf, profile) {
+function handToFit(run, fret, posOf, profile) {
   const shape = new Map();
-  for (const n of column.notes) {
+  for (const n of run.flatMap(c => c.notes)) {
     const pos = posOf(n);
     if (!pos) return null;
     if (!n.fx?.dead) shape.set(n, pos);
   }
-  const fretted = [...shape.values()].filter(p => p.fret > 0);
-  if (!fretted.length) return null;
-  if (fretted.length === 1) {
-    const f = fretted[0].fret;
-    return f < fret ? f : f > fret + SPAN ? f - SPAN + 1 : null;
+  const frets = [...shape.values()].map(p => p.fret).filter(f => f > 0);
+  if (!frets.length) return null;
+  if (run.length > 1 || frets.length === 1) {
+    const lo = Math.min(...frets), hi = Math.max(...frets);
+    return lo < fret ? lo : hi > fret + SPAN ? Math.min(lo, hi - SPAN + 1) : null;
   }
   const hand = handForShape(shape, fret, profile, new Map(), true);
   return hand.playable && hand.seat != null && hand.seat !== fret ? hand.seat : null;
 }
 
 // `profile` given, a placed column the hand in force cannot play moves the hand to it
-// (handToFit), over a saved change at the same column, like a placed index finger.
+// (handToFit), over a saved change at the same column, like a placed index finger;
+// in a legato run, on the run's picked note.
 export function handAnchorsInForce(columns, holds = [], posOf = (n) => n.pos, profile = null) {
   const ordered = (Array.isArray(holds) ? holds : []).filter(h => Number.isFinite(Number(h?.t)))
     .sort((a, b) => Number(a.t) - Number(b.t));
@@ -2050,7 +2064,8 @@ export function handAnchorsInForce(columns, holds = [], posOf = (n) => n.pos, pr
         // The rail's id for this landing (slideOutHandChanges), so a conflict flags it.
         out.push({ id: `slide_${slid.id || slid.start}_to`, t: column.t0, fret, implicit: true });
       }
-      const moved = profile && fret != null ? handToFit(column, fret, posOf, profile) : null;
+      const moved = profile && fret != null && !(i && landedOn(column))
+        ? handToFit(legatoRun(columns, i), fret, posOf, profile) : null;
       if (moved != null) {
         fret = moved;
         out.push({ id: `grip_${column.notes[0].id || column.t0}`, t: column.t0, fret, implicit: true });
@@ -2265,13 +2280,17 @@ function placeInHand(tuning, c, g, span, maxFret) {
   return best;
 }
 
-// A slide or hammer-on leaving a lone note continues on the same string.
-function linkCost(prev, c, a, b, tuning) {
+// A slide or hammer-on leaving a lone note continues on the same string, and a
+// hammer-on or pull-off with the hand where it is: it cannot shift while a finger
+// hammers or pulls (DLC Builder's I33), except onto an open string.
+function linkCost(prev, c, a, b, tuning, shifted = false) {
   if (prev.pitches.length !== 1 || c.pitches.length !== 1) return 0;
   const rule = prev.rules?.[0];
   if (!rule?.link) return 0;
   if (a.strings[0] !== b.strings[0]) return BROKEN_LINK;
-  return rule.link === "fretted" && b.strings[0] >= 0 && c.pitches[0] - tuning[b.strings[0]] === 0 ? BROKEN_LINK : 0;
+  const fret = b.strings[0] >= 0 ? c.pitches[0] - tuning[b.strings[0]] : null;
+  if (rule.link === "fretted" && fret === 0) return BROKEN_LINK;
+  return shifted && !rule.slide && fret > 0 ? BROKEN_LINK : 0;
 }
 
 function planShifts(tuning, cols, span, seats, maxFret, price) {
@@ -2290,7 +2309,7 @@ function planShifts(tuning, cols, span, seats, maxFret, price) {
     return p.cost + (a != null && frets[gi] !== a ? LEAVE_ANCHOR : 0);
   };
   const step = (i, hi, gi) => (hi === gi ? 0 : SHIFT * shiftEase(cols[i - 1], cols[i], at[i - 1][hi].strings, tuning)
-    + TIE_MOVE * Math.abs(frets[hi] - frets[gi])) + linkCost(cols[i - 1], cols[i], at[i - 1][hi], at[i][gi], tuning);
+    + TIE_MOVE * Math.abs(frets[hi] - frets[gi])) + linkCost(cols[i - 1], cols[i], at[i - 1][hi], at[i][gi], tuning, hi !== gi);
   // A hand change reaches forward only: columns before it are planned without it, but
   // still seeing the notes after it. A hand change is in force from its column on.
   const starts = [0];
