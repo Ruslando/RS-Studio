@@ -18,12 +18,12 @@ export const ISSUE_TEXT = {
   outOfRange: ["Note is outside the fret range", "Change the pitch, tuning or fret range."],
   offGrid: ["Note does not fit the grid", "Move the note to the grid, or change the grid."],
   stack: ["Notes with the same pitch overlap", "Remove the overlap, or use different strings."],
-  bendStack: ["Rocksmith: Bend points have the same time", "Only the first point is kept."],
+  bendStack: ["Rocksmith: Bend points have the same time", "The export keeps only the first point."],
   // Positions stay where they are set, so a technique or a shape that no longer fits
   // them is said here; the help names what does not fit.
   position: ["Position does not fit the technique", "Recalculate the position, or set it on the fretboard."],
   shapeGrip: ["Shape notes are not one grip", "Recalculate the positions."],
-  handStretch: ["Hand position exceeds 4-fret soft limit", "This note is outside the 4-fret hand range."],
+  handStretch: ["Note is outside the 4-fret hand range", "The hand must stretch to play this note."],
 };
 const because = (text, fault) => `${fault}. ${text[1]}`;
 
@@ -36,34 +36,32 @@ const GP_ONLY_TEXT = {
   leftTap: ["Rocksmith: Left-hand tap not supported", "Use Tapping."],
   ornament: ["Rocksmith: Ornament not supported", "Select an ornament."],
   barVibrato: ["Rocksmith: Whammy vibrato not supported", "Use Vibrato."],
-  golpe: ["Rocksmith: Golpe not supported", "Only in Guitar Pro."],
-  rasgueado: ["Rocksmith: Rasgueado not supported", "Only in Guitar Pro."],
+  golpe: ["Rocksmith: Golpe not supported", "Only the Guitar Pro export keeps it."],
+  rasgueado: ["Rocksmith: Rasgueado not supported", "Only the Guitar Pro export keeps it."],
   deadSlapped: ["Rocksmith: Dead slap not supported", "Use Slapping and Dead note."],
 };
 
 // Editor effects the Rocksmith chart leaves out, having nothing to show them with
 // (rocksmith/chart.py). A whammy, a trill and a grace note it imitates instead.
 const DROPPED_TEXT = {
-  ghost: ["Rocksmith: Ghost note not supported", "Rocksmith cannot show the quiet dynamics of this note."],
   staccato: ["Rocksmith: Staccato not supported", "Shorten the note."],
   letRing: ["Rocksmith: Let ring not supported", "Extend the note."],
-  strum: ["Rocksmith: Strum direction not supported", "Direction is not shown."],
 };
 
 const droppedEffects = (n) => [
   ...["staccato", "letRing"].filter((key) => n.fx?.[key])];
 
 const ADAPTED_TEXT = {
-  pickSlide: ["Rocksmith: Pick slide not supported", "Exported as a muted slide."],
-  ghost: ["Rocksmith: Ghost note not supported", "Shown, but not scored."],
-  trill: ["Rocksmith: Trill not supported", "Exported as hammer-ons and pull-offs."],
-  grace: ["Rocksmith: Grace note not supported", "Exported as a short note with a hammer-on."],
+  pickSlide: ["Rocksmith: Pick slide not supported", "The export uses a muted slide."],
+  ghost: ["Rocksmith: Ghost note not supported", "Rocksmith shows it, but does not score it."],
+  trill: ["Rocksmith: Trill not supported", "The export uses hammer-ons and pull-offs."],
+  grace: ["Rocksmith: Grace note not supported", "The export uses a short note with a hammer-on."],
   whammy: ["Rocksmith: Whammy not supported", "A dive becomes a short note. A dip becomes vibrato."],
-  ornament: ["Rocksmith: Ornament not supported", "Exported as hammer-ons and pull-offs."],
-  artificial: ["Rocksmith: Artificial harmonic not supported", "Exported as pinch harmonic."],
+  ornament: ["Rocksmith: Ornament not supported", "The export uses hammer-ons and pull-offs."],
+  artificial: ["Rocksmith: Artificial harmonic not supported", "The export uses a pinch harmonic."],
 };
 
-const BEAT_TECHNIQUES = new Set(["barVibrato", "golpe", "rasgueado", "deadSlapped", "strum"]);
+const BEAT_TECHNIQUES = new Set(["barVibrato", "golpe", "rasgueado", "deadSlapped"]);
 // Only in Guitar Pro, with nothing in the editor to use instead: said, not asked about.
 const GP_ONLY_NOTES = new Set(["golpe", "rasgueado"]);
 

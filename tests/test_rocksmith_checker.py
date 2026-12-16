@@ -539,7 +539,7 @@ class StableIssueIds(unittest.TestCase):
                 self.assertAlmostEqual(snapped[0]["time"], 4.15)
                 self.assertAlmostEqual(snapped[1]["time"], 8.25)
                 self.assertEqual([i["target"] for i in snapped], ["marker:verse-a", "marker:verse-b"])
-                self.assertIn("Moved to the nearest bar start", snapped[0]["help"])
+                self.assertIn("moves it to the nearest bar start", snapped[0]["help"])
                 # A layer's own timing and sections take precedence over the song's.
                 spec["tracks"][0]["sections"] = [
                     {"id": "own-verse", "t": 6.2, "text": "Verse", "sectionType": "verse"},
