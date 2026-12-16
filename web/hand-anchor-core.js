@@ -56,9 +56,9 @@ export function slideHandChanges(notes, seats, voiced = new Map(), eighthAt = ()
 }
 
 // A slide that leaves its note (slide-out, shift or legato slide) takes the hand
-// from the note's hand at its start to where the slide lands, at the note's end.
-// The landing is marked `ends`: the rail draws it ending there, pointing left, so
-// the next note's own hand can start right after it.
+// to where the slide lands, at the note's end. Its start is the hand already in
+// force, so it gets no flag. The landing is marked `ends`: the rail draws it ending
+// there, pointing left, so the next note's own hand can start right after it.
 export function slideOutHandChanges(notes, seats, voiced = new Map()) {
   const columns = chordColumns(notes), events = [];
   columns.forEach((column, i) => {
@@ -68,10 +68,22 @@ export function slideOutHandChanges(notes, seats, voiced = new Map()) {
     const land = slideLanding(note, columns[i + 1], seat, n => voiced.get(n) || n.pos);
     if (land == null) return;
     const id = note.id || note.start;
-    events.push({ id: `slide_${id}_from`, t: note.start, fret: seat },
-      { id: `slide_${id}_to`, t: note.end, fret: land, ends: true });
+    events.push({ id: `slide_${id}_to`, t: note.end, fret: land, ends: true });
   });
   return events;
+}
+
+// THE RAIL'S DERIVED FLAGS: slide travel, plus every implicit anchor the solver
+// obeys (a typed index finger, a grip the hand cannot play), so the rail shows the
+// hand the fretboard shows. `found` is a solved lane (applyHandAnchors).
+export function derivedHandChanges(found, eighthAt = () => .25) {
+  // Every slide shows where the hand starts and where it lands, the landing at the end of its note.
+  const noteEnd = new Map(found.notes.map(n => [`slide_${n.id || n.start}_end`, n.end]));
+  const slides = slideHandChanges(found.notes, found.seats, found.voiced, eighthAt)
+    .map(e => (noteEnd.has(e.id) ? { ...e, t: noteEnd.get(e.id) } : e))
+    .concat(slideOutHandChanges(found.notes, found.seats, found.voiced));
+  const ids = new Set(slides.map(e => e.id));
+  return slides.concat((found.handAnchors || []).filter(h => h.implicit && !ids.has(h.id)));
 }
 
 // Only where the hand moves: { t, fret } at the first note on a new seat. Notes

@@ -15,7 +15,10 @@ export function nearestHandStart(notes, time) {
   return starts.reduce((best, t) => best == null || Math.abs(t - time) < Math.abs(best - time) ? t : best, null);
 }
 
-export function normalizeHandAnchors(notes, holds = [], initial = null) {
+// `moves`: where the engine itself moves the hand (engineHandMoves). The hand is one
+// value at a time: a saved change where the engine moves the hand takes the engine's
+// value, and the engine's move counts as the hand in force for the changes after it.
+export function normalizeHandAnchors(notes, holds = [], initial = null, moves = null) {
   const columns = chordColumns(notes), starts = columns.map(c => c.t0);
   if (!starts.length) return [];
   const ordered = (Array.isArray(holds) ? holds : []).filter(h => h && typeof h === 'object')
@@ -38,14 +41,15 @@ export function normalizeHandAnchors(notes, holds = [], initial = null) {
   const out = [], ids = new Set();
   let fret = null, landing = null, slid = false;
   columns.forEach((column, i) => {
-    const hold = byTime.get(column.t0), inForce = landing ?? fret;
+    const hold = byTime.get(column.t0), inForce = landing ?? fret, move = moves?.get(column.t0);
     fret = inForce;
+    if (hold && move != null) hold.fret = move;
     if (hold && (slid || hold.fret !== inForce)) {
       const base = String(hold.id);
       let id = base, suffix = 1;
       while (ids.has(id)) id = `${base}_${suffix++}`;
       hold.id = id; ids.add(id); out.push(hold); fret = hold.fret; slid = false;
-    }
+    } else if (move != null) { fret = move; slid = false; }
     const single = column.notes.length === 1 ? column.notes[0] : null;
     landing = single && fret != null ? slideLanding(single, columns[i + 1], fret, n => n.pos) : null;
     if (landing != null || (single?.slide && (!single.pos || columns[i + 1]?.notes.some(n => !n.pos)))) slid = true;
@@ -71,6 +75,11 @@ export function initialHandAnchors(notes, seats, existing = []) {
   });
   return normalizeHandAnchors(notes, changes);
 }
+
+// The engine's own hand moves in `inForce` (handAnchorsInForce): a typed index finger
+// or a grip the hand cannot play. Slide landings are normalizeHandAnchors' own.
+export const engineHandMoves = (inForce = []) =>
+  new Map(inForce.filter(h => h.implicit && !String(h.id).startsWith('slide_')).map(h => [h.t, h.fret]));
 
 export function changedHandAnchor(notes, holds, time, fret, id) {
   const current = normalizeHandAnchors(notes, holds);

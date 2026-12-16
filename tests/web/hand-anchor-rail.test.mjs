@@ -151,3 +151,47 @@ assert.deepEqual(slideHandChanges([slideIn], new Map([[slideIn, 6]]),
     assert.equal(found.seats.get(notes[3]), found.seats.get(notes[4]), `no shift inside the ${o} -> ${d} pull-off`);
   }
 }
+
+// The rail and the fretboard agree: every anchor the solver obeys is a flag on the
+// rail, saved or derived. A typed index finger and a grip the hand cannot play
+// move the hand with no saved change, so they are derived flags.
+{
+  const { applyHandAnchors } = await import('../../web/voicing-core.js');
+  const { derivedHandChanges } = await import('../../web/hand-anchor-core.js');
+  const tuning = [64, 59, 55, 50, 45, 40];
+  const at = (id, t, s, f) => ({ id, start: t, end: t + 1, pitch: tuning[s] + f, pos: { string: s, fret: f } });
+  const notes = [
+    at('a', 0, 4, 2),
+    { ...at('b', 1, 3, 5), finger: 1 },                                         // typed index: hand to 5
+    at('g', 2, 4, 10), at('h', 2, 3, 9), at('i', 2, 2, 10), at('j', 2, 1, 10), // G9 at 9: hand to 9
+  ];
+  const holds = [{ id: 'h0', t: 0, fret: 2 }];
+  const found = applyHandAnchors(notes, { notes, voiced: new Map(notes.map(n => [n, n.pos])), fingers: new Map(), seats: new Map() }, tuning, holds);
+  const rail = new Set([...holds, ...derivedHandChanges(found)].map(h => h.id));
+  assert.deepEqual(found.handAnchors.map(h => [h.id, h.fret]), [['h0', 2], ['finger_b', 5], ['grip_g', 9]]);
+  assert.deepEqual(found.handAnchors.filter(h => !rail.has(h.id)), [], 'the rail shows every hand the fretboard shows');
+}
+
+// THE HAND IS ONE VALUE AT A TIME. A saved change where the engine moves the hand
+// takes the engine's value; one that repeats the hand before it goes. The hand
+// stays the same, and no two flags say the same thing.
+{
+  const { applyHandAnchors } = await import('../../web/voicing-core.js');
+  const { normalizeHandAnchors, engineHandMoves } = await import('../../web/hand-anchor-state.js');
+  const tuning = [64, 59, 55, 50, 45, 40];
+  const at = (id, t, s, f) => ({ id, start: t, end: t + 1, pitch: tuning[s] + f, pos: { string: s, fret: f } });
+  const notes = [
+    at('a', 0, 4, 2),
+    at('g', 1, 4, 10), at('h', 1, 3, 9), at('i', 1, 2, 10), at('j', 1, 1, 10), // G9 picked over the saved 2
+    at('k', 2, 3, 9),                                                          // saved 9 repeats the G9's hand
+    at('l', 3, 4, 2),                                                          // saved 2: a real change
+  ];
+  const holds = [{ id: 'h0', t: 0, fret: 2 }, { id: 'h1', t: 1, fret: 2 }, { id: 'h2', t: 2, fret: 9 }, { id: 'h3', t: 3, fret: 2 }];
+  const solve = hs => applyHandAnchors(notes, { notes, voiced: new Map(notes.map(n => [n, n.pos])), fingers: new Map(), seats: new Map() }, tuning, hs);
+  const before = solve(holds);
+  const settled = normalizeHandAnchors(notes, holds, null, engineHandMoves(before.handAnchors));
+  assert.deepEqual(settled.map(h => [h.id, h.fret]), [['h0', 2], ['h1', 9], ['h3', 2]]);
+  const after = solve(settled);
+  assert.deepEqual(notes.map(n => after.seats.get(n)), notes.map(n => before.seats.get(n)), 'the hand is the same');
+  assert.deepEqual(after.handAnchors.map(h => [h.id, h.fret]), [['h0', 2], ['h1', 9], ['h3', 2]], 'one flag per change, no engine flag on top');
+}

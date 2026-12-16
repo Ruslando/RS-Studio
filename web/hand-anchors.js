@@ -9,7 +9,7 @@ import { isMarkerSelected, markerKey, registerMarkerRail, railBand, setMarkerSel
 import { paintDragGhost, paintMarkerFlag } from './canvas-components.js';
 import { PAINT } from './stage-paint.js';
 import { laneFingering, laneFingeringKey } from './lane-fingering.js';
-import { slideHandChanges, slideOutHandChanges } from './hand-anchor-core.js';
+import { derivedHandChanges } from './hand-anchor-core.js';
 import { gridAt } from './grid-read.js';
 import { chordColumns } from './voicing-core.js';
 import { draw } from './repaint.js';
@@ -35,12 +35,7 @@ function changesOf(lane) {
     laneFingering(lane, entry.controller.signal).then(found => {
       if (cache.get(lane) !== entry) return;
       entry.found = found;
-      // Every slide shows where the hand starts and where it lands, the landing at
-      // the end of the slide's note.
-      const noteEnd = new Map(found.notes.map(n => [`slide_${n.id || n.start}_end`, n.end]));
-      entry.slides = slideHandChanges(found.notes, found.seats, found.voiced, t => 30 / (gridAt(t)?.bpm || 120))
-        .map(e => (noteEnd.has(e.id) ? { ...e, t: noteEnd.get(e.id) } : e))
-        .concat(slideOutHandChanges(found.notes, found.seats, found.voiced));
+      entry.slides = derivedHandChanges(found, t => 30 / (gridAt(t)?.bpm || 120));
       draw();
     }).catch(() => {});
   }
@@ -64,10 +59,6 @@ function drawAnchors() {
     const end = hold && slides.find(e => e.id === start.id.replace(/_start$/, '_end'));
     if (end) { landedAt.set(hold.id, end.t); hidden.add(end.id); }
   }
-  // Where a slide-out starts is already said by a saved hand or a slide-in's start there.
-  for (const from of slides) if (from.id.endsWith('_from')
-    && (saved.some(h => Math.abs(h.t - from.t) < 1e-6) || slides.some(s => s.id.endsWith('_start') && Math.abs(s.t - from.t) < 1e-6)))
-    hidden.add(from.id);
   // A landing ends at its time and points left; everything else starts there.
   const endsAt = marker => marker.ends || !!marker.id?.endsWith('_end') || landedAt.has(marker.id);
   const drawFlag = (marker, derived = false) => {

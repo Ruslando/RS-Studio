@@ -6,7 +6,7 @@ import { onLiveTiming, timingData, timingIdOf } from "./timing.js";
 import { fretboardHandKey } from "./fretboard-cache.js";
 import { paintMemo } from "./paint-memo.js";
 import { applyHandAnchors, arrangedNotes, chordColumns, isChosenFinger, keepVoicing, voiceNotesFingered } from "./voicing-core.js";
-import { HAND_ANCHOR_VERSION, initialHandAnchors, normalizeHandAnchors } from './hand-anchor-state.js';
+import { HAND_ANCHOR_VERSION, engineHandMoves, initialHandAnchors, normalizeHandAnchors } from './hand-anchor-state.js';
 import { S } from "./store.js";
 import { withoutDirtying } from "./save-state.js";
 import { minDur } from "./grid-read.js";
@@ -174,8 +174,11 @@ function finishLaneFingering(lane, notes, tuning, found, remember) {
   // longer fits (keepVoicing). No undo step and no new revision — the answer is the
   // same, it is only remembered.
   // Only for the lane itself: previews voice a copy, and their answer is hypothetical.
-  const holds = lane.handAnchorVersion === HAND_ANCHOR_VERSION && lane.handHolds?.length
+  let holds = lane.handAnchorVersion === HAND_ANCHOR_VERSION && lane.handHolds?.length
     ? normalizeHandAnchors(lane.notes, lane.handHolds) : initialHandAnchors(notes, found.seats, lane.handHolds);
+  // Where the engine moves the hand, that is the hand: a saved change there takes its
+  // value, and one that repeats the hand before it goes. The hand itself is unchanged.
+  holds = normalizeHandAnchors(lane.notes, holds, null, engineHandMoves(applyHandAnchors(notes, found, tuning, holds).handAnchors));
   if (remember && S.state?.editLanes?.includes(lane)) withoutDirtying((before) => {
     let changed = false;
     if (lane.handAnchorVersion !== HAND_ANCHOR_VERSION || JSON.stringify(holds) !== JSON.stringify(lane.handHolds)) {
