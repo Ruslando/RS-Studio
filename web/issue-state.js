@@ -2,11 +2,7 @@ import { S } from './store.js';
 import { issueId, issueInstanceKey, migrateIgnoredIssues } from './issue-identity.js';
 import { snapshotEdit, commitDiagnostics } from "./edit-history.js";
 import { openDiagnosticMenu } from "./editor-menu.js";
-import { draw } from './repaint.js';
-import { paneValue, setPaneValue } from './artifact-state.js';
 
-export const showIgnored = lane => !!paneValue(lane?.id, 'showIgnored');
-export function setShowIgnored(lane, value) { setPaneValue(lane?.id, 'showIgnored', value); draw(); }
 let categorySource, categoryCache = new Set(), instanceSource, instanceCache = new Set();
 let restoredSource, restoredCache = new Set();
 let laneSource, laneCache = new Set();
@@ -141,7 +137,7 @@ export function issueIgnoreActions(lane, issue, categoryOnly = false) {
   const instance = issueIgnored(lane, issue);
   return categoryOnly
     ? [{label: category ? 'Restore category' : 'Ignore category', fn: () => setIssueIgnored(lane, issue, true, !category)}]
-    : [...(issue.fix ? [{label: `Auto-fix: ${issue.fix.label}`, fn: issue.fix.run}] : []),
+    : [...(issue.fixes || (issue.fix ? [issue.fix] : [])).map(fix => ({label: `Auto-fix: ${fix.label}`, fn: fix.run})),
       {label: instance ? 'Restore occurrence' : 'Ignore occurrence', fn: () => setIssueIgnored(lane, issue, false, !instance)}];
 }
 export function openIssueMenu(x, y, entries, categoryOnly = false) {

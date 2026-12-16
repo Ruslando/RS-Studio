@@ -24,12 +24,13 @@ class Element {
 const content = new Element(), sections = new Element();
 content.querySelector = () => sections;
 const lane = {id: 'a', notes: [
-  {id: 'n1', start: 1, end: 2, pitch: 40, fx: {ghost: true}},
-  {id: 'n2', start: 3, end: 4, pitch: 40, fx: {ghost: true}},
+  {id: 'n1', start: 1, end: 2, pitch: 40, fx: {staccato: true}},
+  {id: 'n2', start: 3, end: 4, pitch: 40, fx: {staccato: true}},
 ], handHolds: []};
 const S = {state: {metadata: {}, editLanes: [lane]}, voicingRevision: 1};
 lane.active = true;
 let actions, commits = 0, jumpedTo;
+const fixedAll = [];
 const snapshots = [];
 const noop = () => {};
 const env = vm.createContext({checkResults: () => env.results || new Map(), S, issueId, issueInstanceKey, migrateIgnoredIssues, laneIssues, issueTone, toneRank,
@@ -43,6 +44,7 @@ const env = vm.createContext({checkResults: () => env.results || new Map(), S, i
   timingIdOf: () => 'song', timingData: () => ({grid: {offset: 0, bpm: 60, tsDen: 4, subdiv: 1}, tempoMap: []}),
   timingSegments: () => [{t: 0}], segStep: () => 1,
   markerArtifacts: () => [], laneFretTuning: () => [64, 59, 55, 50, 45, 40], laneFretCount: () => 24,
+  FIX_ALL: new Set(['editor.effect.staccato']), fixAll: (lane, rows) => fixedAll.push(rows.length), issueFixes: () => [],
   rsLeadIn: () => 0, isTablatureLane: () => false, RS_KIND_OPTIONS: [], icon: () => '', shapeGroups: () => new Map(),
   scroll: {clientWidth: 100, scrollTop: 0}, xOf: t => t, seekPlayback: time => {jumpedTo = time;}, moveViewportTo: noop, stopViewportMotion: noop, stopArtifactPreview: noop,
   setTimeout: () => 0, clearTimeout: noop, AbortController,
@@ -52,7 +54,7 @@ function load(file, expose) {
     .replace(/^import[\s\S]*?;\s*$/gm, '').replace(/\bexport /g, '');
   const names = {
     paneApi: 'paneValue, setPaneValue, paneFold, syncPaneFolds',
-    stateApi: 'setIssueIgnored, setCategoriesIgnored, setLaneKindsIgnored, issueIgnored, showIgnored, setShowIgnored, openIssueMenu, issueIgnoreActions, restoreIssues, exportIssueIgnores',
+    stateApi: 'setIssueIgnored, setCategoriesIgnored, setLaneKindsIgnored, issueIgnored, openIssueMenu, issueIgnoreActions, restoreIssues, exportIssueIgnores',
     listApi: 'rowsFor, rocksmithIssueKinds, initRocksmithIssues, renderRocksmithIssues',
   }[expose];
   // Each module in its own scope, as in the app; what it exports is shared by name.
@@ -67,7 +69,7 @@ assert.equal(content.children.length, 0, 'no standalone filter row above issues'
 const warningHeader = sections.children[2], warningBody = sections.children[3];
 const warningList = warningBody.children[0];
 warningHeader.children.at(-1).onclick();
-assert.equal(actions[0].label, 'Show ignored', 'filter lives in the issue header menu');
+assert.deepEqual(Array.from(actions, a => a.label), ['Restore all ignored'], 'ignored rows are always listed, so the header has no show toggle');
 assert.equal(warningList.children.length, 1, 'same category forms one group');
 const group = warningList.children[0], header = group.children[0], instances = group.children[1];
 assert.equal(instances.hidden, true);
@@ -98,9 +100,11 @@ assert.equal(state.issueIgnored(lane, issues[0]), true);
 assert.equal(state.issueIgnored(lane, issues[1]), false);
 assert.equal(commits, 1);
 list.renderRocksmithIssues();
-assert.equal(warningList.children[0].children[1].children.length, 1, 'expanded state survives refresh');
-assert.equal(warningHeader.children[0].children.at(-1).textContent, '1 (1 ignored)', 'section count includes hidden ignored occurrences');
-assert.equal(warningList.children[0].children[0].children[0].children.at(-1).textContent, '1 (1 ignored)', 'category count includes hidden ignored occurrences');
+assert.equal(warningList.children[0].children[1].children.length, 2, 'expanded state survives refresh, ignored row still listed');
+assert.equal('data-ignored' in warningList.children[0].children[1].children[0].attributes, true, 'ignored row is greyed');
+assert.equal('data-ignored' in warningList.children[0].children[1].children[1].attributes, false);
+assert.equal(warningHeader.children[0].children.at(-1).textContent, '1 (1 ignored)', 'section count includes ignored occurrences');
+assert.equal(warningList.children[0].children[0].children[0].children.at(-1).textContent, '1 (1 ignored)', 'category count includes ignored occurrences');
 assert.equal(list.rocksmithIssueKinds([lane]).get(issues[0].key).count, 1, 'export still sees the other occurrence');
 lane.notes[0].start = 5; lane.notes[0].end = 6; S.voicingRevision++;
 assert.equal(state.issueIgnored(lane, list.rowsFor(lane).find(i => i.notes[0].id === 'n1')), true);
@@ -108,14 +112,13 @@ state.setIssueIgnored(lane, issues[0], true, true);
 assert.equal(list.rocksmithIssueKinds([lane]).size, 0, 'ignored category no longer blocks');
 list.renderRocksmithIssues();
 assert.equal(warningHeader.classList.contains('is-empty'), false, 'fully ignored section retains its restore menu');
-assert.equal(warningBody.classList.contains('is-empty'), true);
-warningHeader.children.at(-1).onclick();
-actions[0].fn(); // reveal ignored through the actual header menu
-list.renderRocksmithIssues();
-warningHeader.children.at(-1).onclick();
-assert.equal(actions[0].label, '\u2713 Show ignored');
-state.setShowIgnored(lane, true); list.renderRocksmithIssues();
-assert.equal(warningList.children[0].children[1].children.length, 2, 'show ignored restores access');
+assert.equal(warningBody.classList.contains('is-empty'), false, 'fully ignored rows stay listed');
+assert.equal(warningList.children[0].children[1].children.length, 2);
+assert.equal('data-ignored' in warningList.children[0].children[0].attributes, true, 'fully ignored category is greyed');
+const fixAllButton = warningList.children[0].children[0].children.at(-1).children[0];
+assert.equal(fixAllButton.attributes['aria-label'], 'Auto-fix all 2', 'fix all stays on a fully ignored category');
+fixAllButton.onclick({stopPropagation() {}});
+assert.deepEqual(fixedAll, [2], 'fix all covers ignored occurrences too');
 state.setIssueIgnored(lane, issues[0], true, false);
 assert.equal(state.issueIgnored(lane, issues[0]), true, 'restoring category preserves individual acknowledgement');
 assert.equal(state.issueIgnored(lane, issues[1]), false);
@@ -127,15 +130,14 @@ assert.equal(state.issueIgnored(lane, issues[0]), false, 'restored metadata inva
 
 // Bulk category acknowledgements are one undoable edit; repeated choices are no-ops.
 const beforeBulk = commits;
-state.setCategoriesIgnored(['editor.adapt.ghost', 'editor.note.stack'], true);
+state.setCategoriesIgnored(['editor.effect.staccato', 'editor.note.stack'], true);
 assert.equal(commits, beforeBulk + 1);
-state.setCategoriesIgnored(['editor.adapt.ghost', 'editor.note.stack'], true);
+state.setCategoriesIgnored(['editor.effect.staccato', 'editor.note.stack'], true);
 assert.equal(commits, beforeBulk + 1);
-state.setShowIgnored(lane, false);
 lane.notes = []; S.voicingRevision++;
 list.renderRocksmithIssues();
 assert.equal(warningHeader.classList.contains('is-empty'), true);
-lane.notes = [{id: 'new', start: 1, end: 2, pitch: 40, fx: {ghost: true}}]; S.voicingRevision++;
+lane.notes = [{id: 'new', start: 1, end: 2, pitch: 40, fx: {staccato: true}}]; S.voicingRevision++;
 list.renderRocksmithIssues();
 assert.equal(warningHeader.classList.contains('is-empty'), false, 'a new ignored occurrence must restore access to the header');
 
@@ -181,10 +183,10 @@ assert.deepEqual(Array.from(state.issueIgnoreActions(otherLane, markerIssue, tru
 S.state.metadata = {};
 env.markerArtifacts = () => [];
 lane.notes = [
-  {id: 'one', start: 1, end: 2, pitch: 40, fx: {ghost: true}},
-  {id: 'two', start: 3, end: 4, pitch: 40, fx: {ghost: true}},
+  {id: 'one', start: 1, end: 2, pitch: 40, fx: {staccato: true}},
+  {id: 'two', start: 3, end: 4, pitch: 40, fx: {staccato: true}},
 ];
-otherLane.notes = [{id: 'other', start: 5, end: 6, pitch: 40, fx: {ghost: true}}];
+otherLane.notes = [{id: 'other', start: 5, end: 6, pitch: 40, fx: {staccato: true}}];
 S.voicingRevision++;
 const [first, second] = list.rowsFor(lane), [other] = list.rowsFor(otherLane);
 state.setCategoriesIgnored([first.key], true);
@@ -237,14 +239,13 @@ env.testIssues = [
 ];
 vm.runInContext('results = new Map([["a", {issues: testIssues}], ["b", {issues: [testIssues[1]]}]]);', env);
 state.setCategoriesIgnored(['I01', 'I35', 'export.test-note'], true);
-state.setShowIgnored(lane, false);
 list.renderRocksmithIssues();
 assert.equal(warningHeader.children[0].children.at(-1).textContent, '0 (2 ignored)');
 for (const [index, tone, count] of [[2, 'warning', 2], [0, 'error', 1], [4, 'note', 1]]) {
   const section = sections.children[index];
   section.children.at(-1).onclick();
   const restoreAll = actions.find(action => action.label === 'Restore all ignored');
-  assert.equal(restoreAll.disabled, false, `${tone} bulk restore is reachable with ignored rows hidden`);
+  assert.equal(restoreAll.disabled, false, `${tone} bulk restore is reachable`);
   const before = commits;
   restoreAll.fn();
   assert.equal(commits, before + 1, `${tone} restore is one undo step`);

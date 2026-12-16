@@ -1,5 +1,5 @@
 import { checkResults, replaceCheckResults } from "./rocksmith-results.js";
-import { issueIgnored, showIgnored, setShowIgnored, openIssueMenu, restoreIssues } from './issue-state.js';
+import { issueIgnored, openIssueMenu, restoreIssues } from './issue-state.js';
 import { paneFold, paneValue, setPaneValue } from './artifact-state.js';
 import { issueInstanceKey } from './issue-identity.js';
 // Live Rocksmith check: what the export would report, while the chart is edited.
@@ -38,6 +38,7 @@ import { snapPhraseBoundaryToBeat } from './phrase-markers.js';
 import { snapSectionMarkerToBar } from './section-markers.js';
 import { shapeGroups } from './shapes.js';
 import { audioEnd, masterOf } from './audio-offset.js';
+import { FIX_ALL, fixAll, issueFixes } from './issue-fixes.js';
 
 const SETTLE_MS = 700;
 const SAME_ONSET = 0.003;   // the check reports whole milliseconds of a float32 time
@@ -110,7 +111,7 @@ function rocksmithIssueNotes(lane) {
   const found = checkResults().get(lane.id);
   if (!found?.issues?.length) return [];
   const out = [];
-  for (const issue of rowsFor(lane).filter(row => row.code && (showIgnored(lane) || !issueIgnored(lane, row)))) {
+  for (const issue of rowsFor(lane).filter(row => row.code && !issueIgnored(lane, row))) {
     if (issue.time == null) continue;
     const notes = lane.notes.filter(note => Math.abs(note.start - issue.time) < SAME_ONSET);
     if (notes.length) out.push({ issue, notes });
@@ -128,7 +129,7 @@ export function rocksmithShapeProblems(lane) {
   if (!found?.issues?.length) return out;
   const stretches = [...shapeGroups(lane.notes)].map(([id, notes]) => ({ id,
     t0: Math.min(...notes.map((n) => n.start)), t1: Math.max(...notes.map((n) => n.start)) }));
-  for (const issue of rowsFor(lane).filter(row => row.code && (showIgnored(lane) || !issueIgnored(lane, row)))) {
+  for (const issue of rowsFor(lane).filter(row => row.code && !issueIgnored(lane, row))) {
     if (!String(issue.code).startsWith('shape-') || issue.time == null) continue;
     // A broken shape is reported at its own first note; nested shapes make that the
     // only safe match. A hand change lies anywhere inside its shape.
@@ -223,6 +224,11 @@ export function rowsFor(lane) {
         }
       }
     }
+    // Worked out when asked for (a drawn row, its menu, Fix all): rowsFor runs on every paint.
+    let fixes = null;
+    const own = row.fix ? [row.fix] : null;
+    Object.defineProperty(row, 'fixes', { configurable: true,
+      get: () => fixes ??= own || (lane && canEditLane(lane) ? issueFixes(lane, row) : []) });
     const base = issueInstanceKey(lane, row), slot = slots.get(base) || 0;
     slots.set(base, slot + 1); row.slot = slot || null;
   }
@@ -235,13 +241,13 @@ export function markerIssues(lane, markerId) {
   const results = checkResults();
   // The ignore lists are replaced (never edited) when they change, so their identity is the key.
   const ignores = S.state?.metadata?.rocksmith || {};
-  const key = `${S.voicingRevision}:${showIgnored(lane)}:${(S.state?.sectionMarkers || []).length}:${(lane.phraseBoundaries || []).length}:${(lane.toneMarkers || []).length}:${(lane.crowdEvents || []).length}`;
+  const key = `${S.voicingRevision}:${(S.state?.sectionMarkers || []).length}:${(lane.phraseBoundaries || []).length}:${(lane.toneMarkers || []).length}:${(lane.crowdEvents || []).length}`;
   const lists = [ignores.ignoredIssues, ignores.ignoredLaneIssues, ignores.ignoredInstances, ignores.restoredInstances];
   if (markerIssuesCache.lane !== lane || markerIssuesCache.results !== results || markerIssuesCache.key !== key
       || lists.some((list, i) => list !== markerIssuesCache.lists[i])) {
     const byTarget = new Map();
     for (const row of rowsFor(lane)) {
-      if (!row.target || (!showIgnored(lane) && issueIgnored(lane, row))) continue;
+      if (!row.target || issueIgnored(lane, row)) continue;
       if (!byTarget.has(row.target)) byTarget.set(row.target, []);
       byTarget.get(row.target).push(row);
     }
@@ -305,11 +311,21 @@ function issueRow(entry) {
   copy.append(name);
   row.append(mark, copy);
   const actions = document.createElement('div'); actions.className = 'artifact-issue-actions';
-  // An issue the editor can repair itself: `fix` is { label, run }, run makes one undo step.
-  if (entry.fix) {
+  // An issue the editor can repair itself: `fixes` is [{ label, run }], run makes one
+  // undo step. One runs at once; several are offered in a menu (issue-fixes.js).
+  const fixes = entry.fixes || [];
+  if (fixes.length) {
     const fix = document.createElement('button'); fix.type = 'button'; fix.className = 'icon-btn icon-btn--compact artifact-issue-fix';
-    fix.innerHTML = icon('wand', 14); fix.title = `Auto-fix: ${entry.fix.label}`; fix.setAttribute('aria-label', fix.title);
-    fix.addEventListener('click', event => { event.stopPropagation(); entry.fix.run(); });
+    fix.innerHTML = icon('wand', 14);
+    fix.title = fixes.length === 1 ? `Auto-fix: ${fixes[0].label}` : 'Auto-fix';
+    fix.setAttribute('aria-label', fix.title);
+    if (fixes.length > 1) fix.setAttribute('aria-haspopup', 'menu');
+    fix.addEventListener('click', event => {
+      event.stopPropagation();
+      if (fixes.length === 1) return fixes[0].run();
+      const r = fix.getBoundingClientRect();
+      openDiagnosticMenu(r.left, r.bottom, fixes.map(f => ({ label: f.label, fn: f.run })));
+    });
     actions.append(fix);
   }
   if (entry.time != null) {
@@ -334,8 +350,7 @@ export function renderRocksmithIssues() {
   const rows = S.state ? rowsFor(lane) : [];
   for (const [tone, section] of lists) {
     const all = rows.filter(row => row.tone === tone);
-    const mine = all.filter(row => showIgnored(lane) || !issueIgnored(lane, row));
-    const key = JSON.stringify([lane?.id, showIgnored(lane), all.map(row => [issueInstanceKey(lane, row), row.title, row.help, row.time]), S.state?.metadata?.rocksmith]);
+    const key = JSON.stringify([lane?.id, all.map(row => [issueInstanceKey(lane, row), row.title, row.help, row.time]), S.state?.metadata?.rocksmith]);
     if (key === section.shown) continue;
     section.shown = key;
     const groups = new Map();
@@ -344,8 +359,6 @@ export function renderRocksmithIssues() {
       groups.get(entry.key).push(entry);
     }
     section.list.replaceChildren(...[...groups].map(([id, entries]) => {
-      const visible = entries.filter(entry => showIgnored(lane) || !issueIgnored(lane, entry));
-      if (!visible.length) return null;
       const item = document.createElement('li'); item.className = 'artifact-issue-group';
       const head = document.createElement('div'); head.className = 'artifact-row artifact-issue-group-head';
       const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'artifact-row-head';
@@ -360,7 +373,7 @@ export function renderRocksmithIssues() {
       toggle.append(title, count);
       const children = document.createElement('ul'); children.className = 'artifact-list artifact-issue-instances';
       children.id = `issue-instances-${lane?.id}-${tone}-${id}`;
-      const sync = () => { children.hidden = !paneValue(lane?.id, openName); if (!children.hidden && !children.childElementCount) children.append(...visible.map(issueRow)); toggle.setAttribute('aria-expanded', String(!children.hidden)); };
+      const sync = () => { children.hidden = !paneValue(lane?.id, openName); if (!children.hidden && !children.childElementCount) children.append(...entries.map(issueRow)); toggle.setAttribute('aria-expanded', String(!children.hidden)); };
       toggle.onclick = () => { setPaneValue(lane?.id, openName, children.hidden); sync(); };
       sync();
       const more = document.createElement('button'); more.type = 'button'; more.className = 'icon-btn icon-btn--compact'; more.innerHTML = icon('more', 14); more.title = 'Category options'; more.setAttribute('aria-label', 'Category options'); more.setAttribute('aria-haspopup', 'menu');
@@ -368,14 +381,19 @@ export function renderRocksmithIssues() {
       more.onclick = () => { const r = more.getBoundingClientRect(); menu(r.left, r.bottom); };
       head.oncontextmenu = event => { event.preventDefault(); menu(event.clientX, event.clientY); };
       const actions = document.createElement('div'); actions.className = 'artifact-issue-actions';
+      // Fix all: a kind with one fix, every occurrence, ignored ones too, in one undo step.
+      if (FIX_ALL.has(id) && entries.length > 1 && lane && canEditLane(lane)) {
+        const all = document.createElement('button'); all.type = 'button'; all.className = 'icon-btn icon-btn--compact artifact-issue-fix';
+        all.innerHTML = icon('wand', 14); all.title = `Auto-fix all ${entries.length}`; all.setAttribute('aria-label', all.title);
+        all.onclick = event => { event.stopPropagation(); fixAll(lane, entries); };
+        actions.append(all);
+      }
       actions.append(more); head.append(toggle, actions); item.append(head, children); return item;
     }).filter(Boolean));
     const active = all.filter(row => !issueIgnored(lane, row)).length;
     section.count.textContent = active !== all.length ? `${active} (${all.length - active} ignored)` : String(active);
     // Keep the header's menu reachable even when every occurrence is ignored.
-    section.head.classList.toggle('is-empty', !all.length); section.body.classList.toggle('is-empty', !mine.length);
-    section.options.toggleAttribute('data-show-ignored', showIgnored(lane));
-    section.options.title = showIgnored(lane) ? 'Issue options (showing ignored)' : 'Issue options';
+    section.head.classList.toggle('is-empty', !all.length); section.body.classList.toggle('is-empty', !all.length);
   }
 }
 
@@ -394,9 +412,6 @@ function issueSection(tone, label) {
     const lane = S.state?.editLanes.find(item => item.active);
     const ignored = S.state ? rowsFor(lane).filter(issue => issue.tone === tone && issueIgnored(lane, issue)) : [];
     openDiagnosticMenu(rect.left, rect.bottom, [{
-      label: `${showIgnored(lane) ? '\u2713 ' : ''}Show ignored`,
-      disabled: !lane, fn: () => setShowIgnored(lane, !showIgnored(lane)),
-    }, {
       label: 'Restore all ignored', disabled: !ignored.length,
       fn: () => restoreIssues(ignored.map(issue => ({lane, issue}))),
     }]);

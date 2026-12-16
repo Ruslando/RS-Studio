@@ -1,5 +1,5 @@
 // How the artifacts pane stands, per layer: folded sections, opened and closed
-// rows, "Show ignored" and the occurrence a preview shows. Part of the project's
+// rows and the occurrence a preview shows. Part of the project's
 // view (project-view.js), so it comes back with the project and is no edit.
 // What is ignored is not view state: it is saved with the project (issue-state.js).
 import { S } from './store.js';
