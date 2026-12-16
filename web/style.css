@@ -1853,6 +1853,10 @@ body.col-resizing:not(.panel-snapping) #artifactsPanel { transition: none; }
   opacity: 0; transition: opacity 120ms ease, background-color 120ms ease;
 }
 #fretboardHandPositions:hover > button { opacity: 1; }
+/* The handle on the current fret's corner: takes the hand in force out, back to the one before. */
+#fretboardHandPositions > button.is-handle { z-index: 1; width: 14px; height: 14px; border-radius: 50%; font: 600 11px/14px var(--font-sans, sans-serif);
+  background: var(--hand-hue); color: var(--stage); box-shadow: 0 0 0 1.5px var(--stage); }
+#fretboardHandPositions > button.is-handle:hover { background: var(--stage-text); color: var(--stage); }
 #fretboardHandPositions > button:disabled { cursor: default; color: color-mix(in srgb, var(--stage-hint) 55%, transparent); }
 #fretboardHandPositions > button.is-allowed { background: var(--hand-tint); color: var(--stage-label); }
 #fretboardHandPositions > button.is-soft-limit.is-allowed { background: color-mix(in srgb, var(--error) 20%, var(--stage)); color: var(--stage-text); }

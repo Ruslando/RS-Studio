@@ -11,7 +11,6 @@ import { PAINT } from './stage-paint.js';
 import { laneFingering, laneFingeringKey } from './lane-fingering.js';
 import { derivedHandChanges } from './hand-anchor-core.js';
 import { gridAt } from './grid-read.js';
-import { chordColumns } from './voicing-core.js';
 import { draw } from './repaint.js';
 import { moveHandAnchor, setHandAnchor } from './edit.js';
 import { nearestHandStart } from './hand-anchor-state.js';
@@ -39,7 +38,7 @@ function changesOf(lane) {
       draw();
     }).catch(() => {});
   }
-  return { saved: lane.handHolds || [], slides: entry.slides || [] };
+  return { saved: (lane.handHolds || []).filter(h => !h.stay), slides: entry.slides || [] };
 }
 
 function drawAnchors() {
@@ -88,17 +87,6 @@ function point(event) {
   return [event.clientX - rect.left + scroll.scrollLeft, event.clientY - rect.top + scroll.scrollTop];
 }
 
-// A fretted note more than three frets above the hand, or below it, is out of the 4-fret window.
-function exceedsSoftLimit(lane, time, seat) {
-  const found = cache.get(lane)?.found;
-  const notes = found?.notes || lane.notes;
-  const column = chordColumns(notes).find(c => c.t0 >= time - 1e-6);
-  return !!column?.notes.some(note => {
-    const fret = (found?.voiced.get(note) || note.pos)?.fret;
-    return fret > 0 && (fret - seat > 3 || fret < seat);
-  });
-}
-
 function menu(hit, event) {
   const { lane, marker } = hit, first = lane.handHolds?.[0]?.id === marker.id;
   const change = value => {
@@ -113,7 +101,6 @@ function menu(hit, event) {
     { label: first ? 'Initial hand position' : 'Hand position', children:
       [...choices].sort((a, b) => a - b).map(fret => ({
         label: `${marker.fret === fret ? '✓ ' : ''}${fret}`,
-        note: exceedsSoftLimit(lane, marker.t, fret) ? 'Exceeds 4-fret soft limit' : '',
         disabled: !canEditLane(lane),
         fn: () => change(fret),
       })) },

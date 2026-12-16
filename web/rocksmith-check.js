@@ -181,7 +181,7 @@ export function rowsFor(lane) {
     if (notes.length) rows.push({ id: 'marker.anchor-out-of-reach', key: 'marker.anchor-out-of-reach',
       title: `Hand position ${hold.fret} does not fit these notes or fingers`,
       help: 'Change the hand position, fingers or notes.',
-      tone: 'warning', time: hold.t, notes, ...(hold.implicit ? {} : { target: `hand-anchor:${lane.id}:${hold.id}` }) });
+      tone: 'warning', time: hold.t, notes, ...(hold.implicit || hold.stay ? {} : { target: `hand-anchor:${lane.id}:${hold.id}` }) });
   }
   rows.push(...referenceGridRows(lane));
   if (found?.error) rows.push({ id: found.errorId || 'export.compile-failed', key: found.errorId || 'export.compile-failed', title: 'Rocksmith: Export failed', help: found.error, tone: 'error', time: null });

@@ -195,3 +195,29 @@ assert.deepEqual(slideHandChanges([slideIn], new Map([[slideIn, 6]]),
   assert.deepEqual(notes.map(n => after.seats.get(n)), notes.map(n => before.seats.get(n)), 'the hand is the same');
   assert.deepEqual(after.handAnchors.map(h => [h.id, h.fret]), [['h0', 2], ['h1', 9], ['h3', 2]], 'one flag per change, no engine flag on top');
 }
+
+// THE HANDLE: removing a hand change keeps the hand before it, even where a grip or a
+// typed index finger would move it. The notes report the conflict; the rail gets no flag.
+{
+  const { applyHandAnchors } = await import('../../web/voicing-core.js');
+  const { normalizeHandAnchors, engineHandMoves, stayedHandAnchor } = await import('../../web/hand-anchor-state.js');
+  const { derivedHandChanges } = await import('../../web/hand-anchor-core.js');
+  const tuning = [64, 59, 55, 50, 45, 40];
+  const at = (id, t, s, f) => ({ id, start: t, end: t + 1, pitch: tuning[s] + f, pos: { string: s, fret: f } });
+  const notes = [
+    at('a', 0, 4, 2),
+    at('g', 1, 4, 10), at('h', 1, 3, 9), at('i', 1, 2, 10), at('j', 1, 1, 10), // G9: the engine moves the hand to 9
+    { ...at('k', 2, 3, 5), finger: 1 },                                         // typed index: the engine moves it to 5
+  ];
+  const solve = hs => applyHandAnchors(notes, { notes, voiced: new Map(notes.map(n => [n, n.pos])), fingers: new Map(), seats: new Map() }, tuning, hs);
+  let holds = [{ id: 'h0', t: 0, fret: 2 }];
+  holds = stayedHandAnchor(notes, holds, 1, 'x1');
+  holds = stayedHandAnchor(notes, holds, 2, 'x2');
+  holds = normalizeHandAnchors(notes, holds, null, engineHandMoves(solve(holds).handAnchors));
+  assert.deepEqual(holds.map(h => [h.id, h.fret, !!h.stay]), [['h0', 2, false], ['x1', 2, true], ['x2', 2, true]], 'kept through the cleanup');
+  const found = solve(holds);
+  assert.deepEqual(notes.map(n => found.seats.get(n)), [2, 2, 2, 2, 2, 2], 'the hand stays at 2');
+  assert.ok(found.handConflicts.has(notes[1]) && found.handConflicts.has(notes[5]), 'the G9 and the index finger report it');
+  assert.deepEqual(derivedHandChanges(found), [], 'no flag on the rail');
+  assert.deepEqual(stayedHandAnchor(notes, holds, 0, 'x0'), holds, 'the start position cannot be removed');
+}

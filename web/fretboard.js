@@ -6,6 +6,7 @@ import { boxOfNote, previewPositionReferences } from "./references.js";
 import { positionPreviewHand, positionPreviewLane } from "./position-preview.js";
 import { positionEditTargets, positionSelection, sharedPositionPlan } from "./position-selection.js";
 import { fretboardHandKey } from "./fretboard-cache.js";
+import { handAnchorAt } from "./hand-anchor-state.js";
 import { suggestionLane, suggestionDiffers } from './fretboard-suggestion.js';
 import { chordWarnings, SHAPE_WARNINGS } from "./chord-warnings.js";
 import { panelControls, syncPanelControls } from "./canvas-controls.js";
@@ -51,7 +52,7 @@ import { laneFingering } from "./lane-fingering.js";
 import { handFrets, laneFretCount, laneFretTuning, laneTuning } from "./lane-tuning.js";
 import { assignFingers, chordColumns, handProfileForTuning, needsFret, placementFault, placementLimits, soundingColumns } from "./voicing-core.js";
 import { columnAlternatives, stepVoiceFocus } from "./voicing.js";
-import { applyColumnAlternative, clearOverrideAt, columnOf, setColumnShape, setHandAnchor, draftNoteFinger, settleFingerDraft, setNotePosition, addNoteOnBoard, moveNoteOnBoard } from "./edit.js";
+import { applyColumnAlternative, clearOverrideAt, columnOf, setColumnShape, setHandAnchor, removeHandAnchor, draftNoteFinger, settleFingerDraft, setNotePosition, addNoteOnBoard, moveNoteOnBoard } from "./edit.js";
 import { wireMenu } from "./menus.js";
 import { ESC_DEPTH, registerEscapeLayer } from "./escape-stack.js";
 import { toast } from "./notify.js";
@@ -1281,30 +1282,44 @@ function drawHandPositions(s, X, Y, lane) {
       const button = document.createElement('button');
       button.type = 'button'; button.setAttribute('role', 'radio');
       button.dataset.value = fret ? String(fret) : 'auto';
+      if (!fret) { button.setAttribute('role', 'button'); button.classList.add('is-handle'); button.textContent = '×'; }
       return button;
     }));
   }
   const capo = s.capo || 0, fromNut = $("fretNumbering")?.value === 'nut';
+  // THE HANDLE: a × on the row's button of the hand in force, wherever it was set (saved or the
+  // engine's; not the start, not a slide's landing). It brings back the hand before it
+  // (removeHandAnchor), even where the notes need another.
+  const inForce = (lane._handAnchors || lane.handHolds || []).filter(h => !h.stay);
+  const current = handAnchorAt(inForce, at.column.start);
+  const removable = !!current && !String(current.id).startsWith('slide_') && canEditLane(lane)
+    && Number(current.t) > Number(lane.handHolds?.[0]?.t ?? Infinity) + 1e-6;
   const endHalf = boardHalfWidthAt(fretDistance(s.frets, s.scale), s);
   const top = Math.max(Y(endHalf), Y(-endHalf)) + 1;
   for (const button of row.children) {
     const fret = button.dataset.value === 'auto' ? 0 : Number(button.dataset.value);
-    const left = fret ? X(fretDistance(capo + fret - 1, s.scale)) : X(fretDistance(capo, s.scale)) - 42;
-    const right = fret ? X(fretDistance(capo + fret, s.scale)) : left + 38;
+    if (!fret) {
+      button.hidden = !removable;
+      if (!removable) continue;
+      button.dataset.t = String(current.t);
+      // On the current fret's top-right corner.
+      button.style.left = `${X(fretDistance(capo + seat, s.scale)) - 10}px`; button.style.top = `${top - 6}px`;
+      button.style.width = '';
+      button.setAttribute('aria-label', 'Remove this hand position');
+      continue;
+    }
+    const left = X(fretDistance(capo + fret - 1, s.scale)), right = X(fretDistance(capo + fret, s.scale));
     button.style.left = `${left}px`; button.style.top = `${top}px`;
     button.style.width = `${right - left}px`;
-    const allowed = !fret || choices.has(fret), chosen = fret ? !!held && Number(held.fret) + shift === fret : !held;
-    // A fretted note more than three frets above the hand, or below it, is out of the 4-fret window.
-    const softLimit = fret > 0 && at.column.fingers.some(f => f.fret > 0 && (f.fret - (fret - shift) > 3 || f.fret < fret - shift));
-    button.hidden = !fret && !held;
-    button.disabled = !canEditLane(lane) || !allowed || (!fret && held === lane.handHolds?.[0]);
-    button.textContent = fret ? String(fret + (fromNut ? capo : 0)) : 'Clear';
-    button.setAttribute('aria-label', fret ? `Hand position ${fret}${softLimit ? ', exceeds 4-fret soft limit' : allowed ? '' : ', unavailable'}` : 'Clear hand position');
+    const allowed = choices.has(fret), chosen = !!held && Number(held.fret) + shift === fret;
+    // A fretted note more than three frets above the hand, or below it, is out of its window: tinted.
+    const softLimit = at.column.fingers.some(f => f.fret > 0 && (f.fret - (fret - shift) > 3 || f.fret < fret - shift));
+    button.disabled = !canEditLane(lane) || !allowed;
+    button.textContent = String(fret + (fromNut ? capo : 0));
+    button.setAttribute('aria-label', `Hand position ${fret}${allowed ? '' : ', unavailable'}`);
     button.setAttribute('aria-checked', String(chosen));
     button.tabIndex = -1;   // pointer only: the editor's keys stay with the editor
-    button.title = fret ? `Hand position ${fret}${softLimit ? ' exceeds the 4-fret soft limit' : allowed ? '' : ' cannot play these notes'}` : held === lane.handHolds?.[0]
-      ? 'You cannot clear the start position.' : 'Clear this change';
-    button.classList.toggle('is-allowed', !!fret && allowed);
+    button.classList.toggle('is-allowed', allowed);
     button.classList.toggle('is-soft-limit', softLimit);
     button.classList.toggle('is-current', fret === seat);
     button.classList.toggle('is-suggested', suggestionVisible() && fret === (suggestion.preview.seat || 0) + shift);
@@ -1322,6 +1337,8 @@ function initHandPositions() {
     if (!at) return;
     const value = button.dataset.value === 'auto' ? null : Number(button.dataset.value) - at.shift;
     if (value !== null && !at.choices.includes(value)) return;
+    handPeek = null;
+    if (value === null) { removeHandAnchor(lane, Number(button.dataset.t)); drawFretboard(); return; }
     // Changing only the hand keeps these legal positions valid while its worker
     // refingers the lane. Retain the row during that wait.
     pendingHandColumn = { lane, notes: lane.notes, focus: focusNote(lane),
