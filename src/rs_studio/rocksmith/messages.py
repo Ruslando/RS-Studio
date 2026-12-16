@@ -34,6 +34,11 @@ MESSAGES = {
 }
 
 
+# What the export settles with nothing lost or to decide: said as a note, so the
+# export window does not stop for it.
+NOTE_IDS = {'export.tuning-octave', 'export.bass-reference', 'export.section-unknown'}
+
+
 class WarningMessage(str):
     def __new__(cls, id: str, title: str, help: str, time: float | None = None, target: str | None = None):
         if not title.startswith("Rocksmith: "):
@@ -46,7 +51,8 @@ class WarningMessage(str):
         return message
 
     def as_issue(self, lead: float = 0) -> dict:
-        return {'id': self.id, 'title': str(self), 'help': self.help, 'tone': 'warning',
+        tone = 'note' if self.id in NOTE_IDS else 'warning'
+        return {'id': self.id, 'title': str(self), 'help': self.help, 'tone': tone,
                 'time': None if self.time is None else self.time - lead,
                 **({'target': self.target} if self.target else {})}
 

@@ -8,11 +8,12 @@ const kinds = (notes) => laneIssues({ notes }, BASS, 20).map((i) => [i.kind, i.t
 const grid = [{ t: 0, step: 1 }, { t: 2, step: 0.5 }];
 
 assert.deepEqual(kinds([note(0, 1, 33, { fx: { dead: true } }), note(1, 2, 44)]), [], 'playable notes are fine');
+// A note, not a warning: Rocksmith plays it at its time, so the export need not stop.
 assert.deepEqual(laneIssues({ notes: [note(1.25, 2.25, 40)] }, BASS, 20, 0, grid)
-  .map(({ kind, tone }) => [kind, tone]), [['offGrid', 'warning']],
+  .map(({ kind, tone }) => [kind, tone]), [['offGrid', 'note']],
   'a grid-sized note shifted between grid lines is flagged');
 assert.deepEqual(laneIssues({ notes: [note(1, 2.25, 40)] }, BASS, 20, 0, grid)
-  .map(({ kind, tone }) => [kind, tone]), [['offGrid', 'warning']],
+  .map(({ kind, tone }) => [kind, tone]), [['offGrid', 'note']],
   'an off-grid end is flagged even when the start is on a grid line');
 assert.deepEqual(laneIssues({ notes: [note(1, 2, 40), note(2, 2.5, 41)] }, BASS, 20, 0, grid), [],
   'grid lines follow the active segment subdivision');
@@ -24,7 +25,7 @@ assert.deepEqual(laneIssues({ notes: [note(1.25, 2.25, 40, { preciseLength: true
   'precise-length notes are exempt from the grid-fit warning');
 const stretched = note(0, 1, 48, { pos: { string: 0, fret: 5 } });
 assert.deepEqual(laneIssues({ notes: [stretched], handHolds: [{ t: 0, fret: 1 }] }, BASS, 20)
-  .map(({ kind, tone }) => [kind, tone]), [['handStretch', 'warning']], 'more than four frets is a soft-limit warning');
+  .map(({ kind, tone }) => [kind, tone]), [['handStretch', 'note']], 'the allowed one-fret stretch is said as a note');
 {
   // A slide-out leaves the hand where it ends: 4 slides up to 9, so fret 11 is in reach.
   const out = note(0, 1, 47, { pos: { string: 0, fret: 4 }, slide: 'outUp', slideFrets: 5 });
@@ -52,9 +53,10 @@ assert.deepEqual(kinds([note(0, 1, 40, { bend: 'full', bendPoints: [[0, 0], [0.5
 assert.deepEqual(kinds([28, 33, 38, 43, 48].map((p) => note(0, 1, p))), [['shape', 'warning']]);
 const [bend] = laneIssues({ notes: [note(2, 4, 40, { bend: 'full', bendPoints: [[0, 0], [0.5, 1], [0.5, 2]] })] }, BASS, 20);
 assert.equal(bend.time, 3, 'a bend stack sits at its points, not the note start');
-// What the Rocksmith chart leaves out is a warning at the note; what it imitates is not.
+// What the Rocksmith chart leaves out is a warning at the note; what it imitates
+// (a ghost note shown, not scored) is not.
 assert.deepEqual(kinds([note(0, 1, 33, { fx: { ghost: true, staccato: true, letRing: true } })]),
-  [['ghost', 'warning'], ['staccato', 'warning'], ['letRing', 'warning']]);
+  [['ghost', 'note'], ['staccato', 'warning'], ['letRing', 'warning']]);
 assert.deepEqual(kinds([note(0, 1, 33, { stroke: 'down' }), note(0, 1, 40, { stroke: 'down' })]), [], 'one per chord');
 assert.deepEqual(kinds([note(0, 1, 33, { whammy: 'dip', trill: 'half', grace: 'half' })]), [['trill', 'note'], ['grace', 'note'], ['whammy', 'note']]);
 // Positions stay where they are set, so what no longer fits them is said, with why.

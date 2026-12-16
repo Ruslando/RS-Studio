@@ -599,6 +599,17 @@ class StableIssueIds(unittest.TestCase):
         self.assertEqual(first.as_issue()["tone"], "warning")
         self.assertTrue(first.as_issue()["help"])
 
+    def test_what_the_export_settles_itself_is_a_note(self):
+        """A note does not stop the export window; nothing is lost or left to decide."""
+        from rs_studio.rocksmith.messages import warning
+        for code in ("I29", "late-fx", "vibrato-end", "grace", "shape-hand"):
+            self.assertEqual(checker.fixed(code, 0).tone, "note", code)
+        for code in ("slide", "trill", "fret", "link"):
+            self.assertEqual(checker.fixed(code, 0).tone, "warning", code)
+        self.assertEqual(warning("bass-reference").as_issue()["tone"], "note")
+        self.assertEqual(warning("section-unknown", name="x").as_issue()["tone"], "note")
+        self.assertEqual(warning("section-snapped", name="x").as_issue()["tone"], "warning")
+
     def test_live_check_supplies_ids_for_issues_and_compiler_warnings(self):
         spec = _spec([_note(4, 5, 3, 12, harmonic="natural", bend="full")],
                      toneMarkers=[{"t": 30, "tone": "clean"}])

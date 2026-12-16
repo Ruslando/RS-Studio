@@ -64,6 +64,8 @@ const ADAPTED_TEXT = {
 };
 
 const BEAT_TECHNIQUES = new Set(["barVibrato", "golpe", "rasgueado", "deadSlapped", "strum"]);
+// Only in Guitar Pro, with nothing in the editor to use instead: said, not asked about.
+const GP_ONLY_NOTES = new Set(["golpe", "rasgueado"]);
 
 export function gpOnlyTechniques(n) {
   const gp = n.gp;
@@ -250,7 +252,7 @@ function computeLaneIssues(lane, tuning, maxFret, revision, grid) {
     if (!active) continue;
     for (const n of column.notes) {
       if (n.pos?.fret > 0 && (n.pos.fret - active.fret > 3 || n.pos.fret < active.fret))
-        out.push(issue("handStretch", "warning", ISSUE_TEXT.handStretch, [n]));
+        out.push(issue("handStretch", "note", ISSUE_TEXT.handStretch, [n]));
     }
   }
   // A chord with a note no fret reaches is that note's problem, said once, below; one
@@ -259,17 +261,17 @@ function computeLaneIssues(lane, tuning, maxFret, revision, grid) {
     out.push({ ...issue("shape", kind === "stretch" ? "note" : "warning", SHAPE_WARNINGS[kind], notes), id: `editor.shape.${kind}` });
   for (const n of lane.notes) {
     if (!precise(n) && (offGrid(n.start, grid) || offGrid(n.end, grid)))
-      out.push(issue("offGrid", "warning", ISSUE_TEXT.offGrid, [n]));
+      out.push(issue("offGrid", "note", ISSUE_TEXT.offGrid, [n]));
     if (outside(n)) out.push(issue("outOfRange", "warning", ISSUE_TEXT.outOfRange, [n]));
     for (const b of stackedBends(n)) out.push(issue("bendStack", "warning", ISSUE_TEXT.bendStack, [n], b.time));
     const adapted = [n.slide?.startsWith("pick") && "pickSlide", n.fx?.ghost && "ghost", n.trill && "trill",
       n.grace && "grace", n.whammy && "whammy", n.ornament && "ornament", n.harmonic === "artificial" && "artificial"];
-    for (const kind of adapted.filter(Boolean)) out.push(issue(kind, ["ghost", "artificial"].includes(kind) ? "warning" : "note", ADAPTED_TEXT[kind], [n]));
+    for (const kind of adapted.filter(Boolean)) out.push(issue(kind, "note", ADAPTED_TEXT[kind], [n]));
     for (const kind of [...gpOnlyTechniques(n), ...droppedEffects(n)]) {
       // A beat's technique (a rasgueado on a chord) is one warning for the chord.
       const key = BEAT_TECHNIQUES.has(kind) ? `${kind}@${n.start}` : null, same = key && byBeat.get(key);
       if (same) same.notes.push(n);
-      else { const found = issue(kind, "warning", GP_ONLY_TEXT[kind] || DROPPED_TEXT[kind], [n]); out.push(found); if (key) byBeat.set(key, found); }
+      else { const found = issue(kind, GP_ONLY_NOTES.has(kind) ? "note" : "warning", GP_ONLY_TEXT[kind] || DROPPED_TEXT[kind], [n]); out.push(found); if (key) byBeat.set(key, found); }
     }
   }
   for (const notes of stackClusters(lane.notes)) out.push(issue("stack", "warning", ISSUE_TEXT.stack, notes));

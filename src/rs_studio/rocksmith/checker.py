@@ -25,6 +25,12 @@ from dataclasses import dataclass, field, replace
 from . import sng as S
 
 
+# What the export changed that is the only way Rocksmith can show it, with nothing
+# for the user to decide: a note, which the export window does not stop for.
+NOTE_FIXES = {"export.chord-dead-note-removed", "export.late-fx", "export.vibrato-end",
+              "export.grace", "export.shape-hand"}
+
+
 @dataclass(frozen=True)
 class Issue:
     code: str
@@ -47,7 +53,7 @@ class Issue:
         # may prevent a usable package or crash the game.
         if self.code in {"I18", "I21", "I25", "I30", "I36"}:
             return "error"
-        if self.code == "hand":
+        if self.code == "hand" or self.id in NOTE_FIXES:
             return "note"
         return "warning"
 
