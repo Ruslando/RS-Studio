@@ -1,6 +1,6 @@
 [project]
 name = "rs-studio"
-version = "1.0.1-rc.1"
+version = "1.0.1-rc.2"
 description = "Transcription and charting tool for Rocksmith 2014"
 requires-python = ">=3.11,<3.13"
 license = "GPL-3.0-or-later"
