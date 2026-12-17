@@ -4,12 +4,23 @@ import { chordColumns } from './voicing-core.js';
 
 // A hand anchor belongs to the first attack at or after its timestamp, even
 // when it was placed in the gap just before the capture box.
+// First index whose start is not below t (ordered by start).
+const firstFrom = (ordered, t) => {
+  let lo = 0, hi = ordered.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (ordered[mid].start < t) lo = mid + 1; else hi = mid; }
+  return lo;
+};
 export function referenceHands(notes, holds, box, anchor, clock, minIn, changes = false) {
   if (!holds?.length) return [];
   const ordered = [...notes].sort((a, b) => a.start - b.start);
   const pattern = (holds || []).flatMap(hold => {
-    const next = ordered.find(n => n.start >= hold.t - 1e-6);
-    if (!next || !ordered.some(n => Math.abs(n.start - next.start) < 1e-4 && inRefBox(n, box, minIn))) return [];
+    const next = ordered[firstFrom(ordered, hold.t - 1e-6)];
+    if (!next) return [];
+    // Only the attacks beside `next` can match; the margin keeps the exact test below.
+    let found = false;
+    for (let i = firstFrom(ordered, next.start - 2e-4); i < ordered.length && ordered[i].start < next.start + 2e-4; i++)
+      if (Math.abs(ordered[i].start - next.start) < 1e-4 && inRefBox(ordered[i], box, minIn)) { found = true; break; }
+    if (!found) return [];
     return [{ dt: clock.beatAt(next.start) - clock.beatAt(anchor), fret: hold.fret, hold }];
   }).sort((a, b) => a.dt - b.dt);
   if (changes) {

@@ -86,8 +86,9 @@ export function gpOnlyTechniques(n) {
 // Diagnostics allow unisons on separate strings; the visual count includes them.
 const clusterCache = new WeakMap();
 export function stackClusters(notes, separateStrings = true) {
-  const nums = noteNumbers(notes), hit = clusterCache.get(notes)?.[separateStrings ? 1 : 0];
-  if (hit && sameNotes(hit.notes, notes) && sameNumbers(hit.nums, nums)) return hit.clusters;
+  const hit = clusterCache.get(notes)?.[separateStrings ? 1 : 0];
+  if (hit && sameNotes(hit.notes, notes) && sameNumbers(hit.nums, notes)) return hit.clusters;
+  const nums = noteNumbers(notes);
   const clusters = findStackClusters(notes, separateStrings);
   const both = clusterCache.get(notes) || [];
   both[separateStrings ? 1 : 0] = { notes: notes.slice(), nums, clusters };
@@ -174,27 +175,31 @@ export function gridLine(time, grid) {
 // same notes). Edits bump the revision; the gestures that move notes without
 // bumping it are caught by comparing the numbers the checks read, exactly.
 const issueCache = new WeakMap();
-const NOTE_FIELDS = 7;
-const texts = new Map();
-const internText = (text) => texts.get(text) ?? (texts.set(text, texts.size), texts.size - 1);
+const NOTE_FIELDS = 6, TEXT_FIELDS = 5;
+const techniqueBits = (n, fx = n.fx) => (n.slide?.startsWith("pick") ? 1 : 0) | (fx?.ghost ? 2 : 0) | (fx?.staccato ? 4 : 0) | (fx?.letRing ? 8 : 0)
+  | (fx?.vibrato ? 16 : 0) | (fx?.dead ? 32 : 0) | (n.trill ? 64 : 0) | (n.grace ? 128 : 0) | (n.whammy ? 256 : 0)
+  | (n.ornament ? 512 : 0) | (n.preciseLength === true ? 1024 : 0);
+// Every number and technique the checks read, so an in-place edit of one never serves a stale list.
 function noteNumbers(notes) {
-  const nums = new Float64Array(notes.length * NOTE_FIELDS);
+  const nums = new Float64Array(notes.length * NOTE_FIELDS), texts = new Array(notes.length * TEXT_FIELDS);
   notes.forEach((n, i) => {
-    const at = i * NOTE_FIELDS;
+    const at = i * NOTE_FIELDS, t = i * TEXT_FIELDS;
     nums[at] = n.start; nums[at + 1] = n.end; nums[at + 2] = n.pitch;
-    nums[at + 3] = n.pos?.string ?? -1; nums[at + 4] = n.pos?.fret ?? -1;
-    // Every technique the checks read, so an in-place edit of one never serves a stale list.
-    const fx = n.fx;
-    nums[at + 5] = (n.slide?.startsWith("pick") ? 1 : 0) | (fx?.ghost ? 2 : 0) | (fx?.staccato ? 4 : 0) | (fx?.letRing ? 8 : 0)
-      | (fx?.vibrato ? 16 : 0) | (fx?.dead ? 32 : 0) | (n.trill ? 64 : 0) | (n.grace ? 128 : 0) | (n.whammy ? 256 : 0)
-      | (n.ornament ? 512 : 0) | (n.preciseLength === true ? 1024 : 0);
-    nums[at + 6] = internText(`${n.slide}|${n.harmonic}|${n.slap}|${n.shapeId}|${n.shapeKind}`);
+    nums[at + 3] = n.pos?.string ?? -1; nums[at + 4] = n.pos?.fret ?? -1; nums[at + 5] = techniqueBits(n);
+    texts[t] = n.slide; texts[t + 1] = n.harmonic; texts[t + 2] = n.slap; texts[t + 3] = n.shapeId; texts[t + 4] = n.shapeKind;
   });
-  return nums;
+  return { nums, texts };
 }
-function sameNumbers(a, b) {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;   // NaN misses: recomputed, never stale
+// The notes still read as the snapshot recorded them: compared in place, nothing built.
+function sameNumbers({ nums, texts }, notes) {
+  if (nums.length !== notes.length * NOTE_FIELDS) return false;
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i], at = i * NOTE_FIELDS, t = i * TEXT_FIELDS;
+    // NaN misses: recomputed, never stale
+    if (nums[at] !== n.start || nums[at + 1] !== n.end || nums[at + 2] !== n.pitch
+      || nums[at + 3] !== (n.pos?.string ?? -1) || nums[at + 4] !== (n.pos?.fret ?? -1) || nums[at + 5] !== techniqueBits(n)
+      || texts[t] !== n.slide || texts[t + 1] !== n.harmonic || texts[t + 2] !== n.slap || texts[t + 3] !== n.shapeId || texts[t + 4] !== n.shapeKind) return false;
+  }
   return true;
 }
 function sameNotes(a, b) {
@@ -220,8 +225,9 @@ export const laneIssues = paintMemo(function laneIssues(lane, tuning, maxFret, r
   // Gestures that edit a note's effects in place never bump the revision.
   if (S.drag?.mode === "bendPoint" || S.drag?.mode === "effectStart") return computeLaneIssues(lane, tuning, maxFret, revision, grid);
   const key = JSON.stringify([revision, tuning, maxFret, grid, lane.handHolds || null]);
-  const nums = noteNumbers(lane.notes), hit = issueCache.get(lane);
-  if (hit && hit.key === key && sameNotes(hit.notes, lane.notes) && sameNumbers(hit.nums, nums)) return hit.issues;
+  const hit = issueCache.get(lane);
+  if (hit && hit.key === key && sameNotes(hit.notes, lane.notes) && sameNumbers(hit.nums, lane.notes)) return hit.issues;
+  const nums = noteNumbers(lane.notes);
   const issues = computeLaneIssues(lane, tuning, maxFret, revision, grid);
   issueCache.set(lane, { key, notes: lane.notes.slice(), nums, issues });
   return issues;
