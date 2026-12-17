@@ -14,9 +14,9 @@ import { paintTimeGridLine } from './timeline-paint.js';
 // offset by the scroll position. Nothing here reads the DOM beyond the two
 // canvas contexts, and nothing mutates project state.
 
-import { stackClusters, stackedBends } from "./note-issues.js";
+import { stackClusterPair, stackedBends } from "./note-issues.js";
 import { paintNoteBar } from "./canvas-components.js";
-import { graceBefore } from "./grace.js";
+import { graceBefore, hasGraceBar } from "./grace.js";
 import { pitchCurve, whammyCurve } from "./whammy.js";
 import { SLIDES_TO_NEXT, SLIDE_IN, SLIDE_OUT, bendAt, bendCurve, easedCurveAt, slideRibbon, slideStartOf, slideTargets, vibratoStartOf, vibratoEndOf } from "./bend.js";
 import { REGION_GRAB, REGION_HANDLE_H, STAGE_ANCHORED, stageMono } from "./constants.js";
@@ -285,10 +285,11 @@ export function stackedBendPoints(n) {
 // shared `counts` map for warning colors. The numbered marker counts every
 // visually overlapping note, including playable unisons on separate strings.
 export function collectStacks(lane, counts, badges) {
-  for (const cluster of stackClusters(lane.notes)) {
+  const [separate, together] = stackClusterPair(lane.notes);
+  for (const cluster of separate) {
     for (const n of cluster) counts.set(n, cluster.length);
   }
-  for (const cluster of stackClusters(lane.notes, false)) {
+  for (const cluster of together) {
     badges.push({ note: cluster[0], notes: cluster, end: Math.max(...cluster.map(n => n.end)), count: cluster.length });
   }
 }
@@ -485,7 +486,7 @@ function paintNoteEffects(n, source, isPreview, context) {
   const ratio = isPreview && source.end > source.start ? (n.end - n.start) / (source.end - source.start) : 1;
   const ribbon = sourceRibbon && isPreview ? { ...sourceRibbon, end: n.start + (sourceRibbon.end - source.start) * ratio } : sourceRibbon;
   const onto = sourceOnto && isPreview ? { ...sourceOnto, start: n.start + (sourceOnto.start - source.start) * ratio } : sourceOnto;
-  const grace = graceBefore(n, gridAt(n.start)?.bpm || 120);
+  const grace = hasGraceBar(n) ? graceBefore(n, gridAt(n.start)?.bpm || 120) : null;
   if ((grace ? xOf(grace.start) : x) > vx1 || Math.max(x1, ribbon ? xOf(ribbon.end) : x1) < vx0) return;
   if (isPreview) {
     sctx.save(); sctx.globalAlpha *= preview.alpha;

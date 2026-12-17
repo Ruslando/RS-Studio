@@ -46,7 +46,7 @@ try {
     './markers.js': { markerMouseDown: () => false, markerCursorAt: () => null }, './comments.js': { commentMouseDown: () => false, commentAt: () => null }, './marker-rails.js': { markerRails: () => [] },
     './ids.js': { nid: () => 'new-boundary-note' },
     './note-render.js': { regionEdgeAt: () => regionHandle, noteRibbon: () => null, slideFretsHandle: () => null,
-      effectStartHandles: () => effectHandles, curveHandles: n => curveOverride || endHandles(n) }, './grace.js': { graceBefore: () => null },
+      effectStartHandles: () => effectHandles, curveHandles: n => curveOverride || endHandles(n) }, './grace.js': { graceBefore: () => null, hasGraceBar: () => false },
     './references.js': { boxOfNote: () => null, refLockAt: () => null, refBadgeAt: () => null, refBoxEdgeAt: () => referenceEdge },
     './playback.js': { auditionNote: noop },
     './note-motion.js': { beginNoteGesture: noop, updateNoteGesture: noop, finishNoteGesture: noop },

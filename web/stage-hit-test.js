@@ -1,6 +1,6 @@
 // Stage hit testing shared by rendering, hover actions and pointer gestures.
 import { laneShown } from "./lane-state.js";
-import { graceBefore } from "./grace.js";
+import { graceBefore, hasGraceBar } from "./grace.js";
 import { pitchCurve } from "./whammy.js";
 import { easedCurveAt } from "./bend.js";
 import { noteRibbon } from "./note-render.js";
@@ -23,6 +23,7 @@ function noteAt(lane, t, pitch, exact = pitch) {
   if (!lane) return null;
   for (let i = lane.notes.length - 1; i >= 0; i--) {
     const n = lane.notes[i];
+    if (t < n.start) continue;   // before its attack: neither a curve nor a ribbon moves the start
     const ribbon = noteRibbon(lane, n);
     const curve = pitchCurve(n) || ribbon?.points;
     const end = !pitchCurve(n) && ribbon ? ribbon.end : n.end;
@@ -80,7 +81,9 @@ function pickNoteNow(t, pitch, exact) {
     // A derived grace bar grabs its parent. It is never an independent note,
     // and cannot acquire its own resize handles or separate pitch/timing.
     for (let i = lane.notes.length - 1; i >= 0; i--) {
-      const note = lane.notes[i], grace = graceBefore(note, gridAt(note.start)?.bpm || 120);
+      const note = lane.notes[i];
+      if (!hasGraceBar(note) || !(t < note.start)) continue;   // a grace bar ends at the attack
+      const grace = graceBefore(note, gridAt(note.start)?.bpm || 120);
       if (grace && t >= grace.start && t < note.start && pitch === note.pitch + grace.offset)
         return { lane, note, grace: true };
     }

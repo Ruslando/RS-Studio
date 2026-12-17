@@ -85,15 +85,30 @@ export function gpOnlyTechniques(n) {
 // Same-pitch notes that overlap in time, as clusters of two or more, earliest first.
 // Diagnostics allow unisons on separate strings; the visual count includes them.
 const clusterCache = new WeakMap();
+const current = (entry, notes) => sameNotes(entry.notes, notes) && sameNumbers(entry.nums, notes);
 export function stackClusters(notes, separateStrings = true) {
   const hit = clusterCache.get(notes)?.[separateStrings ? 1 : 0];
-  if (hit && sameNotes(hit.notes, notes) && sameNumbers(hit.nums, notes)) return hit.clusters;
+  if (hit && current(hit, notes)) return hit.clusters;
   const nums = noteNumbers(notes);
   const clusters = findStackClusters(notes, separateStrings);
   const both = clusterCache.get(notes) || [];
   both[separateStrings ? 1 : 0] = { notes: notes.slice(), nums, clusters };
   clusterCache.set(notes, both);
   return clusters;
+}
+
+// Both lists, as stackClusters(notes) then stackClusters(notes, false) give them. A
+// list taken from the same copy of the notes as the other is as current as the other,
+// so the notes are compared once, not twice.
+export function stackClusterPair(notes) {
+  const both = clusterCache.get(notes) || [];
+  const separate = both[1] && current(both[1], notes) ? both[1] : null;
+  const together = both[0] && (both[0].nums === both[1]?.nums && both[0].notes === both[1]?.notes ? separate : current(both[0], notes) && both[0]);
+  const copy = separate || together || { notes: notes.slice(), nums: noteNumbers(notes) };
+  if (!separate) both[1] = { notes: copy.notes, nums: copy.nums, clusters: findStackClusters(notes, true) };
+  if (!together) both[0] = { notes: copy.notes, nums: copy.nums, clusters: findStackClusters(notes, false) };
+  clusterCache.set(notes, both);
+  return [both[1].clusters, both[0].clusters];
 }
 
 function findStackClusters(notes, separateStrings) {

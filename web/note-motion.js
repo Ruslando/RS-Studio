@@ -214,10 +214,12 @@ export function notePlaybackGlow(lane, note) {
 const progress = effect => effect.ease(Math.max(0, Math.min(1, (frameTime - effect.time) / effect.duration)));
 
 export function noteMotion(lane, note) {
-  const effect = effects.get(key(lane, note));
+  // Nothing animates on most frames: every lookup would miss, so no key is built.
+  const id = effects.size || lifts.size || edges.size ? key(lane, note) : null;
+  const effect = id === null ? undefined : effects.get(id);
   const p = effect ? progress(effect) : 1;
   const arriving = effect && ["add", "slice"].includes(effect.kind);
-  const id = key(lane, note), lift = lifts.get(id), edge = edges.get(id);
+  const lift = id === null ? undefined : lifts.get(id), edge = id === null ? undefined : edges.get(id);
   const height = reducedMotion ? 0 : lift ? liftAt(lift, frameTime) : 0;
   const bounds = edge ? edgeAt(edge, frameTime) : note;
   return {
