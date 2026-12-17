@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mockImport, mockEditor } from './mock-import.mjs';
 import {
-  applyHandAnchors, arrangedNotes, chordColumns, clearChangedChordFingers,
+  applyHandAnchors, arrangedNotes, chordColumns, clearChangedChordFingers, handAnchorsInForce, handProfileForTuning,
   isChosenFinger, keepVoicing, normalizeOverrideInfluence, overrideFlow, placeNote, voiceNotesFingered,
 } from '../../web/voicing-core.js';
 
@@ -140,7 +140,7 @@ try {
     './timing.js': { onLiveTiming: () => true },
     './grid-read.js': { minDur: () => 0.1 },
     './save-state.js': { withoutDirtying: (write) => write(noop) },
-    './voicing-core.js': { applyHandAnchors, arrangedNotes, chordColumns, isChosenFinger, keepVoicing, voiceNotesFingered },
+    './voicing-core.js': { applyHandAnchors, arrangedNotes, chordColumns, handAnchorsInForce, handProfileForTuning, isChosenFinger, keepVoicing, voiceNotesFingered },
   }, { './lane-tuning.js': true, './constants.js': true, './tunings.js': true, './util.js': true, './fretboard-cache.js': true });
 
   const edit = await mockEditor({
@@ -195,7 +195,10 @@ try {
   assert.equal(lane.notes.length, 2);
   assert.ok(lane.notes.every((n) => n.finger == null), 'deleting a note from a chord clears stale fingers');
   const afterDel = await tab.laneFingering(lane);
-  assert.deepEqual(lane.notes.map((n) => afterDel.fingers.get(n)), [1, 2], 'remaining Em chord gets default 1-2 fingering');
+  // The E major moved the hand to 1 and that hand stays until the next change, so the
+  // Em left behind is fingered from 1.
+  assert.deepEqual(lane.handHolds.map(h => h.fret), [1], 'the hand the E major set stays');
+  assert.deepEqual(lane.notes.map((n) => afterDel.fingers.get(n)), [2, 3], 'remaining Em chord gets the default fingering from that hand');
 } finally {
   Object.assign(globalThis, saved);
 }

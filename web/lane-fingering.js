@@ -5,7 +5,7 @@ import { songBarStarts } from "./song-bars.js";
 import { onLiveTiming, timingData, timingIdOf } from "./timing.js";
 import { fretboardHandKey } from "./fretboard-cache.js";
 import { paintMemo } from "./paint-memo.js";
-import { applyHandAnchors, arrangedNotes, chordColumns, isChosenFinger, keepVoicing, voiceNotesFingered } from "./voicing-core.js";
+import { applyHandAnchors, arrangedNotes, chordColumns, handAnchorsInForce, handProfileForTuning, isChosenFinger, keepVoicing, voiceNotesFingered } from "./voicing-core.js";
 import { HAND_ANCHOR_VERSION, engineHandMoves, initialHandAnchors, normalizeHandAnchors } from './hand-anchor-state.js';
 import { S } from "./store.js";
 import { withoutDirtying } from "./save-state.js";
@@ -178,7 +178,7 @@ function finishLaneFingering(lane, notes, tuning, found, remember) {
     ? normalizeHandAnchors(lane.notes, lane.handHolds) : initialHandAnchors(notes, found.seats, lane.handHolds);
   // Where the engine moves the hand, that is the hand: a saved change there takes its
   // value, and one that repeats the hand before it goes. The hand itself is unchanged.
-  holds = normalizeHandAnchors(lane.notes, holds, null, engineHandMoves(applyHandAnchors(notes, found, tuning, holds).handAnchors));
+  holds = normalizeHandAnchors(lane.notes, holds, null, engineHandMoves(handAnchorsInForce(chordColumns(notes), holds, undefined, handProfileForTuning(tuning))));
   if (remember && S.state?.editLanes?.includes(lane)) withoutDirtying((before) => {
     let changed = false;
     if (lane.handAnchorVersion !== HAND_ANCHOR_VERSION || JSON.stringify(holds) !== JSON.stringify(lane.handHolds)) {

@@ -2036,6 +2036,14 @@ function handToFit(run, fret, posOf, profile) {
     const lo = Math.min(...frets), hi = Math.max(...frets);
     return lo < fret ? lo : hi > fret + SPAN ? Math.min(lo, hi - SPAN + 1) : null;
   }
+  // A chord in the window and its stretch, one finger per fret, keeps the hand: no
+  // search (the spec's "fits"; the search also costs a full fingering list per chord).
+  // Not when the pinky needs two frets, or a fret above the hand needs a barre.
+  const count = new Map();
+  for (const f of frets) count.set(f, (count.get(f) || 0) + 1);
+  if (Math.min(...frets) >= fret && Math.max(...frets) <= fret + SPAN
+      && !(count.has(fret + SPAN - 1) && count.has(fret + SPAN))
+      && ![...count].some(([f, k]) => f > fret && k > 2)) return null;
   const hand = handForShape(shape, fret, profile, new Map(), true);
   return hand.playable && hand.seat != null && hand.seat !== fret ? hand.seat : null;
 }

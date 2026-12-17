@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mockImport, mockEditor } from './mock-import.mjs';
-import { applyHandAnchors, arrangedNotes, chordColumns, isChosenFinger, keepVoicing, voiceNotesFingered } from '../../web/voicing-core.js';
+import { applyHandAnchors, arrangedNotes, chordColumns, handAnchorsInForce, handProfileForTuning, isChosenFinger, keepVoicing, voiceNotesFingered } from '../../web/voicing-core.js';
 const noop = () => {};
 const source = { id: 'source', instrument: 'bass', tuning: 'bass4', visible: true, notes: [49, 51, 49, 44].map((pitch, i) => ({
   id: `s${i}`, pitch, start: i, end: i + .9, pos: { string: 1, fret: pitch - 38 },
@@ -19,7 +19,7 @@ try {
   const tab = await mockImport(new URL('../../web/lane-fingering.js', import.meta.url), {
     './store.js': { S }, './song-bars.js': { songBarStarts: () => [0, 4, 8, 12, 16] },
     './timing.js': { onLiveTiming: () => true }, './save-state.js': { withoutDirtying: write => write(noop) },
-    './voicing-core.js': { applyHandAnchors, arrangedNotes, chordColumns, isChosenFinger, keepVoicing, voiceNotesFingered: (...args) => {
+    './voicing-core.js': { applyHandAnchors, handAnchorsInForce, handProfileForTuning, arrangedNotes, chordColumns, isChosenFinger, keepVoicing, voiceNotesFingered: (...args) => {
       solves++; return voiceNotesFingered(...args);
     } },
   }, { './lane-tuning.js': true, './constants.js': true, './tunings.js': true, './util.js': true, './fretboard-cache.js': true });
