@@ -2050,38 +2050,35 @@ function handToFit(run, fret, posOf, profile) {
 
 // `profile` given, a placed column the hand in force cannot play moves the hand to it
 // (handToFit), over a saved change at the same column, like a placed index finger;
-// in a legato run, on the run's picked note. A saved change marked `stay` is the
-// player keeping the hand in force there: no rule moves it, and its fret is that hand.
+// in a legato run, on the run's picked note.
 export function handAnchorsInForce(columns, holds = [], posOf = (n) => n.pos, profile = null) {
   const ordered = (Array.isArray(holds) ? holds : []).filter(h => Number.isFinite(Number(h?.t)))
     .sort((a, b) => Number(a.t) - Number(b.t));
-  const out = ordered.filter(h => !h.stay);
+  const out = [...ordered];
   let j = 0, fret = null, landing = null, slid = null;
   columns.forEach((column, i) => {
     let saved = null;
     while (j < ordered.length && Number(ordered[j].t) <= column.t0 + 1e-6) saved = ordered[j++];
-    const stay = !!saved?.stay;
-    if (saved && !stay) fret = Number(saved.fret);
+    if (saved) fret = Number(saved.fret);
     // A placed index finger puts the hand on its fret, over a saved change at the same
     // chord, and the hand stays there until the next saved change or placed index.
-    const index = stay ? null : indexFret(column, posOf);
+    const index = indexFret(column, posOf);
     if (index != null) {
       if (index !== fret) out.push({ id: `finger_${column.notes[0].id || column.t0}`, t: column.t0, fret: index, implicit: true });
       fret = index;
     } else {
-      if ((!saved || stay) && landing != null && landing !== fret) {
+      if (!saved && landing != null && landing !== fret) {
         fret = landing;
         // The rail's id for this landing (slideOutHandChanges), so a conflict flags it.
         out.push({ id: `slide_${slid.id || slid.start}_to`, t: column.t0, fret, implicit: true });
       }
-      const moved = !stay && profile && fret != null && !(i && landedOn(column))
+      const moved = profile && fret != null && !(i && landedOn(column))
         ? handToFit(legatoRun(columns, i), fret, posOf, profile) : null;
       if (moved != null) {
         fret = moved;
         out.push({ id: `grip_${column.notes[0].id || column.t0}`, t: column.t0, fret, implicit: true });
       }
     }
-    if (stay && fret != null) out.push({ ...saved, fret });
     slid = column.notes.length === 1 ? column.notes[0] : null;
     landing = slid && fret != null ? slideLanding(slid, columns[i + 1], fret, posOf) : null;
   });

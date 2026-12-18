@@ -119,7 +119,7 @@ function projectBody() {
     ...(l.repeatMode && normalizeRepeatMode(l.repeatMode) !== DEFAULT_REPEAT_MODE ? { repeatMode: normalizeRepeatMode(l.repeatMode) } : {}),
     // Where the player put the fretting hand, in seconds. Written only when there is
     // one, so an untouched project gains no field.
-    ...(l.handHolds?.length ? { handHolds: l.handHolds.map((h) => ({ id: h.id, t: h.t, fret: h.fret, ...(h.stay ? { stay: true } : {}) })) } : {}),
+    ...(l.handHolds?.length ? { handHolds: l.handHolds.map((h) => ({ id: h.id, t: h.t, fret: h.fret })) } : {}),
     ...(l.handAnchorVersion === HAND_ANCHOR_VERSION ? { handAnchorVersion: HAND_ANCHOR_VERSION } : {}),
   });
   const song = timingData(SONG);

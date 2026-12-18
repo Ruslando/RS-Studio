@@ -52,7 +52,7 @@ import { laneFingering } from "./lane-fingering.js";
 import { handFrets, laneFretCount, laneFretTuning, laneTuning } from "./lane-tuning.js";
 import { assignFingers, chordColumns, handProfileForTuning, needsFret, placementFault, placementLimits, soundingColumns } from "./voicing-core.js";
 import { columnAlternatives, stepVoiceFocus } from "./voicing.js";
-import { applyColumnAlternative, clearOverrideAt, columnOf, setColumnShape, setHandAnchor, removeHandAnchor, draftNoteFinger, settleFingerDraft, setNotePosition, addNoteOnBoard, moveNoteOnBoard } from "./edit.js";
+import { applyColumnAlternative, clearOverrideAt, columnOf, setColumnShape, setHandAnchor, draftNoteFinger, settleFingerDraft, setNotePosition, addNoteOnBoard, moveNoteOnBoard } from "./edit.js";
 import { wireMenu } from "./menus.js";
 import { ESC_DEPTH, registerEscapeLayer } from "./escape-stack.js";
 import { toast } from "./notify.js";
@@ -1287,13 +1287,10 @@ function drawHandPositions(s, X, Y, lane) {
     }));
   }
   const capo = s.capo || 0, fromNut = $("fretNumbering")?.value === 'nut';
-  // THE HANDLE: a × on the row's button of the hand in force, wherever it was set (saved or the
-  // engine's; not the start, not a slide's landing). It brings back the hand before it
-  // (removeHandAnchor), even where the notes need another.
-  const inForce = (lane._handAnchors || lane.handHolds || []).filter(h => !h.stay);
-  const current = handAnchorAt(inForce, at.column.start);
-  const removable = !!current && !String(current.id).startsWith('slide_') && canEditLane(lane)
-    && Number(current.t) > Number(lane.handHolds?.[0]?.t ?? Infinity) + 1e-6;
+  // THE HANDLE: a × on the row's button of the saved hand change in force (not the start).
+  // It deletes that change, as the rail's "Delete hand position" does (setHandAnchor null).
+  const holds = lane.handHolds || [], current = handAnchorAt(holds, at.column.start);
+  const removable = !!current && current !== holds[0] && canEditLane(lane);
   const endHalf = boardHalfWidthAt(fretDistance(s.frets, s.scale), s);
   const top = Math.max(Y(endHalf), Y(-endHalf)) + 1;
   for (const button of row.children) {
@@ -1338,7 +1335,7 @@ function initHandPositions() {
     const value = button.dataset.value === 'auto' ? null : Number(button.dataset.value) - at.shift;
     if (value !== null && !at.choices.includes(value)) return;
     handPeek = null;
-    if (value === null) { removeHandAnchor(lane, Number(button.dataset.t)); drawFretboard(); return; }
+    if (value === null) { setHandAnchor(lane, Number(button.dataset.t), null); drawFretboard(); return; }
     // Changing only the hand keeps these legal positions valid while its worker
     // refingers the lane. Retain the row during that wait.
     pendingHandColumn = { lane, notes: lane.notes, focus: focusNote(lane),

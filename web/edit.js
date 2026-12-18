@@ -55,7 +55,7 @@ import { laneFingering } from './lane-fingering.js';
 import { refreshTabIfOpen, setView, tabViewOn } from "./tablature.js";
 import { hammerPositionGroup, hammerPositionPlan } from './hammer-positions.js';
 import { pasteHandAnchors } from './clipboard-fingering.js';
-import { HAND_ANCHOR_VERSION, changedHandAnchor, movedHandAnchor, normalizeHandAnchors, stayedHandAnchor } from './hand-anchor-state.js';
+import { HAND_ANCHOR_VERSION, changedHandAnchor, movedHandAnchor, normalizeHandAnchors } from './hand-anchor-state.js';
 import { clearMatches, focusAdjacentMatch, previewFocusedMatch, runFindSimilar } from "./tracing.js";
 import { ESC_DEPTH, closeTopmost, registerEscapeLayer } from "./escape-stack.js";
 import { modalOpen } from "./modal-focus.js";
@@ -869,16 +869,6 @@ export function setHandAnchor(lane, t, fret) {
     lane.handAnchorVersion = HAND_ANCHOR_VERSION;
   }
   const next = changedHandAnchor(lane.notes, lane.handHolds || [], t, fret, `anchor_${nid()}`);
-  if (JSON.stringify(next) === JSON.stringify(lane.handHolds || [])) return;
-  const prev = snapshotEdit();
-  lane.handHolds = next; lane.handAnchorVersion = HAND_ANCHOR_VERSION;
-  commit(prev, undefined, null, { preserveTiming: true }); draw(); refreshTabIfOpen();
-}
-
-// The fretboard's handle: the hand before this column stays, whatever the notes need.
-export function removeHandAnchor(lane, t) {
-  if (!canEditLane(lane) || !Number.isFinite(t)) return;
-  const next = stayedHandAnchor(lane.notes, lane.handHolds || [], t, `anchor_${nid()}`);
   if (JSON.stringify(next) === JSON.stringify(lane.handHolds || [])) return;
   const prev = snapshotEdit();
   lane.handHolds = next; lane.handAnchorVersion = HAND_ANCHOR_VERSION;

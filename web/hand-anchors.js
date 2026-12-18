@@ -38,7 +38,7 @@ function changesOf(lane) {
       draw();
     }).catch(() => {});
   }
-  return { saved: (lane.handHolds || []).filter(h => !h.stay), slides: entry.slides || [] };
+  return { saved: lane.handHolds || [], slides: entry.slides || [] };
 }
 
 function drawAnchors() {

@@ -43,10 +43,8 @@ export function normalizeHandAnchors(notes, holds = [], initial = null, moves = 
   columns.forEach((column, i) => {
     const hold = byTime.get(column.t0), inForce = landing ?? fret, move = moves?.get(column.t0);
     fret = inForce;
-    // A `stay` is kept as it is a choice, not a change: it holds the hand in force.
-    if (hold?.stay) hold.fret = inForce ?? hold.fret;
-    else if (hold && move != null) hold.fret = move;
-    if (hold && (hold.stay || slid || hold.fret !== inForce)) {
+    if (hold && move != null) hold.fret = move;
+    if (hold && (slid || hold.fret !== inForce)) {
       const base = String(hold.id);
       let id = base, suffix = 1;
       while (ids.has(id)) id = `${base}_${suffix++}`;
@@ -92,19 +90,6 @@ export function changedHandAnchor(notes, holds, time, fret, id) {
   const next = current.filter(h => Math.abs(h.t - t) >= EPS);
   if (fret != null) next.push({ id: existing?.id || id || `anchor_${t}`, t, fret });
   return normalizeHandAnchors(notes, next, current[0]?.fret);
-}
-
-// Removing the hand change on a column: the hand before it stays, even where a grip
-// or a typed index finger would move it (a `stay`); the notes then report a conflict.
-// The start position cannot be removed.
-export function stayedHandAnchor(notes, holds, time, id) {
-  const current = normalizeHandAnchors(notes, holds);
-  const t = nearestHandStart(notes, time);
-  if (t == null || !current.length || t <= current[0].t + EPS) return current;
-  const before = handAnchorAt(current.filter(h => h.t < t - EPS), t);
-  const existing = current.find(h => Math.abs(h.t - t) < EPS);
-  return normalizeHandAnchors(notes, [...current.filter(h => h !== existing),
-    { id: existing?.id || id || `anchor_${t}`, t, fret: before.fret, stay: true }], current[0].fret);
 }
 
 export function movedHandAnchor(notes, holds, id, time) {
