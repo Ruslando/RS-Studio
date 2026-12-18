@@ -222,3 +222,17 @@ assert.deepEqual(slideHandChanges([slideIn], new Map([[slideIn, 6]]),
   assert.equal(found.seats.get(notes[6]), 5, 'so does the typed index');
   assert.deepEqual(changedHandAnchor(notes, deleted, 0, null), deleted, 'the start position cannot be deleted');
 }
+
+// A chord the hand cannot grip by shifting brings its own hand: 2-4-4 from hand 1 would
+// need the pinky on two strings, so the hand goes back to 2 and the fingers stay 1-3-4.
+{
+  const { applyHandAnchors } = await import('../../web/voicing-core.js');
+  const tuning = [64, 59, 55, 50, 45, 40];
+  const at = (s, f) => ({ id: `c${s}`, start: 1, end: 2, pitch: tuning[s] + f, pos: { string: s, fret: f } });
+  const notes = [{ id: 'a', start: 0, end: .9, pitch: 41, pos: { string: 5, fret: 1 } }, at(4, 2), at(3, 4), at(2, 4)];
+  const found = applyHandAnchors(notes, { notes, voiced: new Map(notes.map(n => [n, n.pos])), fingers: new Map(), seats: new Map() },
+    tuning, [{ id: 'h0', t: 0, fret: 1 }]);
+  assert.deepEqual(notes.slice(1).map(n => found.seats.get(n)), [2, 2, 2]);
+  assert.deepEqual(notes.slice(1).map(n => found.fingers.get(n)), [1, 3, 4]);
+  assert.ok(!notes.some(n => found.handConflicts.has(n)), 'no conflict');
+}
